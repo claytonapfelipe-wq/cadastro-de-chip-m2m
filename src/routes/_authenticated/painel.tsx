@@ -1,162 +1,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  Building2,
-  ClipboardCheck,
-  Cpu,
-  FileSpreadsheet,
-  ScrollText,
-  Truck,
-  Users,
-} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, Clock, AlertCircle, XCircle, Cpu, Building2, Truck, FileSpreadsheet, ClipboardCheck } from "lucide-react";
+import { listChipsFn } from "@/lib/api/chips.functions";
+import { conferencesFn } from "@/lib/api/conferences.functions";
+import { chipFilterSchema } from "@/lib/chip-rules";
+import { conferenceFilter } from "@/lib/conference-rules";
+import { formatDateTimeBR } from "@/lib/datetime";
 import { Card, CardContent } from "@/components/ui/card";
-import { can } from "@/lib/user-rules";
-
-export const Route = createFileRoute("/_authenticated/painel")({
-  head: () => ({
-    meta: [
-      { title: "Painel | CarBlock Chips M2M" },
-      { name: "description", content: "Visão inicial do sistema de chips M2M." },
-      { property: "og:title", content: "Painel | CarBlock Chips M2M" },
-      { property: "og:description", content: "Visão inicial do sistema de chips M2M." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
-  component: Painel,
-});
-
-const FUTURE = [
-  { label: "Importar / Exportar", icon: FileSpreadsheet, desc: "Planilhas de entrada e saída." },
-];
-
-function Painel() {
-  const { me } = Route.useRouteContext();
-  const isAdmin = can(me.role, "usuarios.gerenciar");
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          Olá, {me.full_name.split(" ")[0]}
-        </h1>
-        <p className="mt-1 text-muted-foreground">
-          Bem-vindo ao Cadastro de Chips M2M da CarBlock.
-        </p>
-      </div>
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Cadastros
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link to="/conferencias">
-            <Card className="transition-colors hover:border-primary">
-              <CardContent className="flex items-center gap-4 p-5">
-                <ClipboardCheck className="h-6 w-6 text-primary" />
-                <div>
-                  <div className="font-semibold">Conferências</div>
-                  <div className="text-sm text-muted-foreground">
-                    Cancelamentos, prazos e verificações.
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-          <Link to="/clientes">
-            <Card className="transition-colors hover:border-primary">
-              <CardContent className="flex items-center gap-4 p-5">
-                <Building2 className="h-6 w-6 text-primary" />
-                <div>
-                  <div className="font-semibold">Clientes</div>
-                  <div className="text-sm text-muted-foreground">
-                    Clientes, veículos e linhas vinculadas.
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-          <Link to="/chips">
-            <Card className="transition-colors hover:border-primary">
-              <CardContent className="flex items-center gap-4 p-5">
-                <Cpu className="h-6 w-6 text-primary" />
-                <div>
-                  <div className="font-semibold">Chips M2M</div>
-                  <div className="text-sm text-muted-foreground">
-                    Linhas, ativação, cancelamento e histórico.
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-          <Link to="/fornecedores">
-            <Card className="transition-colors hover:border-primary">
-              <CardContent className="flex items-center gap-4 p-5">
-                <Truck className="h-6 w-6 text-primary" />
-                <div>
-                  <div className="font-semibold">Fornecedores</div>
-                  <div className="text-sm text-muted-foreground">
-                    Fornecedores de chips e operadoras/MVNOs atendidas.
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-        </div>
-      </section>
-      {isAdmin && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Administração
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Link to="/usuarios">
-              <Card className="transition-colors hover:border-primary">
-                <CardContent className="flex items-center gap-4 p-5">
-                  <Users className="h-6 w-6 text-primary" />
-                  <div>
-                    <div className="font-semibold">Usuários</div>
-                    <div className="text-sm text-muted-foreground">
-                      Criar, editar, desativar e reativar contas.
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link to="/auditoria">
-              <Card className="transition-colors hover:border-primary">
-                <CardContent className="flex items-center gap-4 p-5">
-                  <ScrollText className="h-6 w-6 text-primary" />
-                  <div>
-                    <div className="font-semibold">Auditoria</div>
-                    <div className="text-sm text-muted-foreground">
-                      Histórico de ações administrativas.
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          </div>
-        </section>
-      )}
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Módulos em desenvolvimento
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {FUTURE.map((m) => (
-            <Card key={m.label} aria-disabled="true" className="border-dashed opacity-70">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <m.icon className="h-5 w-5 text-muted-foreground" />
-                  <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Indisponível
-                  </span>
-                </div>
-                <div className="mt-3 font-semibold">{m.label}</div>
-                <div className="text-sm text-muted-foreground">{m.desc}</div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+export const Route = createFileRoute("/_authenticated/painel")({ component: Painel, head:()=>({meta:[{title:"Dashboard | Carblock Rastreadores"}]}) });
+function Painel(){
+ const {me}=Route.useRouteContext();
+ const chips=useQuery({queryKey:["dashboard","chips"],queryFn:()=>listChipsFn({data:chipFilterSchema.parse({})}),refetchOnMount:"always"});
+ const pending=useQuery({queryKey:["dashboard","conferences"],queryFn:()=>conferencesFn({data:conferenceFilter.parse({})}),refetchOnMount:"always",refetchInterval:60000});
+ const stats=[{key:"ativo",label:"Chips ativos",Icon:Activity},{key:"aguardando_ativacao",label:"Aguardando ativação",Icon:Clock},{key:"em_cancelamento",label:"Em cancelamento",Icon:AlertCircle},{key:"cancelado",label:"Cancelados",Icon:XCircle}] as const;
+ return <div className="space-y-7">
+ <div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Cadastro de Chips M2M</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Olá, {me.full_name.split(" ")[0]}</h1><p className="mt-1 text-sm text-muted-foreground">Acompanhe a operação e os cancelamentos pendentes.</p></div>
+ <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map(({key,label,Icon})=><Link key={key} to="/chips" search={chipFilterSchema.parse({status:key})}><Card className="h-full transition-shadow hover:shadow-md"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{label}</span><span className={"status-"+key+" rounded-xl p-2"}><Icon className="h-5 w-5"/></span></div>{chips.isPending?<Skeleton className="mt-3 h-8 w-16"/>:<p className="mt-3 text-3xl font-bold tabular-nums">{chips.data?.counts[key]??"—"}</p>}</CardContent></Card></Link>)}</div>
+ {chips.isError&&<p role="alert" className="text-sm text-destructive">Não foi possível carregar os indicadores. <Button variant="outline" size="sm" onClick={()=>chips.refetch()}>Tentar novamente</Button></p>}
+ <Card><CardContent className="p-4 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Conferências pendentes</h2><p className="text-sm text-muted-foreground">{pending.data ? pending.data.pending+" pendente(s) · "+pending.data.overdue+" atrasada(s)" : "Acompanhamento de cancelamentos"}</p></div><Button asChild variant="outline"><Link to="/conferencias" search={conferenceFilter.parse({})}>Ver conferências</Link></Button></div>
+ {pending.isPending?<Skeleton className="mt-5 h-24 w-full"/>:pending.isError?<p role="alert" className="mt-4 text-destructive text-sm">Erro ao carregar conferências. <Button size="sm" variant="outline" onClick={()=>pending.refetch()}>Tentar novamente</Button></p>:!pending.data?.rows.length?<div className="py-10 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 h-8 w-8"/>Nenhuma conferência pendente.</div>:<div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-muted-foreground"><th className="p-3">Linha / ICCID</th><th className="p-3">Operadora</th><th className="p-3">Prazo</th><th className="p-3">Situação</th></tr></thead><tbody>{pending.data.rows.slice(0,8).map(c=><tr key={c.id} className="border-b"><td className="p-3">{c.msisdn||c.iccid}</td><td className="p-3">{c.carrier_name}</td><td className="p-3 whitespace-nowrap">{formatDateTimeBR(c.deadline)}</td><td className="p-3"><span className={(c.overdue_seconds>0?"status-atrasado":"status-em_cancelamento")+" rounded-full px-2 py-1 text-xs whitespace-nowrap"}>{c.overdue_seconds>0?"Conferência atrasada":"No prazo"}</span></td></tr>)}</tbody></table></div>}</CardContent></Card>
+ <section><h2 className="mb-3 text-lg font-semibold">Acesso rápido</h2><div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{([{to:"/chips",label:"Chips M2M",Icon:Cpu,search:chipFilterSchema.parse({})},{to:"/clientes",label:"Clientes",Icon:Building2,search:{}},{to:"/fornecedores",label:"Fornecedores",Icon:Truck,search:{}},{to:"/importacao",label:"Importar / Exportar",Icon:FileSpreadsheet,search:{}}] as const).map(({to,label,Icon,search})=><Link key={to} to={to} search={search as never}><Card className="hover:shadow-md"><CardContent className="flex items-center gap-3 p-4"><Icon className="h-5 w-5 shrink-0 text-[#7070FF]"/><span className="text-sm font-semibold">{label}</span></CardContent></Card></Link>)}</div></section></div>;
 }

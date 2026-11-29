@@ -6,7 +6,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Building2,
   ClipboardCheck,
@@ -15,6 +15,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
+  Sun,
+  Search,
   ScrollText,
   Truck,
   Users,
@@ -23,6 +26,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getMeFn } from "@/lib/api/app.functions";
 import { can, type Permission } from "@/lib/user-rules";
+import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,28 +56,29 @@ export const Route = createFileRoute("/_authenticated")({
 
 type NavItem = {
   label: string;
+  group: string;
   icon: LucideIcon;
   to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao";
   perm?: Permission;
 };
 const NAV: NavItem[] = [
-  { label: "Painel", icon: LayoutDashboard, to: "/painel" },
-  { label: "Chips", icon: Cpu, to: "/chips", perm: "chips.editar" },
-  { label: "Fornecedores", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
-  { label: "Clientes", icon: Building2, to: "/clientes", perm: "clientes.editar" },
-  { label: "Conferências", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
-  { label: "Feriados", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
-  { label: "Importar / Exportar", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
-  { label: "Usuários", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
-  { label: "Auditoria", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
+  { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
+  { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
+  { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
+  { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
+  { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
+  { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
+  { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
+  { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
+  { label: "Histórico", group: "Administração", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
 ];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { me } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
-    <nav className="space-y-1">
-      {NAV.filter((n) => !n.perm || can(me.role, n.perm)).map((n) => {
+    <nav className="space-y-5" aria-label="Menu principal">
+      {["Operação","Cadastros","Administração"].map(group => { const items = NAV.filter(n => n.group === group && (!n.perm || can(me.role,n.perm))); return items.length ? <section key={group} className="space-y-1"><p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>{items.map((n) => {
         const Icon = n.icon;
         if (!n.to)
           return (
@@ -99,14 +104,14 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               active
                 ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                : "text-[#D1D5DB] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             }`}
           >
             <Icon className="h-4 w-4" />
             {n.label}
           </Link>
         );
-      })}
+      })}</section> : null; })}
     </nav>
   );
 }
@@ -115,6 +120,14 @@ function Shell() {
   const { me } = Route.useRouteContext();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [search, setSearch] = useState("");
+  const path = useRouterState({ select: s => s.location.pathname });
+  useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),30000); return () => window.clearInterval(timer); }, []);
+  function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
+  const matches = NAV.filter(n => n.to && (!n.perm || can(me.role,n.perm)) && n.label.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR").trim()));
+  const title = NAV.find(n => n.to === path)?.label ?? "Cadastro de Chips M2M";
   async function logout() {
     await supabase.auth.signOut();
     navigate({ to: "/auth", search: { motivo: undefined } });
@@ -122,38 +135,41 @@ function Shell() {
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
   return (
     <div className="min-h-screen bg-background lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col bg-sidebar p-4 lg:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col app-sidebar p-4 lg:flex">
         <div className="mb-8 px-2 pt-2">
           <Logo inverted />
         </div>
-        <NavList />
+        <div className="flex-1 overflow-y-auto"><NavList /></div>
+        <div className="mt-auto border-t border-white/10 pt-4 px-2"><p className="truncate text-sm font-semibold">{me.full_name}</p><p className="sidebar-muted text-xs">{roleLabel}</p><div className="mt-3 flex gap-2"><Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={toggleTheme} title="Alternar tema" aria-label="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>}</Button><Button variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={logout}><LogOut className="h-4 w-4"/> Sair</Button></div></div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur sm:px-6">
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu">
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 border-0 bg-sidebar p-4">
+          <SheetContent side="left" className="w-72 border-0 app-sidebar p-4">
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <div className="mb-8 px-2 pt-2">
               <Logo inverted />
             </div>
-            <NavList onNavigate={() => setOpen(false)} />
+            <NavList onNavigate={() => setOpen(false)} /><div className="mt-4 flex gap-2"><Button variant="outline" onClick={toggleTheme} title="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>} Tema</Button><Button variant="outline" onClick={logout}>Sair</Button></div>
           </SheetContent>
         </Sheet>
-        <div className="flex-1" />
-        <div className="hidden text-right sm:block">
+        <span className="truncate text-sm font-semibold sm:text-base">{title}</span>
+        <div className="relative ml-auto hidden w-48 xl:block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input aria-label="Buscar módulos" placeholder="Buscar módulos..." className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm" value={search} onChange={e=>setSearch(e.target.value)}/>{search.trim() && <div className="absolute top-full mt-1 w-full rounded-lg border bg-card p-2 shadow-lg">{matches.length ? matches.map(n=> <Link key={n.label} to={n.to!} onClick={()=>setSearch("")} className="block rounded p-2 text-sm hover:bg-accent">{n.label}</Link>) : <p className="p-2 text-xs text-muted-foreground">Nenhum módulo encontrado.</p>}</div>}</div>
+        <span className="ml-auto hidden text-xs tabular-nums text-muted-foreground md:block">{formatDateTimeBR(now)}</span>
+        <div className="hidden text-right sm:block lg:hidden">
           <div className="text-sm font-semibold leading-tight">{me.full_name}</div>
           <div className="text-xs text-muted-foreground">@{me.username}</div>
         </div>
         <Badge variant={me.role === "administrador" ? "default" : "secondary"}>{roleLabel}</Badge>
-        <Button variant="outline" size="sm" onClick={logout}>
+        <Button variant="outline" size="sm" className="lg:hidden" onClick={logout}>
           <LogOut className="mr-1.5 h-4 w-4" /> Sair
         </Button>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
     </div>

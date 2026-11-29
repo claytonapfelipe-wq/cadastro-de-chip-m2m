@@ -11,7 +11,7 @@
  * classes (e.g. --color-primary -> bg-primary, text-primary).
  *
  * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
+ * Colors use explicit brand hex tokens where specified.
  *
  * To add a new semantic color:
  * 1. Add the variable to :root (light value) and .dark (dark value)
@@ -63,74 +63,74 @@
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.985 0.006 150);
-  --foreground: oklch(0.22 0.03 155);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 155);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.03 155);
-  --primary: oklch(0.55 0.15 150);
-  --primary-foreground: oklch(0.99 0.01 150);
-  --secondary: oklch(0.95 0.025 150);
-  --secondary-foreground: oklch(0.3 0.06 155);
-  --muted: oklch(0.955 0.012 150);
-  --muted-foreground: oklch(0.5 0.03 155);
-  --accent: oklch(0.93 0.05 150);
-  --accent-foreground: oklch(0.3 0.08 155);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.9 0.02 150);
-  --input: oklch(0.9 0.02 150);
-  --ring: oklch(0.55 0.15 150);
-  --chart-1: oklch(0.55 0.15 150);
+  --background: #F4F5F7;
+  --foreground: #333333;
+  --card: #FFFFFF;
+  --card-foreground: #333333;
+  --popover: #FFFFFF;
+  --popover-foreground: #333333;
+  --primary: #161622;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EDEEFF;
+  --secondary-foreground: #34347F;
+  --muted: #EEF0F4;
+  --muted-foreground: #7F7F7F;
+  --accent: #E9E9FF;
+  --accent-foreground: #34347F;
+  --destructive: #E6004C;
+  --destructive-foreground: #FFFFFF;
+  --border: #E2E3E7;
+  --input: #E2E3E7;
+  --ring: #7070FF;
+  --chart-1: #00875A;
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.26 0.05 155);
-  --sidebar-foreground: oklch(0.95 0.02 150);
-  --sidebar-primary: oklch(0.7 0.17 148);
-  --sidebar-primary-foreground: oklch(0.2 0.05 155);
-  --sidebar-accent: oklch(0.33 0.06 155);
-  --sidebar-accent-foreground: oklch(0.98 0.01 150);
-  --sidebar-border: oklch(0.34 0.04 155);
-  --sidebar-ring: oklch(0.7 0.17 148);
-  --font-sans-app: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --sidebar: #0B0C10;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: #7070FF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #20212B;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #292A35;
+  --sidebar-ring: #7070FF;
+  --font-sans-app: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 .dark {
-  --background: oklch(0.18 0.025 155);
-  --foreground: oklch(0.96 0.01 150);
-  --card: oklch(0.22 0.03 155);
-  --card-foreground: oklch(0.96 0.01 150);
-  --popover: oklch(0.22 0.03 155);
-  --popover-foreground: oklch(0.96 0.01 150);
-  --primary: oklch(0.7 0.17 148);
-  --primary-foreground: oklch(0.18 0.04 155);
-  --secondary: oklch(0.28 0.04 155);
-  --secondary-foreground: oklch(0.96 0.01 150);
-  --muted: oklch(0.28 0.03 155);
-  --muted-foreground: oklch(0.72 0.03 150);
-  --accent: oklch(0.3 0.05 155);
-  --accent-foreground: oklch(0.96 0.01 150);
-  --destructive: oklch(0.704 0.191 22.216);
+  --background: #11121A;
+  --foreground: #F1F2F5;
+  --card: #1A1B26;
+  --card-foreground: #F1F2F5;
+  --popover: #1A1B26;
+  --popover-foreground: #F1F2F5;
+  --primary: #7070FF;
+  --primary-foreground: #FFFFFF;
+  --secondary: #292943;
+  --secondary-foreground: #EEEEFF;
+  --muted: #252633;
+  --muted-foreground: #A7A9B6;
+  --accent: #303052;
+  --accent-foreground: #EEEEFF;
+  --destructive: #E6004C;
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.17 148);
-  --chart-1: oklch(0.7 0.17 148);
+  --ring: #7070FF;
+  --chart-1: #00875A;
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.15 0.02 155);
-  --sidebar-foreground: oklch(0.95 0.02 150);
-  --sidebar-primary: oklch(0.7 0.17 148);
-  --sidebar-primary-foreground: oklch(0.18 0.04 155);
-  --sidebar-accent: oklch(0.25 0.04 155);
-  --sidebar-accent-foreground: oklch(0.98 0.01 150);
+  --sidebar: #0B0C10;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: #7070FF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #20212B;
+  --sidebar-accent-foreground: #FFFFFF;
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.7 0.17 148);
+  --sidebar-ring: #7070FF;
 }
 
 @layer base {
@@ -144,3 +144,15 @@
     font-family: var(--font-sans-app);
   }
 }
+
+/* Fase 2: superfícies e identidade CarBlock */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+.login-institutional { background: linear-gradient(145deg,#050518,#121250); }
+.app-sidebar { background:#0B0C10; color:#fff; }
+.app-sidebar .sidebar-muted { color:#9CA3AF; }
+.app-sidebar nav a:focus-visible { outline:2px solid #7070FF; outline-offset:2px; }
+.status-ativo { background:#E3FCEF!important;color:#00875A!important;border-color:transparent!important; }
+.status-aguardando_ativacao { background:#E8EDFF!important;color:#3248AD!important;border-color:transparent!important; }
+.status-em_cancelamento { background:#FFF0DF!important;color:#9A4A00!important;border-color:transparent!important; }
+.status-cancelado,.status-atrasado { background:#FFE5ED!important;color:#C00040!important;border-color:transparent!important; }
