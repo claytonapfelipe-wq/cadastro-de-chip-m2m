@@ -1,3 +1,4 @@
+import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -119,6 +120,7 @@ function CustomersPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between gap-3">
         <h1 className="text-2xl font-bold">Clientes</h1>
+<ExportDialog module="clientes" filter={f}/> 
         <Button onClick={() => setForm({ initial: null })}>
           <Plus className="mr-2 h-4 w-4" />
           Novo cliente

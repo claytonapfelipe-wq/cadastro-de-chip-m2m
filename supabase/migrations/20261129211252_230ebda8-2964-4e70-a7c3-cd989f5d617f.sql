@@ -1,0 +1,9 @@
+DROP POLICY import_batches_read ON public.import_batches;
+CREATE POLICY import_batches_read ON public.import_batches FOR SELECT TO authenticated USING((select public.is_active_user((select auth.uid()))) AND (actor_id=(select auth.uid()) OR (select public.is_active_admin((select auth.uid())))));
+ALTER TABLE public.import_batches ADD COLUMN request_hash text NOT NULL DEFAULT '';
+DO $fix$ DECLARE d text;BEGIN SELECT pg_get_functiondef('public.import_chips(uuid,text,jsonb,boolean,boolean)'::regprocedure) INTO d;
+d:=replace(d,'jsonb_typeof(p_rows)<>''array''','jsonb_typeof(p_rows) IS DISTINCT FROM ''array''');
+d:=replace(d,'RETURN cached.result;END IF;', 'IF cached.request_hash<>md5(p_file||p_rows::text||coalesce(p_allow_duplicate_lines,false)::text) THEN RAISE EXCEPTION ''Lote alterado; gere nova confirmação.'' USING ERRCODE=''22023'';END IF; RETURN cached.result;END IF;');
+d:=replace(d,'INSERT INTO public.import_batches(id,actor_id,file_name,result) VALUES(p_id,u,p_file,report);','INSERT INTO public.import_batches(id,actor_id,file_name,result,request_hash) VALUES(p_id,u,p_file,report,md5(p_file||p_rows::text||coalesce(p_allow_duplicate_lines,false)::text));');EXECUTE d;END $fix$;
+COMMENT ON FUNCTION public.export_data(text,jsonb,text) IS 'Intended operational SECURITY DEFINER RPC: requires active auth.uid; exactly the four modules whose RLS grants every active user read access; bounded filtered rows; real actor and exact count audited.';
+COMMENT ON FUNCTION public.import_chips(uuid,text,jsonb,boolean,boolean) IS 'Intended operational SECURITY DEFINER RPC: requires active auth.uid, explicit batch confirmation, verified idempotency payload, per-row validations/savepoints and transactional audit. No direct table write granted.';

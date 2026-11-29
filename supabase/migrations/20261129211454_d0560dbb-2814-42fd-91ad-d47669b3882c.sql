@@ -1,0 +1,5 @@
+CREATE FUNCTION public.preview_import_rows(p_rows jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=public AS $$
+DECLARE r jsonb;BEGIN IF NOT public.is_active_user(auth.uid()) THEN RAISE EXCEPTION 'Acesso negado' USING ERRCODE='42501';END IF;
+IF jsonb_typeof(p_rows) IS DISTINCT FROM 'array' OR jsonb_array_length(p_rows) NOT BETWEEN 1 AND 200 THEN RAISE EXCEPTION 'Prévia limitada a 200 linhas por lote' USING ERRCODE='22023';END IF;
+SELECT coalesce(jsonb_agg(jsonb_build_object('record',(v->>'record')::int,'duplicate',EXISTS(SELECT 1 FROM public.chips c WHERE c.iccid=public.normalize_iccid(v->>'iccid')),'lineDuplicate',nullif(public.normalize_iccid(v->>'msisdn'),'') IS NOT NULL AND EXISTS(SELECT 1 FROM public.chips c WHERE c.msisdn=public.normalize_iccid(v->>'msisdn')))),'[]'::jsonb) INTO r FROM jsonb_array_elements(p_rows) v;RETURN r;END $$;
+REVOKE EXECUTE ON FUNCTION public.preview_import_rows(jsonb) FROM PUBLIC,anon;GRANT EXECUTE ON FUNCTION public.preview_import_rows(jsonb) TO authenticated,service_role;

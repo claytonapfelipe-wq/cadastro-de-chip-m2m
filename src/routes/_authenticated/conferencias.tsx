@@ -1,3 +1,4 @@
+import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -96,7 +97,7 @@ function ConferencesPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap justify-between gap-3">
-        <h1 className="text-2xl font-bold">Conferências</h1>
+        <h1 className="text-2xl font-bold">Conferências</h1><ExportDialog module="conferencias" filter={f}/>
         <div className="flex gap-2">
           {can(me.role, "feriados.gerenciar") && (
             <Button variant="outline" asChild>

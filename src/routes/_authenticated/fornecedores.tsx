@@ -1,3 +1,4 @@
+import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -222,6 +223,7 @@ function FornecedoresPage() {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">Fornecedores</h1>
+<ExportDialog module="fornecedores" filter={search}/> 
           <p className="text-sm text-muted-foreground">
             Fornecedores de chips e as operadoras/MVNOs que cada um atende.
           </p>

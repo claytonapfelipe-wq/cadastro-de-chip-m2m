@@ -53,7 +53,7 @@ export const Route = createFileRoute("/_authenticated")({
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao";
   perm?: Permission;
 };
 const NAV: NavItem[] = [
@@ -63,7 +63,7 @@ const NAV: NavItem[] = [
   { label: "Clientes", icon: Building2, to: "/clientes", perm: "clientes.editar" },
   { label: "Conferências", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
   { label: "Feriados", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
-  { label: "Importar / Exportar", icon: FileSpreadsheet },
+  { label: "Importar / Exportar", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
   { label: "Usuários", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
   { label: "Auditoria", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
 ];

@@ -1,0 +1,8 @@
+import {createServerFn} from "@tanstack/react-start";
+import {z} from "zod";
+import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {safeOperation} from "./customers.functions";
+import {importBatchSchema,importRowSchema} from "@/lib/import-rules";
+export const importChipsFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((i:z.input<typeof importBatchSchema>)=>i).handler(({data,context})=>safeOperation(async()=>(await import('./transfers.server')).importChips(context.supabase,context.userId,data)));
+export const previewImportFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((i:{rows:z.input<typeof importRowSchema>[]})=>z.object({rows:z.array(importRowSchema).min(1).max(200)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import('./transfers.server')).previewImport(context.supabase,context.userId,data.rows)));
+export const exportDataFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((i:{module:'chips'|'clientes'|'fornecedores'|'conferencias';format:'xlsx'|'docx'|'txt';filter:Record<string,unknown>})=>z.object({module:z.enum(['chips','clientes','fornecedores','conferencias']),format:z.enum(['xlsx','docx','txt']),filter:z.record(z.unknown())}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import('./transfers.server')).exportData(context.supabase,context.userId,data)));

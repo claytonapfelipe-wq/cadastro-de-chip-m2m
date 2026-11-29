@@ -1,0 +1,20 @@
+-- Every business row and audit result rolls back. Existing admin remains untouched.
+DO $$ DECLARE u uuid;c uuid;s uuid;ch uuid;bid uuid:=gen_random_uuid();rows jsonb;r jsonb;ok boolean;BEGIN
+SELECT id INTO u FROM public.profiles WHERE username LIKE 'etapa3sql_%' AND active LIMIT 1;IF u IS NULL THEN RAISE EXCEPTION 'FALHA fixture';END IF;
+PERFORM set_config('request.jwt.claims',json_build_object('sub',u,'role','authenticated')::text,true);PERFORM set_config('role','authenticated',true);
+SELECT id INTO c FROM public.carriers WHERE name='Vivo';s:=public.save_supplier(NULL,'Fornecedor teste importacao',NULL,NULL,NULL,NULL,ARRAY[c]);
+rows:=jsonb_build_array(jsonb_build_object('record',2,'iccid','0006666666666666666666','msisdn',''' 000123','supplier_id',s,'carrier_id',c,'purchase_date','2026-11-01','activation_date','2026-11-02','last_connection_at','2026-11-03T15:00:00Z','notes','Teste rollback'));
+r:=public.preview_import_rows(rows);IF (r->0->>'duplicate')::boolean THEN RAISE EXCEPTION 'FALHA prévia';END IF;
+r:=public.import_chips(bid,'teste.csv',rows,true,false);IF (r->>'saved')::int<>1 OR (r->>'errors')::int<>0 THEN RAISE EXCEPTION 'FALHA importação: %',r;END IF;
+SELECT id INTO ch FROM public.chips WHERE iccid='0006666666666666666666';IF (SELECT msisdn FROM public.chips WHERE id=ch)<>'000123' OR (SELECT status FROM public.chips WHERE id=ch)<>'ativo' OR (SELECT last_connection_at FROM public.chips WHERE id=ch)<>'2026-11-03T15:00:00Z'::timestamptz THEN RAISE EXCEPTION 'FALHA normalização/datas';END IF;
+IF public.import_chips(bid,'teste.csv',rows,true,false) IS DISTINCT FROM r THEN RAISE EXCEPTION 'FALHA idempotência';END IF;
+IF NOT (public.preview_import_rows(rows)->0->>'duplicate')::boolean THEN RAISE EXCEPTION 'FALHA prévia duplicado';END IF;
+IF (public.import_chips(gen_random_uuid(),'teste.csv',rows,true,false)->>'duplicates')::int<>1 THEN RAISE EXCEPTION 'FALHA duplicado';END IF;
+ok:=false;BEGIN PERFORM public.import_chips(gen_random_uuid(),'teste.csv',rows,false,false);EXCEPTION WHEN invalid_parameter_value THEN ok:=true;END;IF NOT ok THEN RAISE EXCEPTION 'FALHA confirmação';END IF;
+ok:=false;BEGIN PERFORM public.import_chips(bid,'alterado.csv',rows,true,false);EXCEPTION WHEN invalid_parameter_value THEN ok:=true;END;IF NOT ok THEN RAISE EXCEPTION 'FALHA payload alterado';END IF;
+IF (public.export_data('chips',jsonb_build_object('q','0006666666666666666666'),'xlsx')->>'count')::int<>1 OR (public.export_data('clientes',jsonb_build_object('q','NOME INEXISTENTE TESTE'),'docx')->>'count')::int<>0 OR (public.export_data('fornecedores',jsonb_build_object('q','Fornecedor teste importacao'),'txt')->>'count')::int<>1 THEN RAISE EXCEPTION 'FALHA exportação filtrada';END IF;
+PERFORM public.chip_action(ch,(SELECT revision FROM public.chips WHERE id=ch),'chip_cancelamento_enviado');IF (public.export_data('conferencias',jsonb_build_object('q','0006666666666666666666'),'xlsx')->>'count')::int<>1 THEN RAISE EXCEPTION 'FALHA exportação conferência';END IF;
+PERFORM set_config('role','postgres',true);IF NOT EXISTS(SELECT 1 FROM public.audit_log WHERE actor_id=u AND entity_type='exportacao' AND action='exportacao_preparada') OR (SELECT count(*) FROM public.chip_history WHERE chip_id=ch)<3 THEN RAISE EXCEPTION 'FALHA auditoria';END IF;
+UPDATE public.profiles SET active=false WHERE id=u;PERFORM set_config('role','authenticated',true);ok:=false;BEGIN PERFORM public.export_data('chips','{}','xlsx');EXCEPTION WHEN insufficient_privilege THEN ok:=true;END;IF NOT ok OR EXISTS(SELECT 1 FROM public.import_batches WHERE actor_id=u) THEN RAISE EXCEPTION 'FALHA inativo';END IF;
+PERFORM set_config('role','anon',true);ok:=false;BEGIN PERFORM public.export_data('chips','{}','xlsx');EXCEPTION WHEN insufficient_privilege THEN ok:=true;END;IF NOT ok THEN RAISE EXCEPTION 'FALHA anon';END IF;
+RAISE EXCEPTION 'ETAPA6_OK (rollback: importação, precisão textual, ativação, última conexão, duplicados, idempotência, confirmação, exportação filtrada de quatro módulos, auditoria e acesso)';END $$;

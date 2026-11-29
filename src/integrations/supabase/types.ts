@@ -145,6 +145,7 @@ export type Database = {
           iccid: string
           id: string
           imei: string | null
+          last_connection_at: string | null
           msisdn: string | null
           notes: string | null
           purchase_date: string
@@ -168,6 +169,7 @@ export type Database = {
           iccid: string
           id?: string
           imei?: string | null
+          last_connection_at?: string | null
           msisdn?: string | null
           notes?: string | null
           purchase_date: string
@@ -191,6 +193,7 @@ export type Database = {
           iccid?: string
           id?: string
           imei?: string | null
+          last_connection_at?: string | null
           msisdn?: string | null
           notes?: string | null
           purchase_date?: string
@@ -393,6 +396,33 @@ export type Database = {
           id?: number
           revision?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      import_batches: {
+        Row: {
+          actor_id: string
+          created_at: string
+          file_name: string
+          id: string
+          request_hash: string
+          result: Json
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          file_name: string
+          id: string
+          request_hash?: string
+          result: Json
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          request_hash?: string
+          result?: Json
         }
         Relationships: []
       }
@@ -685,12 +715,26 @@ export type Database = {
           revision: number
         }[]
       }
+      export_data: {
+        Args: { p_filter: Json; p_format: string; p_module: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      import_chips: {
+        Args: {
+          p_allow_duplicate_lines?: boolean
+          p_confirm: boolean
+          p_file: string
+          p_id: string
+          p_rows: Json
+        }
+        Returns: Json
       }
       is_active_admin: { Args: { _user_id: string }; Returns: boolean }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
@@ -699,6 +743,7 @@ export type Database = {
       list_customers: { Args: { p_filter?: Json }; Returns: Json }
       normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
+      preview_import_rows: { Args: { p_rows: Json }; Returns: Json }
       save_chip: {
         Args: { p_data: Json; p_duplicate_ids?: string[] }
         Returns: string
