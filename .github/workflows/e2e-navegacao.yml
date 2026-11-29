@@ -1,0 +1,26 @@
+name: Fase 2 E2E navegacao
+on:
+  push:
+    branches: [qa/fase2-e2e-navegacao]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --prefix /tmp/carblock-e2e --no-save --package-lock=false playwright@1.56.1
+      - run: /tmp/carblock-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Navegacao E2E
+        env:
+          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL }}
+          TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
+          TEST_COLAB_EMAIL: ${{ secrets.TEST_COLAB_EMAIL }}
+          TEST_COLAB_PASSWORD: ${{ secrets.TEST_COLAB_PASSWORD }}
+          NODE_PATH: /tmp/carblock-e2e/node_modules
+          E2E_BASE_URL: https://id-preview--15f586e2-c516-4ebc-8d29-a9df6e59be08.lovable.app
+        run: node e2e/navigation.cjs
