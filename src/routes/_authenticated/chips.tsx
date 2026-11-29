@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   Cpu,
   History,
+  Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
