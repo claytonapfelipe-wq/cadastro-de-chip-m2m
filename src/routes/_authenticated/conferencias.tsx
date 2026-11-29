@@ -77,7 +77,7 @@ function ConferencesPage() {
       <Button
         variant="ghost"
         size="icon"
-        title="Histórico de conferências"
+        title="Histórico de conferências" aria-label="Histórico de conferências"
         onClick={() => setHistory(c)}
       >
         <History className="h-4 w-4" />
@@ -86,9 +86,9 @@ function ConferencesPage() {
   );
   const time = (c: ConferenceRow) => (
     <div>
-      <Badge variant={c.overdue_seconds > 0 ? "destructive" : "secondary"}>
+      <Badge className={c.overdue_seconds > 0 ? "status-atrasado" : "status-em_cancelamento"} variant={c.overdue_seconds > 0 ? "destructive" : "secondary"}>
         {c.overdue_seconds > 0
-          ? `${(c.overdue_seconds / 3600).toFixed(1)}h úteis de atraso`
+          ? `Conferência atrasada · ${(c.overdue_seconds / 3600).toFixed(1)}h úteis`
           : `${(c.remaining_seconds / 3600).toFixed(1)}h úteis restantes`}
       </Badge>
       <div className="mt-1 text-xs">{formatDateTimeBR(c.deadline)}</div>

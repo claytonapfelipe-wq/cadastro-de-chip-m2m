@@ -30,3 +30,8 @@
 - National holiday defaults are calculated for any supported year, with admin-only date overrides and a locked calendar revision; pending deadlines recalculate, completed conferences snapshot the revision used. Why: future years need no page-load seeding and revisions remain auditable.
 - Conference deadlines consume elapsed seconds only within São Paulo business dates, with no working-hour window; conference results lock calendar then chip and keep the original send timestamp on negative checks. Why: enforce the requested day-based business-hour interpretation and prevent concurrent duplicate confirmations.
 - Spreadsheet imports retain cells until positional mapping, validate both boundaries, then use confirmed idempotent RPC batches with row savepoints; exports read audited filtered RPCs and generate text-typed files in the browser. Why: preserve identifier precision, prevent retry duplication and keep service credentials out of file generation.
+
+## Fluxo de desenvolvimento autorizado pelo proprietário
+- Nunca enviar comandos ao agente/chat do Lovable nem consumir créditos de IA do Lovable. Alterar código via GitHub e banco via Supabase. Lovable somente sincronização/visualização.
+- Criar ponto de reversão antes de mudanças importantes, testar, criar commit descritivo e enviar à main sem force push. Não publicar produção sem autorização.
+- Fase 2: preservar funcionalidades e dados da V1; paleta institucional azul-noturno em src/styles.css. Não criar exclusão física para satisfazer ícones de ação; inativação preserva histórico.

@@ -158,7 +158,7 @@ function CustomersPage() {
       <p className="text-sm text-muted-foreground">{q.data.total} cliente(s)</p>
       {!q.data.rows.length && (
         <p className="border-y py-12 text-center text-muted-foreground">
-          Nenhum cliente encontrado.
+          Nenhum cliente encontrado. Use Novo cliente para cadastrar ou ajuste os filtros.
         </p>
       )}
       <div className="hidden overflow-auto rounded-lg border md:block">
@@ -181,7 +181,7 @@ function CustomersPage() {
                 </TableCell>
                 <TableCell>{c.chip_count}</TableCell>
                 <TableCell>
-                  <Badge variant={c.active ? "default" : "outline"}>
+                  <Badge variant={c.active ? "success" : "outline"}>
                     {c.active ? "Ativo" : "Inativo"}
                   </Badge>
                 </TableCell>

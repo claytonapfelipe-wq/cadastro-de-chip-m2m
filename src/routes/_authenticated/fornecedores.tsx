@@ -208,12 +208,11 @@ function FornecedoresPage() {
     );
   const actions = (s: Supplier) => (
     <div className="flex gap-2">
-      <Button variant="outline" size="sm" onClick={() => edit(s)}>
-        <Pencil className="mr-1.5 h-4 w-4" /> Editar
+      <Button variant="ghost" size="icon" title="Editar fornecedor" aria-label="Editar fornecedor" onClick={() => edit(s)}>
+        <Pencil className="h-4 w-4" />
       </Button>
-      <Button variant={s.active ? "outline" : "secondary"} size="sm" onClick={() => setConfirm(s)}>
-        {s.active ? <PowerOff className="mr-1.5 h-4 w-4" /> : <Power className="mr-1.5 h-4 w-4" />}
-        {s.active ? "Inativar" : "Reativar"}
+      <Button variant="outline" size="icon" title={s.active ? "Inativar fornecedor" : "Reativar fornecedor"} aria-label={s.active ? "Inativar fornecedor" : "Reativar fornecedor"} onClick={() => setConfirm(s)}>
+        {s.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
       </Button>
     </div>
   );
@@ -557,7 +556,7 @@ function FornecedoresPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
             <AlertDialogAction
               disabled={statusM.isPending}
               onClick={(e) => {

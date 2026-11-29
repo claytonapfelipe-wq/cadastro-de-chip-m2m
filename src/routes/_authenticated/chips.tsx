@@ -6,7 +6,6 @@ import { useState } from "react";
 import {
   Cpu,
   History,
-  Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -84,7 +83,7 @@ export const Route = createFileRoute("/_authenticated/chips")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  pendingComponent: () => <Loader2 className="h-6 w-6 animate-spin text-primary" />,
+  pendingComponent: () => <div role="status" aria-label="Carregando chips" className="space-y-4"><div className="h-9 w-48 animate-pulse rounded-lg bg-muted"/><div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{Array.from({length:5},(_,i)=><div key={i} className="h-24 animate-pulse rounded-xl bg-muted"/>)}</div><div className="h-64 animate-pulse rounded-xl bg-muted"/></div>,
   errorComponent: ({ error, reset }) => (
     <Alert variant="destructive">
       <AlertDescription>
@@ -130,7 +129,7 @@ function ChipsPage() {
               ? "outline"
               : "secondary"
         }
-        className="whitespace-nowrap"
+        className={`whitespace-nowrap status-${chip.status}`}
       >
         {CHIP_LABELS[chip.status]}
       </Badge>

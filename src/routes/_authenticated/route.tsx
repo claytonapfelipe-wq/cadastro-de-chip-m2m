@@ -149,7 +149,7 @@ function Shell() {
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 border-0 app-sidebar p-4">
+          <SheetContent side="left" className="w-72 max-w-[90vw] overflow-y-auto border-0 app-sidebar p-4">
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <div className="mb-8 px-2 pt-2">
               <Logo inverted />
@@ -158,7 +158,7 @@ function Shell() {
           </SheetContent>
         </Sheet>
         <span className="truncate text-sm font-semibold sm:text-base">{title}</span>
-        <div className="relative ml-auto hidden w-48 xl:block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input aria-label="Buscar módulos" placeholder="Buscar módulos..." className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm" value={search} onChange={e=>setSearch(e.target.value)}/>{search.trim() && <div className="absolute top-full mt-1 w-full rounded-lg border bg-card p-2 shadow-lg">{matches.length ? matches.map(n=> <Link key={n.label} to={n.to!} onClick={()=>setSearch("")} className="block rounded p-2 text-sm hover:bg-accent">{n.label}</Link>) : <p className="p-2 text-xs text-muted-foreground">Nenhum módulo encontrado.</p>}</div>}</div>
+        <div className="relative ml-auto hidden w-48 lg:block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input aria-label="Buscar módulos" placeholder="Buscar módulos..." className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm" value={search} onChange={e=>setSearch(e.target.value)}/>{search.trim() && <div className="absolute top-full mt-1 w-full rounded-lg border bg-card p-2 shadow-lg">{matches.length ? matches.map(n=> <Link key={n.label} to={n.to!} onClick={()=>setSearch("")} className="block rounded p-2 text-sm hover:bg-accent">{n.label}</Link>) : <p className="p-2 text-xs text-muted-foreground">Nenhum módulo encontrado.</p>}</div>}</div>
         <span className="ml-auto hidden text-xs tabular-nums text-muted-foreground md:block">{formatDateTimeBR(now)}</span>
         <div className="hidden text-right sm:block lg:hidden">
           <div className="text-sm font-semibold leading-tight">{me.full_name}</div>
