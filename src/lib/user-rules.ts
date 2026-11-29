@@ -36,8 +36,10 @@ export const PERMISSIONS = {
     "fornecedores.editar",
     "chips.editar",
     "clientes.editar",
+    "conferencias.editar",
+    "feriados.gerenciar",
   ],
-  colaborador: ["fornecedores.editar", "chips.editar", "clientes.editar"],
+  colaborador: ["fornecedores.editar", "chips.editar", "clientes.editar", "conferencias.editar"],
 } as const satisfies Record<AppRole, readonly string[]>;
 export type Permission = (typeof PERMISSIONS)["administrador"][number];
 export function can(role: AppRole | null | undefined, perm: Permission): boolean {

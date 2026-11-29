@@ -30,6 +30,7 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_cancelado: "Cancelamento confirmado",
   chip_nao_cancelado: "Conferido: não cancelado",
   chip_reativado: "Reativação confirmada",
+  chip_conferencia_reativado: "Reativação confirmada na conferência",
 };
 export const ACTIVATION_DAYS = 90;
 export const ALERT_DAYS = 7;

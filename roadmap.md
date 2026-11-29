@@ -6,6 +6,6 @@
 - [x] Verificar variáveis versionadas sem revelar valores; documentar entrega.
 - [ ] Conferir visualmente a tela autenticada de chips desktop/mobile: bloqueado pela indisponibilidade da sessão no Supabase externo; não solicitar credenciais.
 - [x] Etapa 4: clientes, CPF/CNPJ, veículos por vínculo, transferências e histórico; 29 testes locais e SQL ETAPA4_OK com rollback (retorno c1747e0).
-- [ ] Etapa 5: conferências, 72 horas em dias úteis, feriados anuais editáveis por admin; testar e commit.
+- [x] Etapa 5: conferências, 72 horas em dias úteis, feriados anuais editáveis por admin; 35 testes locais e SQL ETAPA5_OK com rollback (retorno 3c78ffe).
 - [ ] Etapa 6: importação mapeada XLSX/XLS/CSV, preview e exportações XLSX/DOCX/TXT; testar e commit.
 - [ ] Verificar advisors, regressões e dados preservados; relatar primeira versão sem publicar.

@@ -226,6 +226,65 @@ export type Database = {
           },
         ]
       }
+      conference_history: {
+        Row: {
+          actor_id: string
+          actor_name: string
+          after_data: Json
+          before_data: Json
+          calendar_revision: number
+          chip_id: string
+          chip_revision: number
+          created_at: string
+          deadline: string
+          id: number
+          new_status: Database["public"]["Enums"]["chip_status"]
+          notes: string | null
+          previous_status: Database["public"]["Enums"]["chip_status"]
+          result: string
+        }
+        Insert: {
+          actor_id: string
+          actor_name: string
+          after_data: Json
+          before_data: Json
+          calendar_revision: number
+          chip_id: string
+          chip_revision: number
+          created_at?: string
+          deadline: string
+          id?: never
+          new_status: Database["public"]["Enums"]["chip_status"]
+          notes?: string | null
+          previous_status: Database["public"]["Enums"]["chip_status"]
+          result: string
+        }
+        Update: {
+          actor_id?: string
+          actor_name?: string
+          after_data?: Json
+          before_data?: Json
+          calendar_revision?: number
+          chip_id?: string
+          chip_revision?: number
+          created_at?: string
+          deadline?: string
+          id?: never
+          new_status?: Database["public"]["Enums"]["chip_status"]
+          notes?: string | null
+          previous_status?: Database["public"]["Enums"]["chip_status"]
+          result?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conference_history_chip_id_fkey"
+            columns: ["chip_id"]
+            isOneToOne: false
+            referencedRelation: "chips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_history: {
         Row: {
           action: string
@@ -319,6 +378,24 @@ export type Database = {
         }
         Relationships: []
       }
+      holiday_calendar: {
+        Row: {
+          id: number
+          revision: number
+          updated_at: string
+        }
+        Insert: {
+          id: number
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       login_attempts: {
         Row: {
           created_at: string
@@ -337,6 +414,36 @@ export type Database = {
           id?: never
           key_hash?: string
           success?: boolean
+        }
+        Relationships: []
+      }
+      national_holidays: {
+        Row: {
+          active: boolean
+          created_at: string
+          day: string
+          name: string
+          revision: number
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          day: string
+          name: string
+          revision?: number
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          day?: string
+          name?: string
+          revision?: number
+          updated_at?: string
+          updated_by?: string
         }
         Relationships: []
       }
@@ -501,6 +608,21 @@ export type Database = {
         }
         Returns: undefined
       }
+      base_national_holidays: {
+        Args: { y: number }
+        Returns: {
+          day: string
+          name: string
+        }[]
+      }
+      business_deadline: {
+        Args: { p_hours?: number; p_start: string }
+        Returns: string
+      }
+      business_seconds: {
+        Args: { p_end: string; p_start: string }
+        Returns: number
+      }
       chip_action: {
         Args: {
           p_action: string
@@ -509,6 +631,17 @@ export type Database = {
           p_revision: number
         }
         Returns: string
+      }
+      conference_check: {
+        Args: {
+          p_activation?: string
+          p_chip: string
+          p_confirm?: boolean
+          p_notes?: string
+          p_result: string
+          p_revision: number
+        }
+        Returns: undefined
       }
       create_carrier: {
         Args: { p_name: string }
@@ -541,6 +674,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      easter_date: { Args: { y: number }; Returns: string }
+      effective_holidays: {
+        Args: { y: number }
+        Returns: {
+          active: boolean
+          custom: boolean
+          day: string
+          name: string
+          revision: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -551,6 +695,7 @@ export type Database = {
       is_active_admin: { Args: { _user_id: string }; Returns: boolean }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
       list_chips: { Args: { p_filter?: Json }; Returns: Json }
+      list_conferences: { Args: { p_filter?: Json }; Returns: Json }
       list_customers: { Args: { p_filter?: Json }; Returns: Json }
       normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
@@ -559,6 +704,16 @@ export type Database = {
         Returns: string
       }
       save_customer: { Args: { p_data: Json }; Returns: string }
+      save_holiday: {
+        Args: {
+          p_active: boolean
+          p_calendar_revision: number
+          p_day: string
+          p_name: string
+          p_revision: number
+        }
+        Returns: undefined
+      }
       save_supplier: {
         Args: {
           p_carrier_ids: string[]

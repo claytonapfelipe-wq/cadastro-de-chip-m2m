@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { conferenceCheckFn, conferenceHistoryFn } from "@/lib/api/conferences.functions";
+import { conferenceSchema, type ConferenceRow } from "@/lib/conference-rules";
+import { todayBR } from "@/lib/chip-rules";
+import { formatDateTimeBR } from "@/lib/datetime";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
+import { OperationalTimeline } from "./OperationalTimeline";
+export function ConferenceDialog({
+  chip,
+  onClose,
+  onSaved,
+}: {
+  chip: ConferenceRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const check = useServerFn(conferenceCheckFn);
+  const [result, setResult] = useState<"cancelado" | "nao_cancelado" | "reativar">("nao_cancelado"),
+    [date, setDate] = useState(todayBR()),
+    [notes, setNotes] = useState(""),
+    [error, setError] = useState("");
+  const m = useMutation({
+    mutationFn: () =>
+      check({
+        data: {
+          chip: chip.id,
+          revision: chip.revision,
+          result,
+          ...(result === "reativar" ? { activation: date } : {}),
+          notes,
+          confirm: true,
+        },
+      }),
+    onSuccess: () => {
+      onSaved();
+      onClose();
+    },
+    onError: (e) => setError(e.message),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o && !m.isPending) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Confirmar conferência</DialogTitle>
+          <DialogDescription>
+            ICCID {chip.iccid}. Resultado de controle: nenhuma ação é enviada à operadora.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="text-sm">Prazo: {formatDateTimeBR(chip.deadline)}</div>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <Select value={result} onValueChange={(v) => setResult(v as typeof result)}>
+          <SelectTrigger aria-label="Resultado">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="cancelado">Cancelado</SelectItem>
+            <SelectItem value="nao_cancelado">Não cancelado — mantém prazo</SelectItem>
+            <SelectItem value="reativar">Reativar — efetivação externa confirmada</SelectItem>
+          </SelectContent>
+        </Select>
+        {result === "reativar" && (
+          <>
+            <Label htmlFor="conference-date">Data efetiva de ativação</Label>
+            <Input
+              id="conference-date"
+              type="date"
+              min={chip.purchase_date}
+              max={todayBR()}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </>
+        )}
+        <Label htmlFor="conference-notes">Observações</Label>
+        <Textarea
+          id="conference-notes"
+          value={notes}
+          maxLength={2000}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Voltar
+          </Button>
+          <Button
+            disabled={m.isPending}
+            onClick={() => {
+              const d = conferenceSchema.safeParse({
+                chip: chip.id,
+                revision: chip.revision,
+                result,
+                ...(result === "reativar" ? { activation: date } : {}),
+                notes,
+                confirm: true,
+              });
+              if (!d.success) {
+                setError(d.error.issues[0]?.message ?? "Dados inválidos");
+                return;
+              }
+              m.mutate();
+            }}
+          >
+            Confirmar resultado
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function ConferenceHistory({ chip, onClose }: { chip: ConferenceRow; onClose: () => void }) {
+  const fn = useServerFn(conferenceHistoryFn);
+  const [page, setPage] = useState(0);
+  const q = useQuery({
+    queryKey: ["conference-history", chip.id, page],
+    queryFn: () => fn({ data: { id: chip.id, page } }),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Histórico de conferências</DialogTitle>
+          <DialogDescription>ICCID {chip.iccid} · Horário de Brasília</DialogDescription>
+        </DialogHeader>
+        {q.isPending && <p>Carregando…</p>}
+        {q.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{q.error.message}</AlertDescription>
+          </Alert>
+        )}
+        {q.data?.entries.map((e) => (
+          <div key={e.id} className="mb-2 text-xs text-muted-foreground">
+            Prazo utilizado: {formatDateTimeBR(e.deadline)} · Revisão do calendário:{" "}
+            {e.calendar_revision}
+            {e.notes && <p>{e.notes}</p>}
+          </div>
+        ))}
+        <OperationalTimeline entries={q.data?.entries ?? []} />
+        {q.data?.total === 0 && <p>Nenhuma conferência registrada.</p>}
+        <div className="flex justify-between">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!page}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            Anterior
+          </Button>
+          <span>{page + 1}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!q.data || (page + 1) * 25 >= q.data.total}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

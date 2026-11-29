@@ -15,6 +15,8 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authenticated/auditoria'
 import { Route as AuthenticatedChipsRouteImport } from './routes/_authenticated/chips'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
+import { Route as AuthenticatedConferenciasRouteImport } from './routes/_authenticated/conferencias'
+import { Route as AuthenticatedFeriadosRouteImport } from './routes/_authenticated/feriados'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
@@ -48,6 +50,17 @@ const AuthenticatedClientesRoute = AuthenticatedClientesRouteImport.update({
   path: '/clientes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConferenciasRoute =
+  AuthenticatedConferenciasRouteImport.update({
+    id: '/conferencias',
+    path: '/conferencias',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedFeriadosRoute = AuthenticatedFeriadosRouteImport.update({
+  id: '/feriados',
+  path: '/feriados',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedFornecedoresRoute =
   AuthenticatedFornecedoresRouteImport.update({
     id: '/fornecedores',
@@ -71,6 +84,8 @@ export interface FileRoutesByFullPath {
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
+  '/conferencias': typeof AuthenticatedConferenciasRoute
+  '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
@@ -81,6 +96,8 @@ export interface FileRoutesByTo {
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
+  '/conferencias': typeof AuthenticatedConferenciasRoute
+  '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
@@ -93,6 +110,8 @@ export interface FileRoutesById {
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
+  '/_authenticated/conferencias': typeof AuthenticatedConferenciasRoute
+  '/_authenticated/feriados': typeof AuthenticatedFeriadosRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
@@ -105,6 +124,8 @@ export interface FileRouteTypes {
     | '/auditoria'
     | '/chips'
     | '/clientes'
+    | '/conferencias'
+    | '/feriados'
     | '/fornecedores'
     | '/painel'
     | '/usuarios'
@@ -115,6 +136,8 @@ export interface FileRouteTypes {
     | '/auditoria'
     | '/chips'
     | '/clientes'
+    | '/conferencias'
+    | '/feriados'
     | '/fornecedores'
     | '/painel'
     | '/usuarios'
@@ -126,6 +149,8 @@ export interface FileRouteTypes {
     | '/_authenticated/auditoria'
     | '/_authenticated/chips'
     | '/_authenticated/clientes'
+    | '/_authenticated/conferencias'
+    | '/_authenticated/feriados'
     | '/_authenticated/fornecedores'
     | '/_authenticated/painel'
     | '/_authenticated/usuarios'
@@ -181,6 +206,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedClientesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/conferencias': {
+      id: '/_authenticated/conferencias'
+      path: '/conferencias'
+      fullPath: '/conferencias'
+      preLoaderRoute: typeof AuthenticatedConferenciasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/feriados': {
+      id: '/_authenticated/feriados'
+      path: '/feriados'
+      fullPath: '/feriados'
+      preLoaderRoute: typeof AuthenticatedFeriadosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/fornecedores': {
       id: '/_authenticated/fornecedores'
       path: '/fornecedores'
@@ -209,6 +248,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
   AuthenticatedChipsRoute: typeof AuthenticatedChipsRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
+  AuthenticatedConferenciasRoute: typeof AuthenticatedConferenciasRoute
+  AuthenticatedFeriadosRoute: typeof AuthenticatedFeriadosRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
@@ -218,6 +259,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditoriaRoute: AuthenticatedAuditoriaRoute,
   AuthenticatedChipsRoute: AuthenticatedChipsRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
+  AuthenticatedConferenciasRoute: AuthenticatedConferenciasRoute,
+  AuthenticatedFeriadosRoute: AuthenticatedFeriadosRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,

@@ -53,7 +53,7 @@ export const Route = createFileRoute("/_authenticated")({
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados";
   perm?: Permission;
 };
 const NAV: NavItem[] = [
@@ -61,7 +61,8 @@ const NAV: NavItem[] = [
   { label: "Chips", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Fornecedores", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", icon: Building2, to: "/clientes", perm: "clientes.editar" },
-  { label: "Conferências", icon: ClipboardCheck },
+  { label: "Conferências", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
+  { label: "Feriados", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", icon: FileSpreadsheet },
   { label: "Usuários", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
   { label: "Auditoria", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },

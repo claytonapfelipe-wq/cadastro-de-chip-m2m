@@ -26,7 +26,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
 });
 
 const FUTURE = [
-  { label: "Conferências", icon: ClipboardCheck, desc: "Conferência periódica das linhas." },
   { label: "Importar / Exportar", icon: FileSpreadsheet, desc: "Planilhas de entrada e saída." },
 ];
 
@@ -48,6 +47,19 @@ function Painel() {
           Cadastros
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
+          <Link to="/conferencias">
+            <Card className="transition-colors hover:border-primary">
+              <CardContent className="flex items-center gap-4 p-5">
+                <ClipboardCheck className="h-6 w-6 text-primary" />
+                <div>
+                  <div className="font-semibold">Conferências</div>
+                  <div className="text-sm text-muted-foreground">
+                    Cancelamentos, prazos e verificações.
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
           <Link to="/clientes">
             <Card className="transition-colors hover:border-primary">
               <CardContent className="flex items-center gap-4 p-5">
