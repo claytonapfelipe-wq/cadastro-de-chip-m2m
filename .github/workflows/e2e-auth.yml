@@ -1,0 +1,30 @@
+name: Fase 2 E2E autenticacao
+on:
+  push:
+    branches: [qa/fase2-e2e-auth]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.11'
+      - run: bun install --frozen-lockfile
+      - run: npm install --prefix /tmp/carblock-e2e --no-save --package-lock=false playwright@1.56.1
+      - run: /tmp/carblock-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Testes E2E sem registro de credenciais
+        env:
+          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL }}
+          TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
+          TEST_COLAB_EMAIL: ${{ secrets.TEST_COLAB_EMAIL }}
+          TEST_COLAB_PASSWORD: ${{ secrets.TEST_COLAB_PASSWORD }}
+          E2E_BASE_URL: https://id-preview--15f586e2-c516-4ebc-8d29-a9df6e59be08.lovable.app
+          NODE_PATH: /tmp/carblock-e2e/node_modules
+        run: node e2e/auth.cjs
