@@ -1,0 +1,79 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import type { z } from "zod";
+import {
+  chipSaveSchema,
+  chipActionSchema,
+  chipFilterSchema,
+  chipListSchema,
+} from "@/lib/chip-rules";
+import { requireActiveUser, listSuppliers } from "./suppliers.server";
+import { AppError } from "./core.server";
+type DB = SupabaseClient<Database>;
+
+function fail(e: { code: string; message: string }): never {
+  if (e.code === "42501") throw new AppError("Acesso restrito a usuários ativos.");
+  if (["22023", "23505", "40001", "P0002"].includes(e.code)) throw new AppError(e.message);
+  console.error("[chips]", e.code);
+  throw new AppError("Não foi possível concluir a operação de chip.");
+}
+export async function listChips(caller: DB, userId: string, raw: z.input<typeof chipFilterSchema>) {
+  await requireActiveUser(caller, userId);
+  const filter = chipFilterSchema.parse(raw);
+  const r = await caller.rpc("list_chips", { p_filter: filter });
+  if (r.error) fail(r.error);
+  return chipListSchema.parse(r.data);
+}
+export async function chipOptions(caller: DB, userId: string) {
+  const { suppliers, carriers } = await listSuppliers(caller, userId);
+  return {
+    suppliers: suppliers.map((s) => ({
+      id: s.id,
+      company_name: s.company_name,
+      active: s.active,
+      carrier_ids: s.carrier_ids,
+    })),
+    carriers,
+  };
+}
+export async function saveChip(caller: DB, userId: string, raw: z.input<typeof chipSaveSchema>) {
+  await requireActiveUser(caller, userId);
+  const { form, duplicateIds } = chipSaveSchema.parse(raw);
+  const r = await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
+  if (r.error?.code === "P0001") {
+    let ids: string[] = [];
+    try {
+      const parsed: unknown = JSON.parse(r.error.details);
+      if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) ids = parsed;
+    } catch {
+      /* handled as an error below */
+    }
+    if (ids.length) return { ok: false as const, duplicateIds: ids, message: r.error.message };
+  }
+  if (r.error) fail(r.error);
+  return { ok: true as const, id: r.data };
+}
+export async function actOnChip(caller: DB, userId: string, raw: z.input<typeof chipActionSchema>) {
+  await requireActiveUser(caller, userId);
+  const d = chipActionSchema.parse(raw);
+  const r = await caller.rpc("chip_action", {
+    p_id: d.id,
+    p_revision: d.revision,
+    p_action: d.action,
+    p_activation_date: (d.activation_date ?? null) as never,
+  });
+  if (r.error) fail(r.error);
+  return { id: r.data };
+}
+export async function chipHistory(caller: DB, userId: string, id: string, page: number) {
+  await requireActiveUser(caller, userId);
+  const r = await caller
+    .from("chip_history")
+    .select("*", { count: "exact" })
+    .eq("chip_id", id)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(page * 25, page * 25 + 24);
+  if (r.error) fail(r.error);
+  return { entries: r.data ?? [], total: r.count ?? 0, pageSize: 25 };
+}

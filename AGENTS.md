@@ -21,3 +21,7 @@
 - Non-user audit entries use `audit_log.entity_type`/`entity_id`; `target_user_id` is only for users. Why: never mix record IDs with user IDs.
 - Carrier names are unique by `normalize_name()` (lower + collapsed spaces), mirrored by `normalizeName` in `src/lib/supplier-rules.ts`. Why: one rule in DB and UI.
 - Tests that must persist business rows run as a rolled-back transaction (`supabase/tests/etapa2.sql`, ends with RAISE ETAPA2_OK). Why: no fake records and audit is undeletable.
+- Chip writes use caller-JWT RPCs with row revision locks and line advisory locks; tables are read-only to authenticated users. Why: transitions, duplicate confirmation and concurrent writes cannot bypass transactional auditing.
+- Chip-specific history stores author display names and complete snapshots, readable by active operational users; global audit remains admin-only. Why: expose operational history without widening profile or global-audit access.
+- Chip purchase/activation are local dates; event timestamps use the existing São Paulo formatter. Why: calendar deadlines must not shift with UTC conversion.
+- Chip server functions wrap client-injected helpers in `src/lib/api/chips.server.ts`; rollback-only database tests own all temporary business records. Why: verify real writes without persisting fictitious chips or immutable test history.

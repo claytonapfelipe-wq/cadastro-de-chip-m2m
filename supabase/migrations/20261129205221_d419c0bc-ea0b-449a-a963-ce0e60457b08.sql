@@ -1,0 +1,1 @@
+ALTER FUNCTION public.chip_concurrency_rollback(text,text,integer) SECURITY INVOKER;

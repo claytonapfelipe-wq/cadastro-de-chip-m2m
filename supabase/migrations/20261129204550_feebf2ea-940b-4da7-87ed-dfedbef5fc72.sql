@@ -1,0 +1,3 @@
+REVOKE EXECUTE ON FUNCTION public.validate_chip(), public.audit_chip() FROM authenticated,service_role;
+COMMENT ON FUNCTION public.save_chip(jsonb,uuid[]) IS 'RPC operacional intencional: exige auth.uid e is_active_user; só campos permitidos; trava linha e revisão; auditoria transacional. SECURITY DEFINER necessário porque tabelas permitem apenas leitura ao authenticated.';
+COMMENT ON FUNCTION public.chip_action(uuid,integer,text,date) IS 'RPC operacional intencional: exige auth.uid e is_active_user; trava registro e revisão; transições validadas por trigger e histórico transacional. SECURITY DEFINER necessário para escrita controlada.';

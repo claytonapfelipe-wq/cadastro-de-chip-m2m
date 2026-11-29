@@ -85,6 +85,134 @@ export type Database = {
           },
         ]
       }
+      chip_history: {
+        Row: {
+          action: string
+          actor_id: string
+          actor_name: string
+          after_data: Json
+          before_data: Json | null
+          chip_id: string
+          created_at: string
+          id: number
+          new_status: Database["public"]["Enums"]["chip_status"]
+          previous_status: Database["public"]["Enums"]["chip_status"] | null
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          actor_name: string
+          after_data: Json
+          before_data?: Json | null
+          chip_id: string
+          created_at?: string
+          id?: never
+          new_status: Database["public"]["Enums"]["chip_status"]
+          previous_status?: Database["public"]["Enums"]["chip_status"] | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          actor_name?: string
+          after_data?: Json
+          before_data?: Json | null
+          chip_id?: string
+          created_at?: string
+          id?: never
+          new_status?: Database["public"]["Enums"]["chip_status"]
+          previous_status?: Database["public"]["Enums"]["chip_status"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chip_history_chip_id_fkey"
+            columns: ["chip_id"]
+            isOneToOne: false
+            referencedRelation: "chips"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chips: {
+        Row: {
+          activation_date: string | null
+          activation_deadline: string | null
+          cancellation_effective_at: string | null
+          cancellation_sent_at: string | null
+          carrier_id: string
+          client_id: string | null
+          created_at: string
+          created_by: string
+          iccid: string
+          id: string
+          imei: string | null
+          msisdn: string | null
+          notes: string | null
+          purchase_date: string
+          revision: number
+          status: Database["public"]["Enums"]["chip_status"]
+          supplier_id: string
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          activation_date?: string | null
+          activation_deadline?: string | null
+          cancellation_effective_at?: string | null
+          cancellation_sent_at?: string | null
+          carrier_id: string
+          client_id?: string | null
+          created_at?: string
+          created_by: string
+          iccid: string
+          id?: string
+          imei?: string | null
+          msisdn?: string | null
+          notes?: string | null
+          purchase_date: string
+          revision?: number
+          status?: Database["public"]["Enums"]["chip_status"]
+          supplier_id: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          activation_date?: string | null
+          activation_deadline?: string | null
+          cancellation_effective_at?: string | null
+          cancellation_sent_at?: string | null
+          carrier_id?: string
+          client_id?: string | null
+          created_at?: string
+          created_by?: string
+          iccid?: string
+          id?: string
+          imei?: string | null
+          msisdn?: string | null
+          notes?: string | null
+          purchase_date?: string
+          revision?: number
+          status?: Database["public"]["Enums"]["chip_status"]
+          supplier_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chips_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chips_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       login_attempts: {
         Row: {
           created_at: string
@@ -255,6 +383,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      chip_action: {
+        Args: {
+          p_action: string
+          p_activation_date?: string
+          p_id: string
+          p_revision: number
+        }
+        Returns: string
+      }
       create_carrier: {
         Args: { p_name: string }
         Returns: {
@@ -281,7 +418,13 @@ export type Database = {
       }
       is_active_admin: { Args: { _user_id: string }; Returns: boolean }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
+      list_chips: { Args: { p_filter?: Json }; Returns: Json }
+      normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
+      save_chip: {
+        Args: { p_data: Json; p_duplicate_ids?: string[] }
+        Returns: string
+      }
       save_supplier: {
         Args: {
           p_carrier_ids: string[]
@@ -302,6 +445,11 @@ export type Database = {
     }
     Enums: {
       app_role: "administrador" | "colaborador"
+      chip_status:
+        | "aguardando_ativacao"
+        | "ativo"
+        | "em_cancelamento"
+        | "cancelado"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -430,6 +578,12 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["administrador", "colaborador"],
+      chip_status: [
+        "aguardando_ativacao",
+        "ativo",
+        "em_cancelamento",
+        "cancelado",
+      ],
     },
   },
 } as const

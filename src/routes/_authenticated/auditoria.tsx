@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { listAuditFn } from "@/lib/api/app.functions";
 import { can } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
+import { ACTION_LABELS } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_authenticated/auditoria")({
 });
 
 const LABELS: Record<string, string> = {
+  ...ACTION_LABELS,
   usuario_criado: "Usuário criado",
   usuario_editado: "Usuário editado",
   usuario_desativado: "Usuário desativado",
@@ -41,13 +43,17 @@ const LABELS: Record<string, string> = {
   fornecedor_reativado: "Fornecedor reativado",
   operadora_criada: "Operadora criada",
 };
-const ENTITY: Record<string, string> = { fornecedor: "Fornecedor", operadora: "Operadora" };
+const ENTITY: Record<string, string> = {
+  fornecedor: "Fornecedor",
+  operadora: "Operadora",
+  chip: "Chip",
+};
 function entityName(d: unknown): string | null {
   if (!d || typeof d !== "object") return null;
   const o = d as Record<string, unknown>;
-  const v = o["company_name"] ?? o["name"];
+  const v = o["company_name"] ?? o["name"] ?? o["iccid"];
   return typeof v === "string" ? v : null;
-};
+}
 
 function AuditoriaPage() {
   const fetchAudit = useServerFn(listAuditFn);

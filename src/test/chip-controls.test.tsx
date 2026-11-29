@@ -1,0 +1,107 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChipRow } from "@/lib/chip-rules";
+const mocks = vi.hoisted(() => ({ save: vi.fn(), action: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
+vi.mock("@/lib/api/chips.functions", () => ({
+  saveChipFn: mocks.save,
+  chipActionFn: mocks.action,
+  chipOptionsFn: vi.fn(),
+  chipHistoryFn: vi.fn(),
+}));
+import { ChipFormDialog, ChipActionDialog } from "@/components/app/ChipDialogs";
+
+const chip: ChipRow = {
+  id: "11111111-1111-4111-8111-111111111111",
+  revision: 6,
+  msisdn: "000123",
+  iccid: "0012345678901234567890",
+  imei: "000987",
+  carrier_id: "22222222-2222-4222-8222-222222222222",
+  supplier_id: "33333333-3333-4333-8333-333333333333",
+  carrier_name: "Vivo",
+  supplier_name: "Fornecedor de teste em memória",
+  purchase_date: "2026-01-01",
+  activation_date: "2026-02-01",
+  activation_deadline: "2026-04-01",
+  cancellation_sent_at: "2026-03-01T12:00:00Z",
+  cancellation_effective_at: null,
+  status: "em_cancelamento",
+  notes: "",
+};
+const options = {
+  carriers: [{ id: chip.carrier_id, name: "Vivo", active: true }],
+  suppliers: [
+    {
+      id: chip.supplier_id,
+      company_name: chip.supplier_name,
+      active: true,
+      carrier_ids: [chip.carrier_id],
+    },
+  ],
+};
+function mount(ui: React.ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+beforeEach(() => {
+  mocks.save.mockReset();
+  mocks.action.mockReset();
+});
+afterEach(cleanup);
+describe("controles de chips — confirmações e payload operacional", () => {
+  it("linha repetida exige confirmação explícita dos IDs retornados", async () => {
+    const other = "44444444-4444-4444-8444-444444444444";
+    mocks.save
+      .mockResolvedValueOnce({ ok: false, duplicateIds: [other], message: "Duplicada" })
+      .mockResolvedValueOnce({ ok: true, id: chip.id });
+    const saved = vi.fn();
+    mount(<ChipFormDialog initial={chip} options={options} onClose={vi.fn()} onSaved={saved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar chip" }));
+    await screen.findByRole("button", { name: "Confirmar linha repetida" });
+    expect(saved).not.toHaveBeenCalled();
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0]?.[0].data.duplicateIds).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar linha repetida" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[1]?.[0].data.duplicateIds).toEqual([other]);
+  });
+  it("edição envia revisão e texto, nunca status ou timestamps", async () => {
+    mocks.save.mockResolvedValue({ ok: true, id: chip.id });
+    mount(<ChipFormDialog initial={chip} options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar chip" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    const form = mocks.save.mock.calls[0]?.[0].data.form;
+    expect(form).toMatchObject({
+      id: chip.id,
+      revision: 6,
+      msisdn: "000123",
+      iccid: "0012345678901234567890",
+      imei: "000987",
+    });
+    expect(form).not.toHaveProperty("status");
+    expect(form).not.toHaveProperty("activation_date");
+    expect(form).not.toHaveProperty("cancellation_sent_at");
+    expect(form).not.toHaveProperty("cancellation_effective_at");
+  });
+  it("não cancelado envia ação própria e revisão somente após confirmação", async () => {
+    mocks.action.mockResolvedValue({ id: chip.id });
+    mount(
+      <ChipActionDialog
+        chip={chip}
+        action="chip_nao_cancelado"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(mocks.action).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Confirmar$/ }));
+    await waitFor(() => expect(mocks.action).toHaveBeenCalledTimes(1));
+    expect(mocks.action).toHaveBeenCalledWith({
+      data: { id: chip.id, revision: 6, action: "chip_nao_cancelado" },
+    });
+  });
+});

@@ -1,0 +1,1 @@
+DROP FUNCTION public.chip_concurrency_rollback(text,text,integer);

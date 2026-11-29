@@ -1,0 +1,456 @@
+import { createFileRoute, redirect, type SearchSchemaInput } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  Cpu,
+  History,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { listChipsFn, chipOptionsFn } from "@/lib/api/chips.functions";
+import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog } from "@/components/app/ChipDialogs";
+import {
+  CHIP_LABELS,
+  CHIP_STATUS,
+  ACTION_LABELS,
+  chipFilterSchema,
+  allowedActions,
+  graceState,
+  formatLocalDate,
+  type ChipFilter,
+  type ChipRow,
+  type ChipAction,
+} from "@/lib/chip-rules";
+import { can } from "@/lib/user-rules";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+const chipsQuery = (filter: ChipFilter) =>
+  queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }) });
+export const Route = createFileRoute("/_authenticated/chips")({
+  validateSearch: (raw: Record<string, unknown> & SearchSchemaInput): ChipFilter => {
+    const r = chipFilterSchema.safeParse({ ...raw, page: Number(raw["page"] ?? 0) });
+    return r.success ? r.data : chipFilterSchema.parse({});
+  },
+  beforeLoad: ({ context }) => {
+    if (!can(context.me.role, "chips.editar")) throw redirect({ to: "/painel" });
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(chipsQuery(deps)),
+  head: () => ({
+    meta: [
+      { title: "Chips M2M | CarBlock" },
+      {
+        name: "description",
+        content: "Cadastro e acompanhamento de chips M2M, ativação e cancelamento.",
+      },
+      { property: "og:title", content: "Chips M2M | CarBlock" },
+      {
+        property: "og:description",
+        content: "Gestão interna de linhas, carência de ativação e histórico de chips CarBlock.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  pendingComponent: () => <Loader2 className="h-6 w-6 animate-spin text-primary" />,
+  errorComponent: ({ error, reset }) => (
+    <Alert variant="destructive">
+      <AlertDescription>
+        {error instanceof Error ? error.message : "Não foi possível carregar os chips."}
+        <Button variant="outline" className="ml-3" onClick={reset}>
+          Tentar novamente
+        </Button>
+      </AlertDescription>
+    </Alert>
+  ),
+  component: ChipsPage,
+});
+
+function ChipsPage() {
+  const filter = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const qc = useQueryClient();
+  const q = useSuspenseQuery(chipsQuery(filter));
+  const getOptions = useServerFn(chipOptionsFn);
+  const options = useQuery({ queryKey: ["chip-options"], queryFn: () => getOptions() });
+  const [form, setForm] = useState<{ initial: ChipRow | null } | null>(null);
+  const [action, setAction] = useState<{ chip: ChipRow; action: ChipAction } | null>(null);
+  const [history, setHistory] = useState<ChipRow | null>(null);
+  const patch = (changes: Partial<ChipFilter>) =>
+    navigate({
+      to: ".",
+      search: (prev) => ({ ...prev, ...changes, page: changes.page ?? 0 }),
+      replace: true,
+    });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["chips"] });
+    qc.invalidateQueries({ queryKey: ["chip-history"] });
+    qc.invalidateQueries({ queryKey: ["auditoria"] });
+  };
+  const data = q.data;
+  function status(chip: ChipRow) {
+    return (
+      <Badge
+        variant={
+          chip.status === "ativo"
+            ? "default"
+            : chip.status === "cancelado"
+              ? "outline"
+              : "secondary"
+        }
+        className="whitespace-nowrap"
+      >
+        {CHIP_LABELS[chip.status]}
+      </Badge>
+    );
+  }
+  function grace(chip: ChipRow) {
+    if (chip.status !== "aguardando_ativacao")
+      return <span className="text-muted-foreground">—</span>;
+    const g = graceState(chip.purchase_date, data.today, data.alertDays);
+    return (
+      <div>
+        <div className="text-sm tabular-nums">{formatLocalDate(chip.activation_deadline)}</div>
+        <Badge
+          variant={g === "vencida" ? "destructive" : g === "proxima" ? "secondary" : "outline"}
+          className="mt-1"
+        >
+          {g === "vencida"
+            ? "Vencida"
+            : g === "proxima"
+              ? `Vence em até ${data.alertDays} dias`
+              : "No prazo"}
+        </Badge>
+      </div>
+    );
+  }
+  function actions(chip: ChipRow) {
+    return (
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          title="Editar chip"
+          aria-label={`Editar ICCID ${chip.iccid}`}
+          disabled={!options.data}
+          onClick={() => setForm({ initial: chip })}
+        >
+          <Pencil className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          title="Histórico do chip"
+          aria-label={`Histórico ICCID ${chip.iccid}`}
+          onClick={() => setHistory(chip)}
+        >
+          <History className="h-4 w-4" />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={`Ações ICCID ${chip.iccid}`}
+              title="Alterar situação"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {allowedActions(chip.status).map((a) => (
+              <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
+                {ACTION_LABELS[a]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  }
+  function select(
+    value: string,
+    label: string,
+    items: { id: string; name: string }[],
+    onChange: (v: string) => void,
+  ) {
+    return (
+      <Select value={value || "todos"} onValueChange={(v) => onChange(v === "todos" ? "" : v)}>
+        <SelectTrigger aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="todos">{label}: todas</SelectItem>
+          {items.map((i) => (
+            <SelectItem key={i.id} value={i.id}>
+              {i.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Chips M2M</h1>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            title="Atualizar chips"
+            aria-label="Atualizar chips"
+            onClick={refresh}
+          >
+            <RefreshCw className={`h-4 w-4 ${q.isFetching ? "animate-spin" : ""}`} />
+          </Button>
+          <Button onClick={() => setForm({ initial: null })} disabled={!options.data}>
+            <Plus className="mr-2 h-4 w-4" />
+            Novo chip
+          </Button>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {(["total", ...CHIP_STATUS] as const).map((s) => (
+          <Card key={s} className="rounded-lg">
+            <CardContent className="p-4">
+              <div className="min-h-10 text-xs font-semibold text-muted-foreground">
+                {s === "total" ? "Total de chips" : CHIP_LABELS[s]}
+              </div>
+              <div className="mt-1 text-2xl font-bold tabular-nums">{data.counts[s]}</div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Tabs
+        value={filter.status}
+        onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}
+      >
+        <div className="overflow-x-auto">
+          <TabsList className="h-auto min-w-max">
+            <TabsTrigger value="todos">Todos</TabsTrigger>
+            {CHIP_STATUS.map((s) => (
+              <TabsTrigger key={s} value={s}>
+                {CHIP_LABELS[s]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+      </Tabs>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="relative sm:col-span-2 lg:col-span-1">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            placeholder="Linha, ICCID ou IMEI"
+            aria-label="Buscar chips"
+            maxLength={100}
+            value={filter.q}
+            onChange={(e) => patch({ q: e.target.value })}
+          />
+        </div>
+        {select(filter.carrier, "Operadora", options.data?.carriers ?? [], (v) =>
+          patch({ carrier: v }),
+        )}
+        {select(
+          filter.supplier,
+          "Fornecedor",
+          options.data?.suppliers.map((s) => ({ id: s.id, name: s.company_name })) ?? [],
+          (v) => patch({ supplier: v }),
+        )}
+        <Select
+          value={filter.grace}
+          onValueChange={(v) => patch({ grace: v as ChipFilter["grace"] })}
+        >
+          <SelectTrigger aria-label="Carência">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Carência: todas</SelectItem>
+            <SelectItem value="no_prazo">No prazo</SelectItem>
+            <SelectItem value="proxima">Próxima do vencimento ({data.alertDays} dias)</SelectItem>
+            <SelectItem value="vencida">Vencida</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={filter.sort} onValueChange={(v) => patch({ sort: v as ChipFilter["sort"] })}>
+          <SelectTrigger aria-label="Ordenação">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="atualizado">Atualização mais recente</SelectItem>
+            <SelectItem value="linha">Linha: crescente</SelectItem>
+            <SelectItem value="iccid">ICCID: crescente</SelectItem>
+            <SelectItem value="limite">Limite de ativação: crescente</SelectItem>
+            <SelectItem value="compra">Compra mais recente</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          variant="outline"
+          onClick={() => navigate({ to: ".", search: chipFilterSchema.parse({}), replace: true })}
+        >
+          Limpar filtros
+        </Button>
+      </div>
+      {options.error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {options.error.message}
+            <Button variant="outline" className="ml-2" onClick={() => options.refetch()}>
+              Tentar novamente
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      <div aria-live="polite" className="text-sm text-muted-foreground">
+        {data.total} chip(s) encontrado(s)
+        {q.isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin" />}
+      </div>
+      {!data.rows.length ? (
+        <div className="border-y py-14 text-center">
+          <Cpu className="mx-auto mb-3 h-8 w-8 text-primary" />
+          <h2 className="font-semibold">
+            {data.counts.total ? "Nenhum chip encontrado" : "Nenhum chip cadastrado"}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {data.counts.total
+              ? "Nenhum resultado para os filtros selecionados."
+              : "Os chips cadastrados aparecerão aqui."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-lg border lg:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Linha / ICCID</TableHead>
+                  <TableHead>Operadora / Fornecedor</TableHead>
+                  <TableHead>Situação</TableHead>
+                  <TableHead>Limite / Carência</TableHead>
+                  <TableHead>Compra / Ativação</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.rows.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell>
+                      <div className="font-semibold">{c.msisdn ?? "—"}</div>
+                      <div className="mt-1 font-mono text-xs">{c.iccid}</div>
+                      <div className="text-xs text-muted-foreground">IMEI: {c.imei ?? "—"}</div>
+                    </TableCell>
+                    <TableCell>
+                      <div>{c.carrier_name}</div>
+                      <div className="max-w-44 break-words text-xs text-muted-foreground">
+                        {c.supplier_name}
+                      </div>
+                    </TableCell>
+                    <TableCell>{status(c)}</TableCell>
+                    <TableCell>{grace(c)}</TableCell>
+                    <TableCell>
+                      <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {formatLocalDate(c.activation_date)}
+                      </div>
+                    </TableCell>
+                    <TableCell>{actions(c)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
+            {data.rows.map((c) => (
+              <Card key={c.id} className="min-w-0 rounded-lg">
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold">{c.msisdn ?? "Sem linha"}</div>
+                      <div className="break-all font-mono text-xs">{c.iccid}</div>
+                    </div>
+                    {status(c)}
+                  </div>
+                  <div className="text-sm">
+                    {c.carrier_name} · {c.supplier_name}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    IMEI: {c.imei ?? "—"}
+                    <br />
+                    Compra: {formatLocalDate(c.purchase_date)} · Ativação:{" "}
+                    {formatLocalDate(c.activation_date)}
+                  </div>
+                  <div className="flex items-end justify-between gap-2">
+                    {grace(c)}
+                    {actions(c)}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!filter.page}
+          onClick={() => patch({ page: filter.page - 1 })}
+        >
+          Anterior
+        </Button>
+        <span className="text-sm">
+          Página {filter.page + 1} de {Math.max(1, Math.ceil(data.total / data.pageSize))}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={(filter.page + 1) * data.pageSize >= data.total}
+          onClick={() => patch({ page: filter.page + 1 })}
+        >
+          Próxima
+        </Button>
+      </div>
+      {form && options.data && (
+        <ChipFormDialog
+          initial={form.initial}
+          options={options.data}
+          onClose={() => setForm(null)}
+          onSaved={refresh}
+        />
+      )}
+      {action && <ChipActionDialog {...action} onClose={() => setAction(null)} onSaved={refresh} />}
+      {history && <ChipHistoryDialog chip={history} onClose={() => setHistory(null)} />}
+    </div>
+  );
+}

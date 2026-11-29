@@ -1,0 +1,163 @@
+import { z } from "zod";
+import { addDays, differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
+
+export const CHIP_STATUS = [
+  "aguardando_ativacao",
+  "ativo",
+  "em_cancelamento",
+  "cancelado",
+] as const;
+export type ChipStatus = (typeof CHIP_STATUS)[number];
+export const CHIP_LABELS: Record<ChipStatus, string> = {
+  aguardando_ativacao: "Aguardando ativação",
+  ativo: "Ativos",
+  em_cancelamento: "Em cancelamento",
+  cancelado: "Cancelados",
+};
+export const CHIP_ACTIONS = [
+  "chip_ativado",
+  "chip_cancelamento_enviado",
+  "chip_cancelado",
+  "chip_nao_cancelado",
+  "chip_reativado",
+] as const;
+export type ChipAction = (typeof CHIP_ACTIONS)[number];
+export const ACTION_LABELS: Record<string, string> = {
+  chip_criado: "Chip cadastrado",
+  chip_editado: "Cadastro editado",
+  chip_ativado: "Ativação confirmada",
+  chip_cancelamento_enviado: "Enviado para cancelamento",
+  chip_cancelado: "Cancelamento confirmado",
+  chip_nao_cancelado: "Conferido: não cancelado",
+  chip_reativado: "Reativação confirmada",
+};
+export const ACTIVATION_DAYS = 90;
+export const ALERT_DAYS = 7;
+export function normalizeIccid(value: string): string {
+  return value
+    .trim()
+    .replace(/^[\s']+/, "")
+    .replace(/\s/g, "");
+}
+export function todayBR(): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p["year"]}-${p["month"]}-${p["day"]}`;
+}
+export function formatLocalDate(date: string | null): string {
+  if (!date) return "—";
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y}`;
+}
+export function activationDeadline(purchase: string): string {
+  const parsed = parseISO(purchase);
+  return isValid(parsed) ? format(addDays(parsed, ACTIVATION_DAYS), "yyyy-MM-dd") : "";
+}
+export function graceState(
+  purchase: string,
+  today: string,
+  alertDays = ALERT_DAYS,
+): "vencida" | "proxima" | "no_prazo" {
+  const days = differenceInCalendarDays(parseISO(activationDeadline(purchase)), parseISO(today));
+  return days < 0 ? "vencida" : days <= alertDays ? "proxima" : "no_prazo";
+}
+export function allowedActions(status: ChipStatus): ChipAction[] {
+  switch (status) {
+    case "aguardando_ativacao":
+      return ["chip_ativado", "chip_cancelamento_enviado"];
+    case "ativo":
+      return ["chip_cancelamento_enviado"];
+    case "em_cancelamento":
+      return ["chip_cancelado", "chip_nao_cancelado"];
+    case "cancelado":
+      return ["chip_reativado"];
+  }
+}
+const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data.")
+  .refine((v) => isValid(parseISO(v)) && format(parseISO(v), "yyyy-MM-dd") === v, "Data inválida.");
+export const chipFormSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    revision: z.number().int().positive().optional(),
+    msisdn: z.string().trim().max(32).default(""),
+    iccid: z
+      .string()
+      .transform(normalizeIccid)
+      .pipe(z.string().regex(/^\d{1,32}$/, "ICCID obrigatório: use até 32 dígitos como texto.")),
+    imei: z.string().trim().max(32).default(""),
+    carrier_id: z.string().uuid("Selecione a operadora."),
+    supplier_id: z.string().uuid("Selecione o fornecedor."),
+    purchase_date: localDate.refine((v) => v <= todayBR(), "A compra não pode estar no futuro."),
+    notes: z.string().trim().max(2000).default(""),
+  })
+  .strict()
+  .refine((v) => !v.id || !!v.revision, "Atualize o registro antes de editar.");
+export const chipSaveSchema = z
+  .object({ form: chipFormSchema, duplicateIds: z.array(z.string().uuid()).max(1000).default([]) })
+  .strict();
+export const chipActionSchema = z
+  .object({
+    id: z.string().uuid(),
+    revision: z.number().int().positive(),
+    action: z.enum(CHIP_ACTIONS),
+    activation_date: localDate.optional(),
+  })
+  .strict()
+  .refine(
+    (v) => !["chip_ativado", "chip_reativado"].includes(v.action) || !!v.activation_date,
+    "Informe a data de ativação.",
+  );
+export const chipFilterSchema = z.object({
+  q: z.string().max(100).default(""),
+  status: z.enum(["todos", ...CHIP_STATUS]).default("todos"),
+  carrier: z.string().default(""),
+  supplier: z.string().default(""),
+  grace: z.enum(["todos", "no_prazo", "proxima", "vencida"]).default("todos"),
+  sort: z.enum(["atualizado", "linha", "iccid", "limite", "compra"]).default("atualizado"),
+  page: z.number().int().min(0).max(100000).default(0),
+});
+export type ChipFilter = z.infer<typeof chipFilterSchema>;
+export const chipRowSchema = z.object({
+  id: z.string(),
+  msisdn: z.string().nullable(),
+  iccid: z.string(),
+  imei: z.string().nullable(),
+  carrier_id: z.string(),
+  supplier_id: z.string(),
+  carrier_name: z.string(),
+  supplier_name: z.string(),
+  purchase_date: z.string(),
+  activation_date: z.string().nullable(),
+  activation_deadline: z.string(),
+  cancellation_sent_at: z.string().nullable(),
+  cancellation_effective_at: z.string().nullable(),
+  status: z.enum(CHIP_STATUS),
+  notes: z.string().nullable(),
+  revision: z.number(),
+});
+export type ChipRow = z.infer<typeof chipRowSchema>;
+export const chipListSchema = z.object({
+  rows: z.array(chipRowSchema),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  today: z.string(),
+  alertDays: z.number(),
+  counts: z.object({
+    total: z.number(),
+    aguardando_ativacao: z.number(),
+    ativo: z.number(),
+    em_cancelamento: z.number(),
+    cancelado: z.number(),
+  }),
+});

@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  ACTIVATION_DAYS,
+  ALERT_DAYS,
+  activationDeadline,
+  graceState,
+  normalizeIccid,
+  allowedActions,
+  chipFormSchema,
+  chipActionSchema,
+} from "@/lib/chip-rules";
+import { can } from "@/lib/user-rules";
+
+describe("regras de chips M2M", () => {
+  it("ICCID é texto normalizado e mantém zeros e precisão", () => {
+    expect(normalizeIccid("  ' 0012345678901234567890  ")).toBe("0012345678901234567890");
+  });
+  it("limite é compra mais 90 dias corridos", () => {
+    expect(ACTIVATION_DAYS).toBe(90);
+    expect(activationDeadline("2026-01-01")).toBe("2026-04-01");
+    expect(activationDeadline("2024-02-01")).toBe("2024-05-01");
+  });
+  it("alerta padrão de 7 dias inclui exatamente o limite", () => {
+    expect(ALERT_DAYS).toBe(7);
+    expect(graceState("2026-01-01", "2026-03-25")).toBe("proxima");
+    expect(graceState("2026-01-01", "2026-03-24")).toBe("no_prazo");
+    expect(graceState("2026-01-01", "2026-04-01")).toBe("proxima");
+    expect(graceState("2026-01-01", "2026-04-02")).toBe("vencida");
+    expect(graceState("2026-01-01", "2026-03-30", 1)).toBe("no_prazo");
+  });
+  it("confirmar ou negar cancelamento somente em cancelamento", () => {
+    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado"]);
+    for (const s of ["ativo", "aguardando_ativacao", "cancelado"] as const)
+      expect(allowedActions(s)).not.toContain("chip_cancelado");
+  });
+  it("reativar somente cancelado; ativar somente aguardando", () => {
+    expect(allowedActions("cancelado")).toEqual(["chip_reativado"]);
+    expect(allowedActions("aguardando_ativacao")).toContain("chip_ativado");
+    expect(allowedActions("ativo")).not.toContain("chip_reativado");
+  });
+  it("edição genérica não aceita status, datas de eventos ou cliente", () => {
+    const f = {
+      iccid: "001234",
+      msisdn: "000123",
+      carrier_id: crypto.randomUUID(),
+      supplier_id: crypto.randomUUID(),
+      purchase_date: "2026-01-01",
+    };
+    expect(chipFormSchema.parse(f).msisdn).toBe("000123");
+    for (const extra of [
+      { status: "ativo" },
+      { activation_date: "2026-01-02" },
+      { client_id: crypto.randomUUID() },
+    ])
+      expect(chipFormSchema.safeParse({ ...f, ...extra }).success).toBe(false);
+    expect(chipFormSchema.safeParse({ ...f, iccid: 1234 }).success).toBe(false);
+    expect(chipFormSchema.safeParse({ ...f, purchase_date: "2026-02-30" }).success).toBe(false);
+  });
+  it("ativação e reativação exigem data", () => {
+    for (const action of ["chip_ativado", "chip_reativado"] as const)
+      expect(
+        chipActionSchema.safeParse({ id: crypto.randomUUID(), revision: 1, action }).success,
+      ).toBe(false);
+  });
+  it("ambos perfis têm operação de chips, não auditoria global para colaborador", () => {
+    expect(can("administrador", "chips.editar")).toBe(true);
+    expect(can("colaborador", "chips.editar")).toBe(true);
+    expect(can("colaborador", "auditoria.ler")).toBe(false);
+    expect(can(null, "chips.editar")).toBe(false);
+  });
+});
