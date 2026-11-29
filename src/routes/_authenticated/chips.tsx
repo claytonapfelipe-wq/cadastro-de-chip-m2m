@@ -1,5 +1,5 @@
 import { ExportDialog } from "@/components/app/ExportDialog";
-import { createFileRoute, redirect, type SearchSchemaInput } from "@tanstack/react-router";
+import { Link, createFileRoute, redirect, type SearchSchemaInput } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -227,7 +227,8 @@ function ChipsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Chips M2M</h1>
         <div className="flex gap-2">
-<ExportDialog module="chips" filter={filter}/> 
+<Button variant="outline" asChild><Link to="/importacao">Importar</Link></Button>
+          <ExportDialog module="chips" filter={filter} xlsxOnly/> 
           <Button
             variant="outline"
             size="icon"
