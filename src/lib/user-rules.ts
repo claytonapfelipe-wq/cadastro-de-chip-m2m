@@ -30,8 +30,8 @@ export const setActiveSchema = z.object({ id: z.string().uuid(), active: z.boole
 
 /** Permissões por perfil. Futuras permissões operacionais entram aqui. */
 export const PERMISSIONS = {
-  administrador: ["usuarios.gerenciar", "auditoria.ler"],
-  colaborador: [],
+  administrador: ["usuarios.gerenciar", "auditoria.ler", "fornecedores.editar"],
+  colaborador: ["fornecedores.editar"],
 } as const satisfies Record<AppRole, readonly string[]>;
 export type Permission = (typeof PERMISSIONS)["administrador"][number];
 export function can(role: AppRole | null | undefined, perm: Permission): boolean {

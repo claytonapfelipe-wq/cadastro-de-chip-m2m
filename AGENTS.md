@@ -16,3 +16,8 @@
 - `audit_log` is append-only (triggers + revoked UPDATE/DELETE). Why: tamper-proof history.
 - Permissions per role are declared in `PERMISSIONS` in `src/lib/user-rules.ts`; add future operational permissions there.
 - Dates are stored as timestamptz and shown via `formatDateTimeBR` (America/Sao_Paulo).
+- Supplier/carrier writes go only through SECURITY DEFINER RPCs (`save_supplier`, `set_supplier_active`, `create_carrier`) called with the caller's JWT client; actor = `auth.uid()` and the audit row is written in the same transaction. Why: atomic, no actor forgery, no trust in the frontend.
+- Business tables have no physical delete (trigger `no_physical_delete`); use `active`. Why: history must stay intact.
+- Non-user audit entries use `audit_log.entity_type`/`entity_id`; `target_user_id` is only for users. Why: never mix record IDs with user IDs.
+- Carrier names are unique by `normalize_name()` (lower + collapsed spaces), mirrored by `normalizeName` in `src/lib/supplier-rules.ts`. Why: one rule in DB and UI.
+- Tests that must persist business rows run as a rolled-back transaction (`supabase/tests/etapa2.sql`, ends with RAISE ETAPA2_OK). Why: no fake records and audit is undeletable.

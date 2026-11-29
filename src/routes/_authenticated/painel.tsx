@@ -27,7 +27,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
 
 const FUTURE = [
   { label: "Chips", icon: Cpu, desc: "Cadastro e situação das linhas M2M." },
-  { label: "Fornecedores", icon: Truck, desc: "Operadoras e fornecedores de chips." },
   { label: "Clientes", icon: Building2, desc: "Vínculo de chips com clientes." },
   { label: "Conferências", icon: ClipboardCheck, desc: "Conferência periódica das linhas." },
   { label: "Importar / Exportar", icon: FileSpreadsheet, desc: "Planilhas de entrada e saída." },
@@ -46,6 +45,26 @@ function Painel() {
           Bem-vindo ao Cadastro de Chips M2M da CarBlock.
         </p>
       </div>
+      <section>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Cadastros
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link to="/fornecedores">
+            <Card className="transition-colors hover:border-primary">
+              <CardContent className="flex items-center gap-4 p-5">
+                <Truck className="h-6 w-6 text-primary" />
+                <div>
+                  <div className="font-semibold">Fornecedores</div>
+                  <div className="text-sm text-muted-foreground">
+                    Fornecedores de chips e operadoras/MVNOs atendidas.
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+        </div>
+      </section>
       {isAdmin && (
         <section>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">

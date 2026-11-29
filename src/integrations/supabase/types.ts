@@ -21,6 +21,8 @@ export type Database = {
           after_data: Json | null
           before_data: Json | null
           created_at: string
+          entity_id: string | null
+          entity_type: string | null
           id: number
           target_user_id: string | null
         }
@@ -30,6 +32,8 @@ export type Database = {
           after_data?: Json | null
           before_data?: Json | null
           created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
           id?: never
           target_user_id?: string | null
         }
@@ -39,10 +43,47 @@ export type Database = {
           after_data?: Json | null
           before_data?: Json | null
           created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
           id?: never
           target_user_id?: string | null
         }
         Relationships: []
+      }
+      carriers: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carriers_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       login_attempts: {
         Row: {
@@ -98,6 +139,96 @@ export type Database = {
         }
         Relationships: []
       }
+      supplier_carriers: {
+        Row: {
+          carrier_id: string
+          created_at: string
+          supplier_id: string
+        }
+        Insert: {
+          carrier_id: string
+          created_at?: string
+          supplier_id: string
+        }
+        Update: {
+          carrier_id?: string
+          created_at?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_carriers_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_carriers_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      suppliers: {
+        Row: {
+          active: boolean
+          company_name: string
+          contact_name: string | null
+          created_at: string
+          created_by: string | null
+          email: string | null
+          id: string
+          notes: string | null
+          phone: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          active?: boolean
+          company_name: string
+          contact_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          active?: boolean
+          company_name?: string
+          contact_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "suppliers_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "suppliers_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -124,6 +255,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_carrier: {
+        Args: { p_name: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "carriers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -133,6 +281,24 @@ export type Database = {
       }
       is_active_admin: { Args: { _user_id: string }; Returns: boolean }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
+      normalize_name: { Args: { t: string }; Returns: string }
+      save_supplier: {
+        Args: {
+          p_carrier_ids: string[]
+          p_company_name: string
+          p_contact_name: string
+          p_email: string
+          p_id: string
+          p_notes: string
+          p_phone: string
+        }
+        Returns: string
+      }
+      set_supplier_active: {
+        Args: { p_active: boolean; p_id: string }
+        Returns: undefined
+      }
+      supplier_snapshot: { Args: { _id: string }; Returns: Json }
     }
     Enums: {
       app_role: "administrador" | "colaborador"

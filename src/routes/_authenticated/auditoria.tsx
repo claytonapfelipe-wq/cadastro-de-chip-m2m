@@ -35,6 +35,18 @@ const LABELS: Record<string, string> = {
   login: "Login",
   login_administrador: "Login de administrador",
   auditoria_consultada: "Auditoria consultada",
+  fornecedor_criado: "Fornecedor criado",
+  fornecedor_editado: "Fornecedor editado",
+  fornecedor_inativado: "Fornecedor inativado",
+  fornecedor_reativado: "Fornecedor reativado",
+  operadora_criada: "Operadora criada",
+};
+const ENTITY: Record<string, string> = { fornecedor: "Fornecedor", operadora: "Operadora" };
+function entityName(d: unknown): string | null {
+  if (!d || typeof d !== "object") return null;
+  const o = d as Record<string, unknown>;
+  const v = o["company_name"] ?? o["name"];
+  return typeof v === "string" ? v : null;
 };
 
 function AuditoriaPage() {
@@ -73,6 +85,13 @@ function AuditoriaPage() {
                 Por: {e.actor_id ? (q.data.names[e.actor_id] ?? e.actor_id) : "Sistema"}
                 {e.target_user_id && (
                   <> · Alvo: {q.data.names[e.target_user_id] ?? e.target_user_id}</>
+                )}
+                {e.entity_type && (
+                  <>
+                    {" "}
+                    · {ENTITY[e.entity_type] ?? e.entity_type}:{" "}
+                    {entityName(e.after_data) ?? entityName(e.before_data) ?? e.entity_id}
+                  </>
                 )}
               </div>
               {(e.before_data || e.after_data) && (

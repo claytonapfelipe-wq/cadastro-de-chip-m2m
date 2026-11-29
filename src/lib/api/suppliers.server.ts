@@ -1,0 +1,88 @@
+// Fornecedores/operadoras (somente servidor). Toda escrita passa por RPC no banco com o
+// cliente do próprio usuário: o ator é auth.uid() e a auditoria é gravada na mesma transação.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import type { z } from "zod";
+import { AppError } from "./core.server";
+import { carrierNameSchema, supplierActiveSchema, supplierSchema } from "@/lib/supplier-rules";
+
+type DB = SupabaseClient<Database>;
+
+function dbError(e: { code?: string; message: string }): AppError {
+  if (e.code === "42501") return new AppError("Acesso negado.");
+  if (e.code === "22023" || e.code === "23505" || e.code === "P0002") return new AppError(e.message);
+  console.error("[fornecedores]", e.code);
+  return new AppError("Não foi possível concluir a operação.");
+}
+
+export async function requireActiveUser(caller: DB, userId: string) {
+  const { data, error } = await caller.rpc("is_active_user", { _user_id: userId });
+  if (error || data !== true) throw new AppError("Acesso restrito a usuários ativos.");
+}
+
+export async function listSuppliers(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const [s, c] = await Promise.all([
+    caller
+      .from("suppliers")
+      .select(
+        "id, company_name, contact_name, phone, email, notes, active, created_at, updated_at, supplier_carriers(carrier_id)",
+      )
+      .order("company_name")
+      .limit(1000),
+    caller.from("carriers").select("id, name, active").order("name").limit(1000),
+  ]);
+  if (s.error || c.error) throw new AppError("Falha ao carregar fornecedores.");
+  return {
+    suppliers: (s.data ?? []).map(({ supplier_carriers, ...r }) => ({
+      ...r,
+      carrier_ids: (supplier_carriers ?? []).map((x) => x.carrier_id),
+    })),
+    carriers: c.data ?? [],
+  };
+}
+
+export async function saveSupplier(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof supplierSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = supplierSchema.parse(raw);
+  const { data, error } = await caller.rpc("save_supplier", {
+    p_id: (i.id ?? null) as string,
+    p_company_name: i.company_name,
+    p_contact_name: i.contact_name as string,
+    p_phone: i.phone as string,
+    p_email: i.email as string,
+    p_notes: i.notes as string,
+    p_carrier_ids: i.carrier_ids,
+  });
+  if (error) throw dbError(error);
+  return { id: data as string };
+}
+
+export async function setSupplierActive(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof supplierActiveSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = supplierActiveSchema.parse(raw);
+  const { error } = await caller.rpc("set_supplier_active", { p_id: i.id, p_active: i.active });
+  if (error) throw dbError(error);
+  return { id: i.id, active: i.active };
+}
+
+export async function createCarrier(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof carrierNameSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = carrierNameSchema.parse(raw);
+  const { data, error } = await caller.rpc("create_carrier", { p_name: i.name });
+  if (error) throw dbError(error);
+  const r = data as unknown as { id: string; name: string; active: boolean };
+  return { id: r.id, name: r.name, active: r.active };
+}

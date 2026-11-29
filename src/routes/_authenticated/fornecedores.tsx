@@ -1,0 +1,573 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Loader2, Pencil, Plus, Power, PowerOff, Search, Truck } from "lucide-react";
+import { toast } from "sonner";
+import {
+  createCarrierFn,
+  listSuppliersFn,
+  saveSupplierFn,
+  setSupplierActiveFn,
+} from "@/lib/api/suppliers.functions";
+import { can } from "@/lib/user-rules";
+import { filterSuppliers, normalizeName, type SupplierFilter } from "@/lib/supplier-rules";
+import { formatDateTimeBR } from "@/lib/datetime";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+const STATUS = ["todos", "ativos", "inativos"] as const;
+const SORTS = ["nome", "nome_desc", "atualizado"] as const;
+
+export const Route = createFileRoute("/_authenticated/fornecedores")({
+  validateSearch: (s: Record<string, unknown>): SupplierFilter => ({
+    q: typeof s["q"] === "string" ? s["q"] : undefined,
+    status: STATUS.includes(s["status"] as never)
+      ? (s["status"] as SupplierFilter["status"])
+      : undefined,
+    carrier: typeof s["carrier"] === "string" ? s["carrier"] : undefined,
+    sort: SORTS.includes(s["sort"] as never) ? (s["sort"] as SupplierFilter["sort"]) : undefined,
+  }),
+  beforeLoad: ({ context }) => {
+    if (!can(context.me.role, "fornecedores.editar")) throw redirect({ to: "/painel" });
+  },
+  head: () => ({
+    meta: [
+      { title: "Fornecedores | CarBlock Chips M2M" },
+      { name: "description", content: "Cadastro de fornecedores de chips e operadoras/MVNOs." },
+      { property: "og:title", content: "Fornecedores | CarBlock Chips M2M" },
+      { property: "og:description", content: "Cadastro de fornecedores de chips e operadoras." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: FornecedoresPage,
+});
+
+type Data = Awaited<ReturnType<typeof listSuppliersFn>>;
+type Supplier = Data["suppliers"][number];
+type FormState = {
+  id: string | null;
+  company_name: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  notes: string;
+  carrier_ids: string[];
+};
+const EMPTY: FormState = {
+  id: null,
+  company_name: "",
+  contact_name: "",
+  phone: "",
+  email: "",
+  notes: "",
+  carrier_ids: [],
+};
+
+function FornecedoresPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const qc = useQueryClient();
+  const list = useServerFn(listSuppliersFn);
+  const save = useServerFn(saveSupplierFn);
+  const toggle = useServerFn(setSupplierActiveFn);
+  const addCarrier = useServerFn(createCarrierFn);
+  const q = useQuery({ queryKey: ["fornecedores"], queryFn: () => list() });
+  const [form, setForm] = useState<FormState | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [newCarrier, setNewCarrier] = useState("");
+  const [confirm, setConfirm] = useState<Supplier | null>(null);
+
+  const setSearch = (patch: Partial<SupplierFilter>) =>
+    navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const carriers = q.data?.carriers ?? [];
+  const carrierName = useMemo(() => new Map(carriers.map((c) => [c.id, c.name])), [carriers]);
+  const rows = useMemo(() => filterSuppliers(q.data?.suppliers ?? [], search), [q.data, search]);
+  const all = q.data?.suppliers ?? [];
+  const stats = {
+    total: all.length,
+    ativos: all.filter((s) => s.active).length,
+    inativos: all.filter((s) => !s.active).length,
+    operadoras: carriers.length,
+  };
+
+  const saveM = useMutation({
+    mutationFn: (f: FormState) => save({ data: f }),
+    onSuccess: (_d, f) => {
+      toast.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
+      setForm(null);
+      qc.invalidateQueries({ queryKey: ["fornecedores"] });
+    },
+    onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao salvar."),
+  });
+  const carrierM = useMutation({
+    mutationFn: (name: string) => addCarrier({ data: { name } }),
+    onSuccess: (c) => {
+      toast.success(`Operadora "${c.name}" criada.`);
+      setNewCarrier("");
+      setForm((f) => (f ? { ...f, carrier_ids: [...f.carrier_ids, c.id] } : f));
+      qc.invalidateQueries({ queryKey: ["fornecedores"] });
+    },
+    onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao criar operadora."),
+  });
+  const statusM = useMutation({
+    mutationFn: (s: Supplier) => toggle({ data: { id: s.id, active: !s.active } }),
+    onSuccess: (r) => {
+      toast.success(r.active ? "Fornecedor reativado." : "Fornecedor inativado.");
+      qc.invalidateQueries({ queryKey: ["fornecedores"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro."),
+    onSettled: () => setConfirm(null),
+  });
+
+  function open(f: FormState) {
+    setFormError(null);
+    setNewCarrier("");
+    setForm(f);
+  }
+  const edit = (s: Supplier) =>
+    open({
+      id: s.id,
+      company_name: s.company_name,
+      contact_name: s.contact_name ?? "",
+      phone: s.phone ?? "",
+      email: s.email ?? "",
+      notes: s.notes ?? "",
+      carrier_ids: s.carrier_ids,
+    });
+  function tryAddCarrier() {
+    if (!form) return;
+    const n = normalizeName(newCarrier);
+    if (!n) return;
+    const existing = carriers.find((c) => normalizeName(c.name) === n);
+    if (existing) {
+      if (!form.carrier_ids.includes(existing.id))
+        setForm({ ...form, carrier_ids: [...form.carrier_ids, existing.id] });
+      setNewCarrier("");
+      toast.info(`"${existing.name}" já existe e foi selecionada.`);
+      return;
+    }
+    carrierM.mutate(newCarrier);
+  }
+
+  const chips = (s: Supplier) =>
+    s.carrier_ids.length ? (
+      <div className="flex flex-wrap gap-1">
+        {s.carrier_ids
+          .map((id) => carrierName.get(id) ?? "?")
+          .sort((a, b) => a.localeCompare(b, "pt-BR"))
+          .map((n) => (
+            <Badge key={n} variant="secondary" className="font-normal">
+              {n}
+            </Badge>
+          ))}
+      </div>
+    ) : (
+      <span className="text-sm text-muted-foreground">Nenhuma</span>
+    );
+  const actions = (s: Supplier) => (
+    <div className="flex gap-2">
+      <Button variant="outline" size="sm" onClick={() => edit(s)}>
+        <Pencil className="mr-1.5 h-4 w-4" /> Editar
+      </Button>
+      <Button variant={s.active ? "outline" : "secondary"} size="sm" onClick={() => setConfirm(s)}>
+        {s.active ? <PowerOff className="mr-1.5 h-4 w-4" /> : <Power className="mr-1.5 h-4 w-4" />}
+        {s.active ? "Inativar" : "Reativar"}
+      </Button>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight">Fornecedores</h1>
+          <p className="text-sm text-muted-foreground">
+            Fornecedores de chips e as operadoras/MVNOs que cada um atende.
+          </p>
+        </div>
+        <Button onClick={() => open(EMPTY)} className="shrink-0">
+          <Plus className="mr-1.5 h-4 w-4" /> Novo fornecedor
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          ["Total", stats.total],
+          ["Ativos", stats.ativos],
+          ["Inativos", stats.inativos],
+          ["Operadoras", stats.operadoras],
+        ].map(([l, v]) => (
+          <Card key={l}>
+            <CardContent className="p-4">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {l}
+              </div>
+              <div className="mt-1 text-2xl font-bold tabular-nums">{q.isLoading ? "—" : v}</div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_200px_190px]">
+        <div className="relative sm:col-span-2 lg:col-span-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Buscar fornecedor"
+            placeholder="Buscar por empresa, atendente, e-mail ou telefone"
+            className="pl-9"
+            value={search.q ?? ""}
+            onChange={(e) => setSearch({ q: e.target.value || undefined })}
+          />
+        </div>
+        <Select
+          value={search.status ?? "todos"}
+          onValueChange={(v) => setSearch({ status: v === "todos" ? undefined : (v as never) })}
+        >
+          <SelectTrigger aria-label="Filtrar por status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os status</SelectItem>
+            <SelectItem value="ativos">Ativos</SelectItem>
+            <SelectItem value="inativos">Inativos</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={search.carrier ?? "todas"}
+          onValueChange={(v) => setSearch({ carrier: v === "todas" ? undefined : v })}
+        >
+          <SelectTrigger aria-label="Filtrar por operadora">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas as operadoras</SelectItem>
+            {carriers.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={search.sort ?? "nome"}
+          onValueChange={(v) => setSearch({ sort: v === "nome" ? undefined : (v as never) })}
+        >
+          <SelectTrigger aria-label="Ordenar">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="nome">Nome (A–Z)</SelectItem>
+            <SelectItem value="nome_desc">Nome (Z–A)</SelectItem>
+            <SelectItem value="atualizado">Atualizados recentemente</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {q.isLoading && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Carregando fornecedores…
+        </div>
+      )}
+      {q.error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {q.error.message}{" "}
+            <button className="underline" onClick={() => q.refetch()}>
+              Tentar novamente
+            </button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {q.data && all.length === 0 && (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
+            <Truck className="h-8 w-8 text-muted-foreground" />
+            <div className="font-semibold">Nenhum fornecedor cadastrado</div>
+            <p className="text-sm text-muted-foreground">
+              Cadastre o primeiro fornecedor e vincule as operadoras que ele atende.
+            </p>
+            <Button onClick={() => open(EMPTY)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Novo fornecedor
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {q.data && all.length > 0 && rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Nenhum fornecedor encontrado com esses filtros.
+        </p>
+      )}
+
+      {rows.length > 0 && (
+        <>
+          <Card className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Empresa</TableHead>
+                  <TableHead>Contato</TableHead>
+                  <TableHead>Operadoras</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((s) => (
+                  <TableRow key={s.id} className={s.active ? "" : "opacity-70"}>
+                    <TableCell>
+                      <div className="font-medium">{s.company_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Atualizado em {formatDateTimeBR(s.updated_at)}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      <div>{s.contact_name ?? "—"}</div>
+                      <div className="text-muted-foreground">
+                        {[s.phone, s.email].filter(Boolean).join(" · ") || ""}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-xs">{chips(s)}</TableCell>
+                    <TableCell>
+                      <Badge variant={s.active ? "default" : "destructive"}>
+                        {s.active ? "Ativo" : "Inativo"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end">{actions(s)}</div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+          <div className="grid gap-3 md:hidden">
+            {rows.map((s) => (
+              <Card key={s.id} className={s.active ? "" : "opacity-70"}>
+                <CardContent className="space-y-3 p-4">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{s.company_name}</div>
+                      <div className="truncate text-sm text-muted-foreground">
+                        {[s.contact_name, s.phone, s.email].filter(Boolean).join(" · ") ||
+                          "Sem contato"}
+                      </div>
+                    </div>
+                    <Badge variant={s.active ? "default" : "destructive"} className="shrink-0">
+                      {s.active ? "Ativo" : "Inativo"}
+                    </Badge>
+                  </div>
+                  {chips(s)}
+                  {actions(s)}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{form?.id ? "Editar fornecedor" : "Novo fornecedor"}</DialogTitle>
+          </DialogHeader>
+          {form && (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setFormError(null);
+                if (!form.company_name.trim()) return setFormError("Informe o nome da empresa.");
+                saveM.mutate(form);
+              }}
+            >
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="s-company">Nome da empresa *</Label>
+                <Input
+                  id="s-company"
+                  maxLength={120}
+                  value={form.company_name}
+                  onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label htmlFor="s-contact">Nome do atendente</Label>
+                  <Input
+                    id="s-contact"
+                    maxLength={120}
+                    value={form.contact_name}
+                    onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="s-phone">Telefone</Label>
+                  <Input
+                    id="s-phone"
+                    type="tel"
+                    maxLength={25}
+                    placeholder="(11) 99999-9999"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="s-email">E-mail</Label>
+                  <Input
+                    id="s-email"
+                    type="email"
+                    maxLength={254}
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                </div>
+              </div>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Operadoras / MVNOs</legend>
+                <div className="grid grid-cols-2 gap-2 rounded-md border p-3 sm:grid-cols-3">
+                  {carriers.map((c) => {
+                    const checked = form.carrier_ids.includes(c.id);
+                    return (
+                      <label key={c.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) =>
+                            setForm({
+                              ...form,
+                              carrier_ids: v
+                                ? [...form.carrier_ids, c.id]
+                                : form.carrier_ids.filter((x) => x !== c.id),
+                            })
+                          }
+                        />
+                        {c.name}
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Nova operadora"
+                    placeholder="Nova operadora (ex.: Nome MVNO)"
+                    maxLength={60}
+                    value={newCarrier}
+                    onChange={(e) => setNewCarrier(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        tryAddCarrier();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!newCarrier.trim() || carrierM.isPending}
+                    onClick={tryAddCarrier}
+                  >
+                    {carrierM.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Adicionar"
+                    )}
+                  </Button>
+                </div>
+              </fieldset>
+              <div className="space-y-2">
+                <Label htmlFor="s-notes">Observações</Label>
+                <Textarea
+                  id="s-notes"
+                  maxLength={2000}
+                  rows={3}
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setForm(null)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={saveM.isPending}>
+                  {saveM.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                  Salvar
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirm?.active ? "Inativar fornecedor?" : "Reativar fornecedor?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.active
+                ? `"${confirm?.company_name}" ficará marcado como inativo. Nenhum dado é apagado e é possível reativar depois.`
+                : `"${confirm?.company_name}" voltará a ficar ativo.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={statusM.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (confirm) statusM.mutate(confirm);
+              }}
+            >
+              {confirm?.active ? "Inativar" : "Reativar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
