@@ -1,0 +1,4 @@
+CREATE INDEX customer_history_chip ON public.customer_history(chip_id);
+COMMENT ON FUNCTION public.save_customer(jsonb) IS 'Operational SECURITY DEFINER intentionally callable: active auth.uid, validated fields, unique document, revision, atomic audit; authenticated has no table write.';
+COMMENT ON FUNCTION public.customer_active(uuid,int,boolean) IS 'Operational SECURITY DEFINER intentionally callable: active auth.uid, row lock, revision, atomic audit; authenticated has no table write.';
+COMMENT ON FUNCTION public.assign_chip(uuid,int,uuid,uuid,text,text,boolean) IS 'Operational SECURITY DEFINER intentionally callable: active auth.uid, chip and ordered customer locks, expected assignment and revision, explicit confirmation, atomic histories for both customers and chip.';

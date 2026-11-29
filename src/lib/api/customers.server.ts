@@ -1,0 +1,98 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import type { z } from "zod";
+import {
+  customerSchema,
+  customerFilter,
+  assignmentSchema,
+  customerList,
+} from "@/lib/customer-rules";
+import { chipListSchema, chipRowSchema } from "@/lib/chip-rules";
+import { z as zod } from "zod";
+import { requireActiveUser } from "./suppliers.server";
+import { AppError } from "./core.server";
+type DB = SupabaseClient<Database>;
+export function operationError(e: { code: string; message: string }): never {
+  if (["22023", "23505", "40001", "P0002"].includes(e.code)) throw new AppError(e.message);
+  throw new AppError(
+    e.code === "42501" ? "Acesso negado." : "Não foi possível concluir a operação.",
+  );
+}
+export async function customers(c: DB, u: string, raw: z.input<typeof customerFilter>) {
+  await requireActiveUser(c, u);
+  const r = await c.rpc("list_customers", { p_filter: customerFilter.parse(raw) });
+  if (r.error) operationError(r.error);
+  return customerList.parse(r.data);
+}
+export async function saveCustomer(c: DB, u: string, raw: z.input<typeof customerSchema>) {
+  await requireActiveUser(c, u);
+  const r = await c.rpc("save_customer", { p_data: customerSchema.parse(raw) });
+  if (r.error) operationError(r.error);
+  return { id: r.data };
+}
+export async function customerActive(
+  c: DB,
+  u: string,
+  d: { id: string; revision: number; active: boolean },
+) {
+  await requireActiveUser(c, u);
+  const r = await c.rpc("customer_active", {
+    p_id: d.id,
+    p_revision: d.revision,
+    p_active: d.active,
+  });
+  if (r.error) operationError(r.error);
+  return { ok: true };
+}
+export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmentSchema>) {
+  await requireActiveUser(c, u);
+  const d = assignmentSchema.parse(raw);
+  const r = await c.rpc("assign_chip", {
+    p_chip: d.chip,
+    p_revision: d.revision,
+    p_expected_customer: d.expected as never,
+    p_customer: d.customer as never,
+    p_model: d.model,
+    p_plate: d.plate,
+    p_confirm: d.confirm,
+  });
+  if (r.error) operationError(r.error);
+  return { ok: true };
+}
+export async function customerDetails(c: DB, u: string, id: string, page: number) {
+  await requireActiveUser(c, u);
+  const [chips, h] = await Promise.all([
+    c
+      .from("chips")
+      .select("*")
+      .eq("client_id", id)
+      .order("iccid")
+      .range(page * 25, page * 25 + 24),
+    c
+      .from("customer_history")
+      .select("*", { count: "exact" })
+      .eq("customer_id", id)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(page * 25, page * 25 + 24),
+  ]);
+  if (chips.error) operationError(chips.error);
+  if (h.error) operationError(h.error);
+  return { chips: chips.data ?? [], history: h.data ?? [], totalHistory: h.count ?? 0 };
+}
+export async function assignmentSearch(c: DB, u: string, q: string, page: number) {
+  await requireActiveUser(c, u);
+  const r = await c.rpc("list_chips", { p_filter: { q, page } });
+  if (r.error) operationError(r.error);
+  return chipListSchema
+    .extend({
+      rows: zod.array(
+        chipRowSchema.extend({
+          client_id: zod.string().nullable(),
+          vehicle_model: zod.string().nullable(),
+          vehicle_plate: zod.string().nullable(),
+        }),
+      ),
+    })
+    .parse(r.data);
+}

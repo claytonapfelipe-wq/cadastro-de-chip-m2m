@@ -1,0 +1,267 @@
+import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
+import { queryOptions, useSuspenseQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { Plus, History, Pencil, Power } from "lucide-react";
+import { customersFn, customerActiveFn } from "@/lib/api/customers.functions";
+import { customerFilter, type Customer } from "@/lib/customer-rules";
+import { CustomerForm, CustomerDetails } from "@/components/app/CustomerDialogs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+const query = (f: ReturnType<typeof customerFilter.parse>) =>
+  queryOptions({ queryKey: ["customers", f], queryFn: () => customersFn({ data: f }) });
+export const Route = createFileRoute("/_authenticated/clientes")({
+  validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => {
+    const r = customerFilter.safeParse({ ...s, page: Number(s["page"] ?? 0) });
+    return r.success ? r.data : customerFilter.parse({});
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(query(deps)),
+  head: () => ({
+    meta: [
+      { title: "Clientes | CarBlock Chips M2M" },
+      { name: "description", content: "Clientes, veículos, linhas e histórico de vínculos." },
+      { property: "og:title", content: "Clientes | CarBlock Chips M2M" },
+      { property: "og:description", content: "Cadastro e vínculos de clientes CarBlock." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: CustomersPage,
+});
+function CustomersPage() {
+  const f = Route.useSearch(),
+    navigate = Route.useNavigate(),
+    qc = useQueryClient(),
+    q = useSuspenseQuery(query(f)),
+    act = useServerFn(customerActiveFn);
+  const [form, setForm] = useState<{ initial: Customer | null } | null>(null),
+    [details, setDetails] = useState<Customer | null>(null),
+    [confirm, setConfirm] = useState<Customer | null>(null);
+  const refresh = () => {
+    for (const key of [
+      "customers",
+      "customer-details",
+      "chips",
+      "assignment-search",
+      "chip-history",
+      "auditoria",
+    ])
+      qc.invalidateQueries({ queryKey: [key] });
+  };
+  const m = useMutation({
+    mutationFn: (c: Customer) =>
+      act({ data: { id: c.id, revision: c.revision, active: !c.active } }),
+    onSuccess: () => {
+      setConfirm(null);
+      refresh();
+    },
+  });
+  const patch = (p: Partial<typeof f>) =>
+    navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
+  const actions = (c: Customer) => (
+    <div className="flex gap-1">
+      <Button
+        size="icon"
+        variant="ghost"
+        title="Editar cliente"
+        onClick={() => setForm({ initial: c })}
+      >
+        <Pencil className="h-4 w-4" />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        title="Vínculos e histórico"
+        onClick={() => setDetails(c)}
+      >
+        <History className="h-4 w-4" />
+      </Button>
+      <Button
+        size="icon"
+        variant="outline"
+        title={c.active ? "Inativar" : "Reativar"}
+        onClick={() => {
+          m.reset();
+          setConfirm(c);
+        }}
+      >
+        <Power className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap justify-between gap-3">
+        <h1 className="text-2xl font-bold">Clientes</h1>
+        <Button onClick={() => setForm({ initial: null })}>
+          <Plus className="mr-2 h-4 w-4" />
+          Novo cliente
+        </Button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Input
+          aria-label="Buscar clientes"
+          placeholder="Nome, CPF/CNPJ, e-mail ou telefone"
+          maxLength={100}
+          value={f.q}
+          onChange={(e) => patch({ q: e.target.value })}
+        />
+        <Select value={f.status} onValueChange={(v) => patch({ status: v as typeof f.status })}>
+          <SelectTrigger aria-label="Situação">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos</SelectItem>
+            <SelectItem value="ativos">Ativos</SelectItem>
+            <SelectItem value="inativos">Inativos</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={f.sort} onValueChange={(v) => patch({ sort: v as typeof f.sort })}>
+          <SelectTrigger aria-label="Ordenação">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="nome">Nome crescente</SelectItem>
+            <SelectItem value="nome_desc">Nome decrescente</SelectItem>
+            <SelectItem value="atualizado">Atualização recente</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <p className="text-sm text-muted-foreground">{q.data.total} cliente(s)</p>
+      {!q.data.rows.length && (
+        <p className="border-y py-12 text-center text-muted-foreground">
+          Nenhum cliente encontrado.
+        </p>
+      )}
+      <div className="hidden overflow-auto rounded-lg border md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {["Cliente", "CPF/CNPJ", "Contato", "Linhas", "Situação", "Ações"].map((l) => (
+                <TableHead key={l}>{l}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {q.data.rows.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell className="max-w-48 break-words font-semibold">{c.name}</TableCell>
+                <TableCell className="font-mono text-xs">{c.document}</TableCell>
+                <TableCell>
+                  <div>{c.phone}</div>
+                  <div className="text-xs">{c.email}</div>
+                </TableCell>
+                <TableCell>{c.chip_count}</TableCell>
+                <TableCell>
+                  <Badge variant={c.active ? "default" : "outline"}>
+                    {c.active ? "Ativo" : "Inativo"}
+                  </Badge>
+                </TableCell>
+                <TableCell>{actions(c)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="grid gap-3 md:hidden">
+        {q.data.rows.map((c) => (
+          <div key={c.id} className="rounded-lg border bg-card p-4">
+            <div className="break-words font-semibold">{c.name}</div>
+            <div className="break-all text-sm text-muted-foreground">
+              {c.document} · {c.email}
+              <br />
+              {c.phone} · {c.chip_count} linha(s) · {c.active ? "Ativo" : "Inativo"}
+            </div>
+            <div className="mt-2">{actions(c)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-between">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!f.page}
+          onClick={() => patch({ page: f.page - 1 })}
+        >
+          Anterior
+        </Button>
+        <span className="text-sm">
+          Página {f.page + 1} de {Math.max(1, Math.ceil(q.data.total / 25))}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={(f.page + 1) * 25 >= q.data.total}
+          onClick={() => patch({ page: f.page + 1 })}
+        >
+          Próxima
+        </Button>
+      </div>
+      {form && (
+        <CustomerForm initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
+      )}
+      {details && (
+        <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />
+      )}
+      <Dialog
+        open={!!confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{confirm?.active ? "Inativar cliente" : "Reativar cliente"}</DialogTitle>
+            <DialogDescription>
+              {confirm?.name}. Os vínculos e o histórico serão preservados.
+            </DialogDescription>
+          </DialogHeader>
+          {m.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{m.error.message}</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(null)}>
+              Voltar
+            </Button>
+            <Button
+              disabled={m.isPending}
+              onClick={() => {
+                if (confirm) m.mutate(confirm);
+              }}
+            >
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

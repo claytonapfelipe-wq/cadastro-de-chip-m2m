@@ -7,6 +7,7 @@ import { listAuditFn } from "@/lib/api/app.functions";
 import { can } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { ACTION_LABELS } from "@/lib/chip-rules";
+import { CUSTOMER_ACTIONS } from "@/lib/customer-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/auditoria")({
 
 const LABELS: Record<string, string> = {
   ...ACTION_LABELS,
+  ...CUSTOMER_ACTIONS,
   usuario_criado: "Usuário criado",
   usuario_editado: "Usuário editado",
   usuario_desativado: "Usuário desativado",
@@ -47,6 +49,7 @@ const ENTITY: Record<string, string> = {
   fornecedor: "Fornecedor",
   operadora: "Operadora",
   chip: "Chip",
+  cliente: "Cliente",
 };
 function entityName(d: unknown): string | null {
   if (!d || typeof d !== "object") return null;

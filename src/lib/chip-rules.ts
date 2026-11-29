@@ -144,6 +144,9 @@ export const chipRowSchema = z.object({
   status: z.enum(CHIP_STATUS),
   notes: z.string().nullable(),
   revision: z.number(),
+  client_id: z.string().nullable().optional(),
+  vehicle_model: z.string().nullable().optional(),
+  vehicle_plate: z.string().nullable().optional(),
 });
 export type ChipRow = z.infer<typeof chipRowSchema>;
 export const chipListSchema = z.object({

@@ -1,0 +1,80 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { customerSchema, customerFilter, assignmentSchema } from "@/lib/customer-rules";
+export async function safeOperation<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    const { AppError } = await import("./core.server");
+    if (e instanceof AppError) throw new Error(e.message);
+    if (e instanceof z.ZodError) throw new Error(e.issues[0]?.message ?? "Dados inválidos.");
+    throw new Error("Não foi possível concluir a operação.");
+  }
+}
+export const customersFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof customerFilter>) => customerFilter.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).customers(context.supabase, context.userId, data),
+    ),
+  );
+export const saveCustomerFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof customerSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).saveCustomer(context.supabase, context.userId, data),
+    ),
+  );
+export const customerActiveFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; revision: number; active: boolean }) =>
+    z
+      .object({ id: z.string().uuid(), revision: z.number().int().positive(), active: z.boolean() })
+      .parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).customerActive(context.supabase, context.userId, data),
+    ),
+  );
+export const assignChipFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof assignmentSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).assignChip(context.supabase, context.userId, data),
+    ),
+  );
+export const customerDetailsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; page: number }) =>
+    z.object({ id: z.string().uuid(), page: z.number().int().min(0).max(100000) }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).customerDetails(
+        context.supabase,
+        context.userId,
+        data.id,
+        data.page,
+      ),
+    ),
+  );
+export const assignmentSearchFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { q: string; page: number }) =>
+    z.object({ q: z.string().max(100), page: z.number().int().min(0).max(100000) }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).assignmentSearch(
+        context.supabase,
+        context.userId,
+        data.q,
+        data.page,
+      ),
+    ),
+  );

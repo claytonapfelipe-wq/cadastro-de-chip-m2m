@@ -1,0 +1,1 @@
+DO $fix$ DECLARE d text;BEGIN SELECT pg_get_functiondef('public.save_customer(jsonb)'::regprocedure) INTO d;d:=replace(d,'OR NOT public.valid_document(d) THEN','OR (p_data->>''document'') ~ ''[^0-9./ -]'' OR NOT public.valid_document(d) THEN');EXECUTE d;END $fix$;

@@ -229,7 +229,11 @@ export function ChipFormDialog({
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
               />
             </div>
-            <div className="text-sm text-muted-foreground">Cliente: sem vínculo</div>
+            <div className="break-all text-sm text-muted-foreground">
+              Cliente: {initial?.client_id ?? "sem vínculo"}
+              {initial?.vehicle_model && ` · ${initial.vehicle_model}`}
+              {initial?.vehicle_plate && ` · ${initial.vehicle_plate}`}
+            </div>
             <DialogFooter>
               <Button
                 type="button"
@@ -375,6 +379,9 @@ const SNAPSHOT_FIELDS: Record<string, string> = {
   cancellation_effective_at: "Cancelamento efetivado",
   status: "Situação",
   notes: "Observações",
+  client_id: "Cliente (ID)",
+  vehicle_model: "Modelo do veículo",
+  vehicle_plate: "Placa",
 };
 function Snapshot({ value }: { value: unknown }) {
   if (!value || typeof value !== "object") return <span>—</span>;

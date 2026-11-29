@@ -1,0 +1,92 @@
+import { z } from "zod";
+export function normalizeDocument(v: string) {
+  return v.replace(/\D/g, "");
+}
+export function validDocument(value: string): boolean {
+  if (/[^\d.\/\s-]/.test(value)) return false;
+  const d = normalizeDocument(value);
+  if (![11, 14].includes(d.length) || /^(\d)\1+$/.test(d)) return false;
+  for (let pass = 1; pass <= 2; pass++) {
+    const weights =
+      d.length === 11
+        ? Array.from({ length: 8 + pass }, (_, i) => 9 + pass - i)
+        : pass === 1
+          ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+          : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const total = weights.reduce((sum, w, i) => sum + Number(d[i]) * w, 0);
+    const digit =
+      d.length === 11 ? ((total * 10) % 11) % 10 : total % 11 < 2 ? 0 : 11 - (total % 11);
+    if (digit !== Number(d[d.length - 3 + pass])) return false;
+  }
+  return true;
+}
+export const customerSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    revision: z.number().int().positive().optional(),
+    name: z.string().trim().min(2, "Informe nome/razão social.").max(160),
+    document: z
+      .string()
+      .max(24)
+      .refine(validDocument, "CPF/CNPJ inválido.")
+      .transform(normalizeDocument),
+    email: z
+      .string()
+      .trim()
+      .email("E-mail inválido.")
+      .max(254)
+      .transform((v) => v.toLowerCase()),
+    phone: z
+      .string()
+      .max(30)
+      .transform((v) => v.replace(/\D/g, ""))
+      .pipe(z.string().min(8, "Telefone obrigatório.").max(15)),
+  })
+  .strict()
+  .refine((v) => !v.id || !!v.revision, "Atualize o cliente antes de editar.");
+export const customerFilter = z.object({
+  q: z.string().max(100).default(""),
+  status: z.enum(["todos", "ativos", "inativos"]).default("todos"),
+  sort: z.enum(["nome", "nome_desc", "atualizado"]).default("nome"),
+  page: z.number().int().min(0).max(100000).default(0),
+});
+export const assignmentSchema = z
+  .object({
+    chip: z.string().uuid(),
+    revision: z.number().int().positive(),
+    expected: z.string().uuid().nullable(),
+    customer: z.string().uuid().nullable(),
+    model: z.string().trim().max(120).default(""),
+    plate: z
+      .string()
+      .transform((v) => v.toUpperCase().replace(/[ -]/g, ""))
+      .refine((v) => !v || /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v), "Placa inválida."),
+    confirm: z.literal(true),
+  })
+  .strict();
+export const customerRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  document: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  active: z.boolean(),
+  revision: z.number(),
+  chip_count: z.number(),
+});
+export const customerList = z.object({
+  rows: z.array(customerRow),
+  total: z.number(),
+  pageSize: z.number(),
+});
+export type Customer = z.infer<typeof customerRow>;
+export const CUSTOMER_ACTIONS: Record<string, string> = {
+  cliente_criado: "Cliente cadastrado",
+  cliente_editado: "Cliente editado",
+  cliente_inativado: "Cliente inativado",
+  cliente_reativado: "Cliente reativado",
+  chip_vinculado: "Chip vinculado",
+  chip_desvinculado: "Chip desvinculado",
+  chip_transferido: "Chip transferido",
+  veiculo_editado: "Veículo do vínculo atualizado",
+};

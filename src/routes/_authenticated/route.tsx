@@ -53,14 +53,14 @@ export const Route = createFileRoute("/_authenticated")({
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes";
   perm?: Permission;
 };
 const NAV: NavItem[] = [
   { label: "Painel", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Fornecedores", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
-  { label: "Clientes", icon: Building2 },
+  { label: "Clientes", icon: Building2, to: "/clientes", perm: "clientes.editar" },
   { label: "Conferências", icon: ClipboardCheck },
   { label: "Importar / Exportar", icon: FileSpreadsheet },
   { label: "Usuários", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },

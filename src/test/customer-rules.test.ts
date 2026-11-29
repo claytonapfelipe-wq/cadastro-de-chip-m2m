@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import {
+  validDocument,
+  normalizeDocument,
+  customerSchema,
+  assignmentSchema,
+} from "@/lib/customer-rules";
+describe("clientes e vínculos", () => {
+  it("valida CPF e dígitos verificadores", () => {
+    expect(validDocument("529.982.247-25")).toBe(true);
+    expect(validDocument("52998224724")).toBe(false);
+    expect(validDocument("11111111111")).toBe(false);
+    expect(validDocument("abc52998224725")).toBe(false);
+  });
+  it("valida CNPJ e normaliza sem perder zeros", () => {
+    expect(validDocument("04.252.011/0001-10")).toBe(true);
+    expect(normalizeDocument("04.252.011/0001-10")).toBe("04252011000110");
+    expect(validDocument("04252011000111")).toBe(false);
+  });
+  it("nome, e-mail e telefone obrigatórios", () => {
+    const f = { name: "Empresa", document: "52998224725", email: "a@b.com", phone: "11999999999" };
+    expect(customerSchema.safeParse(f).success).toBe(true);
+    for (const k of ["name", "email", "phone"]) {
+      expect(customerSchema.safeParse({ ...f, [k]: "" }).success).toBe(false);
+    }
+  });
+  it("vínculo exige confirmação explícita e versão", () => {
+    const d = {
+      chip: crypto.randomUUID(),
+      revision: 1,
+      expected: null,
+      customer: crypto.randomUUID(),
+      model: "",
+      plate: "ABC1D23",
+      confirm: true,
+    };
+    expect(assignmentSchema.safeParse(d).success).toBe(true);
+    expect(assignmentSchema.safeParse({ ...d, confirm: false }).success).toBe(false);
+    expect(assignmentSchema.safeParse({ ...d, revision: 0 }).success).toBe(false);
+  });
+});

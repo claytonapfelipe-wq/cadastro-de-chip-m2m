@@ -153,6 +153,8 @@ export type Database = {
           supplier_id: string
           updated_at: string
           updated_by: string
+          vehicle_model: string | null
+          vehicle_plate: string | null
         }
         Insert: {
           activation_date?: string | null
@@ -174,6 +176,8 @@ export type Database = {
           supplier_id: string
           updated_at?: string
           updated_by: string
+          vehicle_model?: string | null
+          vehicle_plate?: string | null
         }
         Update: {
           activation_date?: string | null
@@ -195,6 +199,8 @@ export type Database = {
           supplier_id?: string
           updated_at?: string
           updated_by?: string
+          vehicle_model?: string | null
+          vehicle_plate?: string | null
         }
         Relationships: [
           {
@@ -205,6 +211,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "chips_customer_fk"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "chips_supplier_id_fkey"
             columns: ["supplier_id"]
             isOneToOne: false
@@ -212,6 +225,99 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      customer_history: {
+        Row: {
+          action: string
+          actor_id: string
+          actor_name: string
+          after_data: Json | null
+          before_data: Json | null
+          chip_id: string | null
+          created_at: string
+          customer_id: string
+          id: number
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          actor_name: string
+          after_data?: Json | null
+          before_data?: Json | null
+          chip_id?: string | null
+          created_at?: string
+          customer_id: string
+          id?: never
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          actor_name?: string
+          after_data?: Json | null
+          before_data?: Json | null
+          chip_id?: string | null
+          created_at?: string
+          customer_id?: string
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_history_chip_id_fkey"
+            columns: ["chip_id"]
+            isOneToOne: false
+            referencedRelation: "chips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_history_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string
+          document: string
+          email: string
+          id: string
+          name: string
+          phone: string
+          revision: number
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by: string
+          document: string
+          email: string
+          id?: string
+          name: string
+          phone: string
+          revision?: number
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string
+          document?: string
+          email?: string
+          id?: string
+          name?: string
+          phone?: string
+          revision?: number
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: []
       }
       login_attempts: {
         Row: {
@@ -383,6 +489,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      assign_chip: {
+        Args: {
+          p_chip: string
+          p_confirm?: boolean
+          p_customer: string
+          p_expected_customer: string
+          p_model?: string
+          p_plate?: string
+          p_revision: number
+        }
+        Returns: undefined
+      }
       chip_action: {
         Args: {
           p_action: string
@@ -409,6 +527,20 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      customer_active: {
+        Args: { p_active: boolean; p_id: string; p_revision: number }
+        Returns: undefined
+      }
+      customer_event: {
+        Args: {
+          p_action: string
+          p_after: Json
+          p_before: Json
+          p_chip: string
+          p_id: string
+        }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -419,12 +551,14 @@ export type Database = {
       is_active_admin: { Args: { _user_id: string }; Returns: boolean }
       is_active_user: { Args: { _user_id: string }; Returns: boolean }
       list_chips: { Args: { p_filter?: Json }; Returns: Json }
+      list_customers: { Args: { p_filter?: Json }; Returns: Json }
       normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
       save_chip: {
         Args: { p_data: Json; p_duplicate_ids?: string[] }
         Returns: string
       }
+      save_customer: { Args: { p_data: Json }; Returns: string }
       save_supplier: {
         Args: {
           p_carrier_ids: string[]
@@ -442,6 +576,7 @@ export type Database = {
         Returns: undefined
       }
       supplier_snapshot: { Args: { _id: string }; Returns: Json }
+      valid_document: { Args: { v: string }; Returns: boolean }
     }
     Enums: {
       app_role: "administrador" | "colaborador"

@@ -26,7 +26,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
 });
 
 const FUTURE = [
-  { label: "Clientes", icon: Building2, desc: "Vínculo de chips com clientes." },
   { label: "Conferências", icon: ClipboardCheck, desc: "Conferência periódica das linhas." },
   { label: "Importar / Exportar", icon: FileSpreadsheet, desc: "Planilhas de entrada e saída." },
 ];
@@ -49,6 +48,19 @@ function Painel() {
           Cadastros
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
+          <Link to="/clientes">
+            <Card className="transition-colors hover:border-primary">
+              <CardContent className="flex items-center gap-4 p-5">
+                <Building2 className="h-6 w-6 text-primary" />
+                <div>
+                  <div className="font-semibold">Clientes</div>
+                  <div className="text-sm text-muted-foreground">
+                    Clientes, veículos e linhas vinculadas.
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
           <Link to="/chips">
             <Card className="transition-colors hover:border-primary">
               <CardContent className="flex items-center gap-4 p-5">

@@ -25,3 +25,5 @@
 - Chip-specific history stores author display names and complete snapshots, readable by active operational users; global audit remains admin-only. Why: expose operational history without widening profile or global-audit access.
 - Chip purchase/activation are local dates; event timestamps use the existing São Paulo formatter. Why: calendar deadlines must not shift with UTC conversion.
 - Chip server functions wrap client-injected helpers in `src/lib/api/chips.server.ts`; rollback-only database tests own all temporary business records. Why: verify real writes without persisting fictitious chips or immutable test history.
+- Customer ownership and vehicle metadata live on the current chip row; assignments lock the chip then customers in UUID order and audit both customers plus chip atomically. Why: one current customer per chip with transferable vehicle-per-link data and preserved snapshots.
+- Customer document validation is mirrored in TypeScript and SQL; normalized values are unique even when inactive. Why: validation at both boundaries and race-safe deduplication.
