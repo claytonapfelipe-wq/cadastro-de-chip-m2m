@@ -139,7 +139,7 @@ export function AssignmentDialog({
 }: {
   chip: AssignmentChip;
   target: Customer;
-  initialDestination?: string;
+  initialDestination?: string | undefined;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -335,7 +335,7 @@ export function CustomerDetails({
                 <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Transferir linha</Button>
                 <Button variant="outline" size="sm" onClick={()=>{setDestination("none");setSelected(c);}}>Desvincular linha</Button>
                 <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Editar veículo</Button>
-                {allowedActions(c.status).map(action=><Button key={action} variant="outline" size="sm" onClick={()=>setOperation({chip:{...c,carrier_name:"",supplier_name:""},action})}>{ACTION_LABELS[action]}</Button>)}
+                {allowedActions(c.status).map(action=><Button key={action} variant="outline" size="sm" onClick={()=>setOperation({chip:{...c,activation_deadline:c.activation_deadline??"",carrier_name:"",supplier_name:""},action})}>{ACTION_LABELS[action]}</Button>)}
               </div>
             </div>
           ))}
