@@ -31,3 +31,32 @@ describe("Homologação local — dados TESTE", () => {
     });
   }
 });
+
+describe("Vínculos internos reversíveis", () => {
+  it("vincula, transfere e desvincula sem motivo em todas as situações já operacionais", async () => {
+    const pub = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    const email = process.env["LOCAL_TEST_COLAB_EMAIL"];
+    const password = process.env["LOCAL_TEST_COLAB_PASSWORD"];
+    if (!pub || !email || !password) throw new Error("Sessão local indisponível.");
+    const caller = createClient(url!, pub, {auth:{persistSession:false,autoRefreshToken:false}});
+    const auth = await caller.auth.signInWithPassword({email,password});
+    expect(auth.error).toBeNull();
+    const a = fixtures.customers[0]!.id, b = fixtures.customers[1]!.id;
+    for (const status of ["aguardando_ativacao","ativo","em_cancelamento","cancelado","reativacao_solicitada"]) {
+      const id = fixtures.chips[status]!.id!;
+      expect(id).toBeTruthy();
+      const before = await caller.from("chips").select("revision,client_id,status,vehicle_model,vehicle_plate").eq("id",id).single();
+      expect(before.error).toBeNull();
+      expect(before.data?.client_id).toBeNull();
+      for (const customer of [a,b,null]) {
+        const row = await caller.from("chips").select("revision,client_id").eq("id",id).single();
+        expect(row.error).toBeNull();
+        const result = await caller.rpc("change_chip_holder",{p_chip:id,p_revision:row.data!.revision,p_expected_customer:row.data!.client_id,p_customer:customer,p_reason:null});
+        expect(result.error, "Movimentação na situação "+status).toBeNull();
+        const after = await caller.from("chips").select("client_id,status,vehicle_model,vehicle_plate").eq("id",id).single();
+        expect(after.error).toBeNull();
+        expect(after.data).toMatchObject({client_id:customer,status,vehicle_model:before.data!.vehicle_model,vehicle_plate:before.data!.vehicle_plate});
+      }
+    }
+  });
+});

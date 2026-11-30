@@ -1,1 +1,1 @@
-execução manual 003 — ajuste de senha fictícia e diagnóstico seguro
+execução manual 004 — sincronização restabelecida; testar vínculos livres e fontes locais bloqueadas
