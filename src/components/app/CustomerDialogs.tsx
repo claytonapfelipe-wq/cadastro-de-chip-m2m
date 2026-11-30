@@ -8,7 +8,7 @@ import {
   assignmentSearchFn,
   assignChipFn,
 } from "@/lib/api/customers.functions";
-import { customerSchema, assignmentSchema, type Customer } from "@/lib/customer-rules";
+import { customerSchema, assignmentSchema, canChangeChipHolder, HOLDER_BLOCKED_MESSAGE, type Customer } from "@/lib/customer-rules";
 import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,6 +120,7 @@ export function CustomerForm({
   );
 }
 type AssignmentChip = {
+  status: string;
   id: string;
   revision: number;
   client_id: string | null;
@@ -184,8 +185,7 @@ export function AssignmentDialog({
         <DialogHeader>
           <DialogTitle>Confirmar vínculo / transferência</DialogTitle>
           <DialogDescription>
-            ICCID {chip.iccid} · Cliente atual: {chip.client_id ?? "sem vínculo"}. A troca
-            preservará o histórico dos envolvidos.
+            ICCID {chip.iccid} · Para transferir ou desvincular, use Linhas vinculadas no modal Editar cliente.
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -199,7 +199,7 @@ export function AssignmentDialog({
           placeholder="Buscar cliente de destino"
           aria-label="Buscar cliente de destino"
         />
-        <Select value={id} onValueChange={setId}>
+        <Select value={id} onValueChange={setId} disabled>
           <SelectTrigger aria-label="Cliente de destino">
             <SelectValue />
           </SelectTrigger>
@@ -238,8 +238,9 @@ export function AssignmentDialog({
             Voltar
           </Button>
           <Button
-            disabled={m.isPending}
+            disabled={m.isPending || ((id === "none" ? null : id) !== chip.client_id)}
             onClick={() => {
+              if ((id === "none" ? null : id) !== chip.client_id) { setError(HOLDER_BLOCKED_MESSAGE); return; }
               const r = assignmentSchema.safeParse({
                 chip: chip.id,
                 revision: chip.revision,
@@ -325,7 +326,7 @@ export function CustomerDetails({
                 {formatLocalDate(c.activation_date)}
               </div>
               <Button variant="outline" size="sm" onClick={() => setSelected(c)}>
-                Veículo / transferir / desvincular
+                Editar veículo
               </Button>
             </div>
           ))}
@@ -342,7 +343,7 @@ export function CustomerDetails({
           />
           {available.error && <p className="text-destructive">{available.error.message}</p>}
           {available.data?.rows
-            .filter((c) => c.status !== "cancelado")
+            .filter((c) => canChangeChipHolder(c.status))
             .map((c) => (
               <div
                 key={c.id}
@@ -351,14 +352,7 @@ export function CustomerDetails({
                 <span className="break-all">
                   {c.msisdn ?? "—"} · {c.iccid} · {c.client_id ? "Já vinculado" : "Disponível"}
                 </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!customer.active}
-                  onClick={() => setSelected(c)}
-                >
-                  Selecionar
-                </Button>
+                <span className="text-muted-foreground">Use Editar cliente para vincular com motivo.</span>
               </div>
             ))}
           <div className="flex justify-between">

@@ -94,3 +94,7 @@ export const CUSTOMER_ACTIONS: Record<string, string> = {
 export const HOLDER_REASONS = ["venda do veículo","troca de titularidade","erro de cadastro","outro"] as const;
 export const holderChangeSchema = z.object({chip:z.string().uuid(),revision:z.number().int().positive(),expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS)}).strict().refine(v=>v.expected!==v.customer,"Selecione um vínculo diferente.");
 export function normalizeLineSearch(q:string):string {const s=q.trim();if(!/^[+\d() .-]+$/.test(s))return s;const digits=s.replace(/\D/g,"");return digits.length>=12&&digits.startsWith("55")?digits.slice(2):digits;}
+
+/** Somente estados operacionais liberados permitem alterações de titularidade. */
+export function canChangeChipHolder(status:string):boolean {return status==="ativo"||status==="aguardando_ativacao";}
+export const HOLDER_BLOCKED_MESSAGE="Titularidade bloqueada. Aguarde a confirmação da reativação. O vínculo anterior será preservado.";
