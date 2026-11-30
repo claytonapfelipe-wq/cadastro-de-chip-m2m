@@ -39,3 +39,7 @@ describe("clientes e vínculos", () => {
     expect(assignmentSchema.safeParse({ ...d, revision: 0 }).success).toBe(false);
   });
 });
+
+import {holderChangeSchema,normalizeLineSearch} from "@/lib/customer-rules";
+it("exige motivo e bloqueia vínculo repetido",()=>{const a=crypto.randomUUID(),b=crypto.randomUUID();const x={chip:crypto.randomUUID(),revision:1,expected:a,customer:b,reason:"troca de titularidade"};expect(holderChangeSchema.safeParse(x).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:a}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,reason:""}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,customer:null}).success).toBe(true);});
+it("normaliza número brasileiro formatado",()=>{expect(normalizeLineSearch("5541999998888")).toBe("41999998888");expect(normalizeLineSearch("(41) 99999-8888")).toBe("41999998888");});

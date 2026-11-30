@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import {
+  holderChangeSchema,
   customerSchema,
   customerFilter,
   assignmentSchema,
@@ -96,3 +97,6 @@ export async function assignmentSearch(c: DB, u: string, q: string, page: number
     })
     .parse(r.data);
 }
+
+export async function changeHolder(c: DB,u:string,raw:z.input<typeof holderChangeSchema>){await requireActiveUser(c,u);const d=holderChangeSchema.parse(raw);const r=await c.rpc("change_chip_holder" as never,{p_chip:d.chip,p_revision:d.revision,p_expected_customer:d.expected,p_customer:d.customer,p_reason:d.reason} as never);if(r.error)operationError(r.error);return {ok:true};}
+export async function linkedLines(c: DB,u:string,id:string,page:number){await requireActiveUser(c,u);const r=await c.from("chips").select("id,revision,client_id,msisdn,iccid,status",{count:"exact"}).eq("client_id",id).order("iccid").range(page*25,page*25+24);if(r.error)operationError(r.error);const rows=await Promise.all((r.data??[]).map(async chip=>{const h=await c.from("chip_history").select("created_at").eq("chip_id",chip.id).in("action",["chip_vinculado","chip_transferido"]).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();if(h.error)operationError(h.error);return {...chip,linked_at:h.data?.created_at??null};}));return {rows,total:r.count??0};}

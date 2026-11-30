@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CustomerLines } from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
   initial,
@@ -63,7 +64,7 @@ export function CustomerForm({
         if (!o && !m.isPending) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{initial ? "Editar cliente" : "Novo cliente"}</DialogTitle>
           <DialogDescription>Dados do cliente</DialogDescription>
@@ -106,6 +107,7 @@ export function CustomerForm({
               />
             </div>
           ))}
+          {initial && <CustomerLines customer={initial} onSaved={onSaved}/>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Voltar

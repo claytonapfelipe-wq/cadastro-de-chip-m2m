@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { customerSchema, customerFilter, assignmentSchema } from "@/lib/customer-rules";
+import { customerSchema, customerFilter, assignmentSchema, holderChangeSchema } from "@/lib/customer-rules";
 export async function safeOperation<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -78,3 +78,6 @@ export const assignmentSearchFn = createServerFn({ method: "GET" })
       ),
     ),
   );
+
+export const changeHolderFn=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((i:z.input<typeof holderChangeSchema>)=>holderChangeSchema.parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).changeHolder(context.supabase,context.userId,data)));
+export const linkedLinesFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string;page:number})=>z.object({id:z.string().uuid(),page:z.number().int().min(0).max(100000)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).linkedLines(context.supabase,context.userId,data.id,data.page)));
