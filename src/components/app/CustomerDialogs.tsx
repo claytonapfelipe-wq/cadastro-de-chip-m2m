@@ -40,6 +40,7 @@ export function CustomerForm({
   onSaved: () => void;
 }) {
   const save = useServerFn(saveCustomerFn);
+  const [manageLines,setManageLines]=useState(false);
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     name: initial?.name ?? "",
@@ -56,6 +57,7 @@ export function CustomerForm({
     },
     onError: (e) => setError(e.message),
   });
+  if(manageLines && initial) return <CustomerDetails customer={initial} onClose={()=>setManageLines(false)} onSaved={onSaved}/>;
   return (
     <Dialog
       open
@@ -106,6 +108,7 @@ export function CustomerForm({
               />
             </div>
           ))}
+          {initial && <section className="space-y-2 border-t pt-3"><h2 className="font-semibold">Linhas vinculadas</h2><p className="text-sm text-muted-foreground">{initial.chip_count} linha(s) · Gerencie vínculos com chips cadastrados.</p><Button type="button" variant="outline" onClick={()=>setManageLines(true)}>Vincular / desvincular / transferir linhas</Button></section>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Voltar
@@ -142,10 +145,10 @@ export function AssignmentDialog({
   const [q, setQ] = useState("");
   const [id, setId] = useState(target.id);
   const [model, setModel] = useState(
-    chip.client_id === target.id ? (chip.vehicle_model ?? "") : "",
+    chip.vehicle_model ?? "",
   );
   const [plate, setPlate] = useState(
-    chip.client_id === target.id ? (chip.vehicle_plate ?? "") : "",
+    chip.vehicle_plate ?? "",
   );
   const [error, setError] = useState("");
   const options = useQuery({
@@ -238,6 +241,7 @@ export function AssignmentDialog({
           <Button
             disabled={m.isPending}
             onClick={() => {
+              if(id==="none"&&(chip.vehicle_model||chip.vehicle_plate)){setError("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return;}
               const r = assignmentSchema.safeParse({
                 chip: chip.id,
                 revision: chip.revision,

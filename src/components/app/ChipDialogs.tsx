@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { customersFn, assignChipFn } from "@/lib/api/customers.functions";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn } from "@/lib/api/chips.functions";
@@ -56,6 +57,12 @@ export function ChipFormDialog({
   onSaved: () => void;
 }) {
   const save = useServerFn(saveChipFn);
+  const listCustomers = useServerFn(customersFn);
+  const assign = useServerFn(assignChipFn);
+  const [customerSearch,setCustomerSearch] = useState("");
+  const [customer,setCustomer] = useState(initial?.client_id ?? "none");
+  const customers = useQuery({queryKey:["customer-options",customerSearch],queryFn:()=>listCustomers({data:{q:customerSearch,status:"ativos"}}),enabled:!!initial});
+  const link = useMutation({mutationFn:()=>{if(!initial)throw new Error("Salve o chip primeiro.");if(customer==="none"&&(initial.vehicle_model||initial.vehicle_plate))throw new Error("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return assign({data:{chip:initial.id,revision:initial.revision,expected:initial.client_id??null,customer:customer==="none"?null:customer,model:initial.vehicle_model??"",plate:initial.vehicle_plate??"",confirm:true}});},onSuccess:()=>{toast.success("Vínculo atualizado.");onSaved();onClose();},onError:e=>setError(e.message)});
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",
@@ -229,11 +236,21 @@ export function ChipFormDialog({
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
               />
             </div>
-            <div className="break-all text-sm text-muted-foreground">
-              Cliente: {initial?.client_id ?? "sem vínculo"}
-              {initial?.vehicle_model && ` · ${initial.vehicle_model}`}
-              {initial?.vehicle_plate && ` · ${initial.vehicle_plate}`}
-            </div>
+            {initial ? <section className="space-y-2 border-t pt-3">
+              <Label>Cliente vinculado (opcional)</Label>
+              <Input aria-label="Buscar cliente" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerSearch} onChange={e=>setCustomerSearch(e.target.value)}/>
+              <Select value={customer} onValueChange={setCustomer}>
+                <SelectTrigger aria-label="Cliente vinculado"><SelectValue placeholder="Selecione o cliente"/></SelectTrigger>
+                <SelectContent><SelectItem value="none">Sem vínculo</SelectItem>
+                  {initial.client_id && !customers.data?.rows.some(c=>c.id===initial.client_id) && <SelectItem value={initial.client_id}>Cliente atual</SelectItem>}
+                  {customers.data?.rows.map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {customers.error && <p className="text-sm text-destructive">{customers.error.message}</p>}
+              {customers.isPending && <p className="text-sm">Carregando clientes…</p>}
+              <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending||customer===(initial.client_id??"none")} onClick={()=>{setError("");link.mutate();}}>{customer==="none"?"Desvincular":initial.client_id?"Transferir linha":"Vincular cliente"}</Button>
+              <p className="text-xs text-muted-foreground">O botão de vínculo grava apenas a associação. Salve outras alterações separadamente antes de vincular.</p>
+            </section>:<p className="text-sm text-muted-foreground">Salve o novo chip para vincular um cliente.</p>}
             <DialogFooter>
               <Button
                 type="button"
