@@ -81,3 +81,5 @@ export const assignmentSearchFn = createServerFn({ method: "GET" })
 
 export const changeHolderFn=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((i:z.input<typeof holderChangeSchema>)=>holderChangeSchema.parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).changeHolder(context.supabase,context.userId,data)));
 export const linkedLinesFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string;page:number})=>z.object({id:z.string().uuid(),page:z.number().int().min(0).max(100000)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).linkedLines(context.supabase,context.userId,data.id,data.page)));
+
+export const customerIdentityFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string})=>z.object({id:z.string().uuid()}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).customerIdentity(context.supabase,context.userId,data.id)));

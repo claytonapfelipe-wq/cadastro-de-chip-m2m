@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { customersFn, customerIdentityFn } from "@/lib/api/customers.functions";
+import { HOLDER_REASONS, canChangeChipHolder, HOLDER_BLOCKED_MESSAGE, normalizeDocument } from "@/lib/customer-rules";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn } from "@/lib/api/chips.functions";
@@ -56,6 +58,14 @@ export function ChipFormDialog({
   onSaved: () => void;
 }) {
   const save = useServerFn(saveChipFn);
+  const list=useServerFn(customersFn), identity=useServerFn(customerIdentityFn);
+  const [customer,setCustomer]=useState(initial?.client_id??"none");
+  const [customerQ,setCustomerQ]=useState("");
+  const [reason,setReason]=useState<typeof HOLDER_REASONS[number]|"">("");
+  const changed=customer!==(initial?.client_id??"none");
+  const locked=!!initial&&!canChangeChipHolder(initial.status);
+  const current=useQuery({queryKey:["customer-identity",initial?.client_id],queryFn:()=>identity({data:{id:initial!.client_id!}}),enabled:!!initial?.client_id});
+  const results=useQuery({queryKey:["customer-options",customerQ],queryFn:()=>list({data:{q:/^[0-9./ -]+$/.test(customerQ)?normalizeDocument(customerQ):customerQ,status:"ativos"}}),enabled:!locked});
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",
@@ -69,7 +79,7 @@ export function ChipFormDialog({
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
   const mutation = useMutation({
-    mutationFn: (ids: string[]) => save({ data: { form: f, duplicateIds: ids } }),
+    mutationFn: (ids: string[]) => {if(changed&&(!reason||locked))throw new Error(locked?HOLDER_BLOCKED_MESSAGE:"Informe o motivo do vínculo.");return save({data:{form:f,duplicateIds:ids,...(changed&&reason?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer,reason}}:{})}});},
     onSuccess: (r) => {
       if (!r.ok) {
         setDuplicateIds(r.duplicateIds);
@@ -229,11 +239,7 @@ export function ChipFormDialog({
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
               />
             </div>
-            <div className="break-all text-sm text-muted-foreground">
-              Cliente: {initial?.client_id ?? "sem vínculo"}
-              {initial?.vehicle_model && ` · ${initial.vehicle_model}`}
-              {initial?.vehicle_plate && ` · ${initial.vehicle_plate}`}
-            </div>
+            <div className="space-y-2"><Label>Cliente</Label><p className="text-sm">{current.data?current.data.name+" · "+current.data.document:initial?.client_id?"Carregando cliente vinculado…":"Sem vínculo"}</p>{current.error&&<p className="text-destructive text-sm">{current.error.message}</p>}{locked&&<p className="text-sm text-muted-foreground">{HOLDER_BLOCKED_MESSAGE}</p>}<Input aria-label="Buscar cliente" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} disabled={locked} onChange={e=>setCustomerQ(e.target.value)}/><Select value={customer} onValueChange={setCustomer} disabled={locked}><SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione"/></SelectTrigger><SelectContent><SelectItem value="none">Sem vínculo</SelectItem>{initial?.client_id&&current.data&&<SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}{results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}</SelectContent></Select>{results.error&&<p className="text-destructive text-sm">{results.error.message}</p>}{changed&&<><Label>Motivo obrigatório da alteração</Label><Select value={reason} onValueChange={v=>setReason(v as typeof reason)}><SelectTrigger aria-label="Motivo do vínculo"><SelectValue placeholder="Selecione"/></SelectTrigger><SelectContent>{HOLDER_REASONS.map(r=><SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select><p className="text-sm">Salvar chip confirma a alteração de titularidade e registra o histórico.</p></>}</div>
             <DialogFooter>
               <Button
                 type="button"
@@ -243,7 +249,7 @@ export function ChipFormDialog({
               >
                 Voltar
               </Button>
-              <Button type="submit" disabled={mutation.isPending}>
+              <Button type="submit" disabled={mutation.isPending||(changed&&!reason)}>
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
               </Button>
             </DialogFooter>
@@ -380,6 +386,9 @@ const SNAPSHOT_FIELDS: Record<string, string> = {
   status: "Situação",
   notes: "Observações",
   client_id: "Cliente (ID)",
+  cliente_anterior: "Cliente anterior (ID)",
+  cliente_novo: "Cliente novo (ID)",
+  motivo: "Motivo",
   vehicle_model: "Modelo do veículo",
   vehicle_plate: "Placa",
 };
