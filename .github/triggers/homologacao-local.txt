@@ -1,1 +1,1 @@
-execução manual 001 — homologação autorizada
+execução manual 002 — correção de compatibilidade Playwright
