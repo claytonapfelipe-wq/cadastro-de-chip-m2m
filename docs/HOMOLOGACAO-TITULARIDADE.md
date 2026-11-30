@@ -12,3 +12,6 @@ Em homologação, com usuário ativo e registros fictícios: criar vínculo, ver
 Suspender escritas, voltar aplicação ao commit anterior e restaurar definições de funções/gatilhos a partir do backup de esquema pré-migração. Remover apenas os gatilhos e funções novos, em ordem inversa de dependência, por migração compensatória revisada; restaurar audit_chip a partir da definição capturada antes da alteração. Não apagar históricos nem restaurar backup de dados sobre registros novos. Testar reversão em clone isolado. Se houver eventos posteriores, preservar todos; não reverter titularidades automaticamente.
 ## Promoção
 Exigir integração SQL aprovada, revisão de RLS e permissões, teste de rollback e confirmação do responsável. Não há ambiente de homologação identificado ou autorizado neste trabalho.
+
+## Busca de linhas
+A busca aceita MSISDN, ICCID e IMEI. IMEI completo: 15 dígitos; separadores são removidos. MSISDN aceita DDI 55 e formatação; ICCID preserva zeros e prefixos. Aplicar 20261130000400_assignment_search_imei.sql após as migrações de titularidade. Em homologação, conferir resultados com identificadores formatados e não formatados, paginação e RLS. Para reversão, restaurar a definição anterior de list_chips capturada no backup de esquema. Nenhum dado cadastral é alterado.

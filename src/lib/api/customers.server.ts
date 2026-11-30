@@ -3,6 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import {
   holderChangeSchema,
+  normalizeLineSearch,
   customerSchema,
   customerFilter,
   assignmentSchema,
@@ -83,7 +84,7 @@ export async function customerDetails(c: DB, u: string, id: string, page: number
 }
 export async function assignmentSearch(c: DB, u: string, q: string, page: number) {
   await requireActiveUser(c, u);
-  const r = await c.rpc("list_chips", { p_filter: { q, page } });
+  const r = await c.rpc("list_chips", { p_filter: { q: normalizeLineSearch(q), page, assignment_search: true } });
   if (r.error) operationError(r.error);
   return chipListSchema
     .extend({

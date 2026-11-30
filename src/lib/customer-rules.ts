@@ -93,7 +93,25 @@ export const CUSTOMER_ACTIONS: Record<string, string> = {
 
 export const HOLDER_REASONS = ["venda do veículo","troca de titularidade","erro de cadastro","outro"] as const;
 export const holderChangeSchema = z.object({chip:z.string().uuid(),revision:z.number().int().positive(),expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS)}).strict().refine(v=>v.expected!==v.customer,"Selecione um vínculo diferente.");
-export function normalizeLineSearch(q:string):string {const s=q.trim();if(!/^[+\d() .-]+$/.test(s))return s;const digits=s.replace(/\D/g,"");return digits.length>=12&&digits.startsWith("55")?digits.slice(2):digits;}
+export function normalizeLineSearch(q:string):string {
+ const s=q.trim();
+ if(!/^[+\d() .-]+$/.test(s)) return s;
+ const digits=s.replace(/\D/g,"");
+ // Preserve complete IMEI and ICCID, including identifiers beginning with 55.
+ return digits;
+}
+export function normalizeImeiSearch(q:string):string|null {
+ const digits=normalizeLineSearch(q);
+ return /^\d{15}$/.test(digits)?digits:null;
+}
+export function lineSearchVariants(q:string):string[] {
+ const digits=normalizeLineSearch(q);
+ if(!digits)return [];
+ const values=[digits];
+ if(/^55\d{10,11}$/.test(digits))values.push(digits.slice(2));
+ else if(/^\d{10,11}$/.test(digits))values.push("55"+digits);
+ return values;
+}
 
 /** Somente estados operacionais liberados permitem alterações de titularidade. */
 export function canChangeChipHolder(status:string):boolean {return status==="ativo"||status==="aguardando_ativacao";}
