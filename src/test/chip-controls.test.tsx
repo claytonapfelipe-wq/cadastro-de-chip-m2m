@@ -10,6 +10,7 @@ vi.mock("@/lib/api/chips.functions", () => ({
   chipOptionsFn: vi.fn(),
   chipHistoryFn: vi.fn(),
 }));
+vi.mock("@/lib/api/customers.functions", () => ({ customersFn: vi.fn().mockResolvedValue({rows:[],total:0,pageSize:25}), customerIdentityFn: vi.fn() }));
 import { ChipFormDialog, ChipActionDialog } from "@/components/app/ChipDialogs";
 
 const chip: ChipRow = {
