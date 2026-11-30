@@ -11,6 +11,7 @@ import {
   activationDeadline,
   formatLocalDate,
   todayBR,
+  allowedActions,
   type ChipAction,
   type ChipRow,
 } from "@/lib/chip-rules";
@@ -61,8 +62,9 @@ export function ChipFormDialog({
   const assign = useServerFn(assignChipFn);
   const [customerSearch,setCustomerSearch] = useState("");
   const [customer,setCustomer] = useState(initial?.client_id ?? "none");
+  const [operation,setOperation]=useState<ChipAction|null>(null);
   const customers = useQuery({queryKey:["customer-options",customerSearch],queryFn:()=>listCustomers({data:{q:customerSearch,status:"ativos"}}),enabled:!!initial});
-  const link = useMutation({mutationFn:()=>{if(!initial)throw new Error("Salve o chip primeiro.");if(customer==="none"&&(initial.vehicle_model||initial.vehicle_plate))throw new Error("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return assign({data:{chip:initial.id,revision:initial.revision,expected:initial.client_id??null,customer:customer==="none"?null:customer,model:initial.vehicle_model??"",plate:initial.vehicle_plate??"",confirm:true}});},onSuccess:()=>{toast.success("Vínculo atualizado.");onSaved();onClose();},onError:e=>setError(e.message)});
+  const link = useMutation({mutationFn:(destination:string)=>{if(!initial)throw new Error("Salve o chip primeiro.");if(destination==="none"&&(initial.vehicle_model||initial.vehicle_plate))throw new Error("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return assign({data:{chip:initial.id,revision:initial.revision,expected:initial.client_id??null,customer:destination==="none"?null:destination,model:initial.vehicle_model??"",plate:initial.vehicle_plate??"",confirm:true}});},onSuccess:()=>{toast.success("Vínculo atualizado.");onSaved();onClose();},onError:e=>setError(e.message)});
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",
@@ -248,7 +250,13 @@ export function ChipFormDialog({
               </Select>
               {customers.error && <p className="text-sm text-destructive">{customers.error.message}</p>}
               {customers.isPending && <p className="text-sm">Carregando clientes…</p>}
-              <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending||customer===(initial.client_id??"none")} onClick={()=>{setError("");link.mutate();}}>{customer==="none"?"Desvincular":initial.client_id?"Transferir linha":"Vincular cliente"}</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending||customer==="none"||customer===initial.client_id} onClick={()=>{setError("");link.mutate(customer);}}>{initial.client_id?"Transferir linha":"Vincular cliente"}</Button>
+                {initial.client_id && <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending} onClick={()=>{setError("");link.mutate("none");}}>Desvincular linha</Button>}
+              </div>
+              <h3 className="pt-2 font-semibold">Situação operacional</h3>
+              <div className="flex flex-wrap gap-2">{allowedActions(initial.status).map(action=><Button key={action} type="button" variant="outline" disabled={link.isPending||mutation.isPending} onClick={()=>setOperation(action)}>{ACTION_LABELS[action]}</Button>)}</div>
+              <p className="text-xs text-muted-foreground">Ações disponíveis na versão atual do banco.</p>
               <p className="text-xs text-muted-foreground">O botão de vínculo grava apenas a associação. Salve outras alterações separadamente antes de vincular.</p>
             </section>:<p className="text-sm text-muted-foreground">Salve o novo chip para vincular um cliente.</p>}
             <DialogFooter>
@@ -267,6 +275,7 @@ export function ChipFormDialog({
           </form>
         </DialogContent>
       </Dialog>
+      {initial && operation && <ChipActionDialog chip={initial} action={operation} onClose={()=>setOperation(null)} onSaved={()=>{onSaved();onClose();}}/>}
       <AlertDialog open={duplicateIds !== null}>
         <AlertDialogContent>
           <AlertDialogHeader>

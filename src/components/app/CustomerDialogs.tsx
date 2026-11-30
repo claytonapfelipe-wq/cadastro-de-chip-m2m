@@ -9,7 +9,8 @@ import {
   assignChipFn,
 } from "@/lib/api/customers.functions";
 import { customerSchema, assignmentSchema, type Customer } from "@/lib/customer-rules";
-import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
+import { ChipActionDialog } from "./ChipDialogs";
+import { formatLocalDate, CHIP_LABELS, allowedActions, ACTION_LABELS, type ChipAction, type ChipRow } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -132,18 +133,20 @@ type AssignmentChip = {
 export function AssignmentDialog({
   chip,
   target,
+  initialDestination,
   onClose,
   onSaved,
 }: {
   chip: AssignmentChip;
   target: Customer;
+  initialDestination?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const act = useServerFn(assignChipFn);
   const list = useServerFn(customersFn);
   const [q, setQ] = useState("");
-  const [id, setId] = useState(target.id);
+  const [id, setId] = useState(initialDestination ?? target.id);
   const [model, setModel] = useState(
     chip.vehicle_model ?? "",
   );
@@ -279,7 +282,9 @@ export function CustomerDetails({
   const [page, setPage] = useState(0),
     [q, setQ] = useState(""),
     [chipPage, setChipPage] = useState(0),
-    [selected, setSelected] = useState<AssignmentChip | null>(null);
+    [selected, setSelected] = useState<AssignmentChip | null>(null),
+    [destination,setDestination]=useState<string|undefined>(undefined),
+    [operation,setOperation]=useState<{chip:ChipRow;action:ChipAction}|null>(null);
   const d = useQuery({
     queryKey: ["customer-details", customer.id, page],
     queryFn: () => get({ data: { id: customer.id, page } }),
@@ -326,9 +331,12 @@ export function CustomerDetails({
                 IMEI: {c.imei ?? "—"} · Compra: {formatLocalDate(c.purchase_date)} · Ativação:{" "}
                 {formatLocalDate(c.activation_date)}
               </div>
-              <Button variant="outline" size="sm" onClick={() => setSelected(c)}>
-                Veículo / transferir / desvincular
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Transferir linha</Button>
+                <Button variant="outline" size="sm" onClick={()=>{setDestination("none");setSelected(c);}}>Desvincular linha</Button>
+                <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Editar veículo</Button>
+                {allowedActions(c.status).map(action=><Button key={action} variant="outline" size="sm" onClick={()=>setOperation({chip:{...c,carrier_name:"",supplier_name:""},action})}>{ACTION_LABELS[action]}</Button>)}
+              </div>
             </div>
           ))}
           <h2 className="mt-3 font-semibold">Vincular chip disponível / trocar cliente</h2>
@@ -344,7 +352,7 @@ export function CustomerDetails({
           />
           {available.error && <p className="text-destructive">{available.error.message}</p>}
           {available.data?.rows
-            .filter((c) => c.status !== "cancelado")
+            .filter((c) => c.status !== "cancelado" && c.client_id !== customer.id)
             .map((c) => (
               <div
                 key={c.id}
@@ -357,9 +365,9 @@ export function CustomerDetails({
                   variant="outline"
                   size="sm"
                   disabled={!customer.active}
-                  onClick={() => setSelected(c)}
+                  onClick={() => {setDestination(customer.id);setSelected(c);}}
                 >
-                  Selecionar
+                  {c.client_id ? "Transferir para este cliente" : "Vincular linha"}
                 </Button>
               </div>
             ))}
@@ -407,10 +415,12 @@ export function CustomerDetails({
           </div>
         </DialogContent>
       </Dialog>
+      {operation && <ChipActionDialog chip={operation.chip} action={operation.action} onClose={()=>setOperation(null)} onSaved={onSaved}/>}
       {selected && (
         <AssignmentDialog
           chip={selected}
           target={customer}
+          initialDestination={destination}
           onClose={() => setSelected(null)}
           onSaved={onSaved}
         />
