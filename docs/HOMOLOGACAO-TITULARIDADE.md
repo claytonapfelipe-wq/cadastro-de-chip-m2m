@@ -18,3 +18,6 @@ A busca aceita MSISDN, ICCID e IMEI. IMEI completo: 15 dígitos; separadores sã
 
 ## Reativação solicitada
 Aplicar 20261130000500_reactivation_enum.sql e confirmar a transação antes de 20261130000600_reactivation_lifecycle.sql. Validar pedido em cancelado, confirmação somente após pedido, datas e histórico; tentar transferência durante a espera e verificar ausência de alteração. Conferir contagens e filtros. Reversão: restaurar funções anteriores e versão anterior da aplicação somente após tratar linhas pendentes com operação auditada; não remover valores do enum nem colunas com dados. Nunca apagar histórico. Estado administrativo inativo permanece reservado; a guarda de titularidade rejeita qualquer estado fora de ativo/aguardando.
+
+## Importação com cliente
+Aplicar 20261130000700_import_customer.sql após as anteriores. Testar nome exato, documento formatado, homônimos, cliente inativo e inexistente, mudança entre prévia e confirmação, lote sem confirmação e duplicidade de ICCID. Cada linha usa o savepoint existente: falha no vínculo reverte o cadastro daquela linha. Reversão: restaurar definições anteriores de preview_import_rows e import_chips, depois remover apenas a função resolve_import_customer; preservar históricos e lotes. O motivo de importação usa a opção existente 'outro'.
