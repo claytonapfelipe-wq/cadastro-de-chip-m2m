@@ -1,6 +1,8 @@
-name: Homologação local (manual)
+name: Homologação local (gatilho controlado)
 on:
-  workflow_dispatch:
+  push:
+    branches: [qa/bloco-b-titularidade]
+    paths: [".github/triggers/homologacao-local.txt"]
 permissions:
   contents: read
 concurrency:
