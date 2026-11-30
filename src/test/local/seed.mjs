@@ -7,13 +7,17 @@ const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, opts);
 const pub = process.env.SUPABASE_PUBLISHABLE_KEY;
 function result(r, label) {
-  if (r.error) throw new Error(label + " (" + (r.error.code || "erro") + ")");
+  if (r.error) {
+    const safe = [r.error.name, r.error.code, r.error.status].filter(v => typeof v === "number" || (typeof v === "string" && /^[a-zA-Z0-9_]{1,64}$/.test(v)));
+    throw new Error(label + " (" + (safe.join(", ") || "erro") + ")");
+  }
   return r.data;
 }
 async function account(role, suffix) {
   const username = "teste_local_" + suffix;
   const email = username + "@example.com";
-  const password = "T!" + randomUUID() + randomUUID();
+  // Keep generated passwords below the bcrypt 72-byte limit.
+  const password = "T!" + randomUUID();
   const user = result(await admin.auth.admin.createUser({email, password, email_confirm:true}), "Criar conta TESTE").user;
   if (!user) throw new Error("Conta TESTE sem identificador.");
   result(await admin.from("profiles").insert({ id:user.id, username, email, full_name:"TESTE " + suffix, active:true }), "Criar perfil TESTE");

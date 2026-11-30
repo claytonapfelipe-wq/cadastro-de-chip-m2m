@@ -1,1 +1,1 @@
-execução manual 002 — correção de compatibilidade Playwright
+execução manual 003 — ajuste de senha fictícia e diagnóstico seguro
