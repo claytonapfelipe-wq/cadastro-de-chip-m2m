@@ -1,0 +1,14 @@
+# Homologação de titularidade
+Não aplicar em produção nem mesclar na main.
+## Ordem
+1. Criar ambiente Supabase isolado, com dados fictícios e as migrações anteriores já aplicadas. Registrar versão e backup restaurável.
+2. Aplicar 20261130000100_customer_holder_reason.sql.
+3. Aplicar 20261130000200_guard_chip_holder_status.sql.
+4. Aplicar migrações posteriores desta branch em ordem cronológica. Só então disponibilizar a versão correspondente da aplicação.
+## Verificação
+Pipeline 46328393194, commit 84efa431bad304ed414719d73b07dda6ae863883: build, tipagem e 51 testes unitários aprovados. Não comprova execução SQL.
+Em homologação, com usuário ativo e registros fictícios: criar vínculo, verificar um evento de chip; transferir e conferir IDs anterior/novo, motivo, ator e horário; repetir com destino inativo, revisão obsoleta e motivo ausente, confirmar ausência de alterações e de novos eventos; desvincular e conferir histórico. Cancelar e tentar vincular/transferir/desvincular; confirmar manutenção do vínculo. Repetir após confirmação de reativação. Reativação solicitada depende da implementação do estado no enum e no ciclo de vida; não simular como ativo.
+## Reversão
+Suspender escritas, voltar aplicação ao commit anterior e restaurar definições de funções/gatilhos a partir do backup de esquema pré-migração. Remover apenas os gatilhos e funções novos, em ordem inversa de dependência, por migração compensatória revisada; restaurar audit_chip a partir da definição capturada antes da alteração. Não apagar históricos nem restaurar backup de dados sobre registros novos. Testar reversão em clone isolado. Se houver eventos posteriores, preservar todos; não reverter titularidades automaticamente.
+## Promoção
+Exigir integração SQL aprovada, revisão de RLS e permissões, teste de rollback e confirmação do responsável. Não há ambiente de homologação identificado ou autorizado neste trabalho.
