@@ -77,3 +77,18 @@ export async function chipHistory(caller: DB, userId: string, id: string, page: 
   if (r.error) fail(r.error);
   return { entries: r.data ?? [], total: r.count ?? 0, pageSize: 25 };
 }
+
+/** Totais globais, sem depender da página atual; respeita a política de leitura existente. */
+export async function stockSummary(caller: DB, userId: string) {
+  await requireActiveUser(caller,userId);
+  const results=await Promise.all([
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","aguardando_ativacao").is("client_id",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","aguardando_ativacao").not("client_id","is",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","ativo").not("client_id","is",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","ativo").is("client_id",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","em_cancelamento"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","cancelado"),
+  ]);
+  for(const r of results) if(r.error) fail(r.error);
+  return {available:results[0]!.count??0,reserved:results[1]!.count??0,linked:results[2]!.count??0,unlinked:results[3]!.count??0,canceling:results[4]!.count??0,canceled:results[5]!.count??0};
+}
