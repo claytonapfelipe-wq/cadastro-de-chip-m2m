@@ -61,11 +61,13 @@ export function ChipFormDialog({
   const list=useServerFn(customersFn), identity=useServerFn(customerIdentityFn);
   const [customer,setCustomer]=useState(initial?.client_id??"none");
   const [customerQ,setCustomerQ]=useState("");
+  const [customerPage,setCustomerPage]=useState(0);
+  const [selectedLabel,setSelectedLabel]=useState("");
   const [reason,setReason]=useState<typeof HOLDER_REASONS[number]|"">("");
   const changed=customer!==(initial?.client_id??"none");
   const locked=!!initial&&!canChangeChipHolder(initial.status);
   const current=useQuery({queryKey:["customer-identity",initial?.client_id],queryFn:()=>identity({data:{id:initial!.client_id!}}),enabled:!!initial?.client_id});
-  const results=useQuery({queryKey:["customer-options",customerQ],queryFn:()=>list({data:{q:/^[0-9./ -]+$/.test(customerQ)?normalizeDocument(customerQ):customerQ,status:"ativos"}}),enabled:!locked});
+  const results=useQuery({queryKey:["customer-options",customerQ,customerPage],queryFn:()=>list({data:{q:/^[0-9./ -]+$/.test(customerQ)?normalizeDocument(customerQ):customerQ.trim(),status:"ativos",page:customerPage}}),enabled:!locked});
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",
@@ -239,7 +241,34 @@ export function ChipFormDialog({
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
               />
             </div>
-            <div className="space-y-2"><Label>Cliente</Label><p className="text-sm">{current.data?current.data.name+" · "+current.data.document:initial?.client_id?"Carregando cliente vinculado…":"Sem vínculo"}</p>{current.error&&<p className="text-destructive text-sm">{current.error.message}</p>}{locked&&<p className="text-sm text-muted-foreground">{HOLDER_BLOCKED_MESSAGE}</p>}<Input aria-label="Buscar cliente" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} disabled={locked} onChange={e=>setCustomerQ(e.target.value)}/><Select value={customer} onValueChange={setCustomer} disabled={locked}><SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione"/></SelectTrigger><SelectContent><SelectItem value="none">Sem vínculo</SelectItem>{initial?.client_id&&current.data&&<SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}{results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}</SelectContent></Select>{results.error&&<p className="text-destructive text-sm">{results.error.message}</p>}{changed&&<><Label>Motivo obrigatório da alteração</Label><Select value={reason} onValueChange={v=>setReason(v as typeof reason)}><SelectTrigger aria-label="Motivo do vínculo"><SelectValue placeholder="Selecione"/></SelectTrigger><SelectContent>{HOLDER_REASONS.map(r=><SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select><p className="text-sm">Salvar chip confirma a alteração de titularidade e registra o histórico.</p></>}</div>
+            <section className="space-y-3 border-t pt-3">
+              <h2 className="font-semibold">Vincular cliente (opcional)</h2>
+              <p className="text-sm text-muted-foreground">
+                {current.data ? "Cliente atual: "+current.data.name : initial?.client_id ? "Carregando cliente vinculado…" : "Nenhum cliente vinculado. Você pode salvar o chip sem selecionar um cliente."}
+              </p>
+              {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
+              {locked && <p className="text-sm text-muted-foreground">{HOLDER_BLOCKED_MESSAGE}</p>}
+              <Label htmlFor="chip-customer-search">Buscar cliente</Label>
+              <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} disabled={locked} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>
+              <Select value={customer} onValueChange={v=>{setCustomer(v);setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}} disabled={locked}>
+                <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione um cliente">{customer==="none"?"Sem vínculo":customer===initial?.client_id?current.data?.name??"Cliente vinculado":selectedLabel||undefined}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem vínculo</SelectItem>
+                  {initial?.client_id && current.data && <SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}
+                  {customer!=="none" && customer!==initial?.client_id && selectedLabel && !results.data?.rows.some(c=>c.id===customer) && <SelectItem value={customer}>{selectedLabel}</SelectItem>}
+                  {results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {!locked && results.isPending && <p className="text-sm text-muted-foreground">Carregando clientes…</p>}
+              {!locked && results.data?.rows.length===0 && <p className="text-sm text-muted-foreground">Nenhum cliente ativo encontrado.</p>}
+              {results.error && <p className="text-sm text-destructive">{results.error.message}</p>}
+              {!locked && <div className="flex items-center justify-between gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={!customerPage} onClick={()=>setCustomerPage(p=>p-1)}>Anterior</Button>
+                <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
+                <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
+              </div>}
+              {changed && <><Label>Motivo obrigatório da alteração</Label><Select value={reason} onValueChange={v=>setReason(v as typeof reason)}><SelectTrigger aria-label="Motivo do vínculo"><SelectValue placeholder="Selecione"/></SelectTrigger><SelectContent>{HOLDER_REASONS.map(r=><SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select><p className="text-sm">Salvar chip confirma a alteração de titularidade e registra o histórico.</p></>}
+            </section>
             <DialogFooter>
               <Button
                 type="button"
