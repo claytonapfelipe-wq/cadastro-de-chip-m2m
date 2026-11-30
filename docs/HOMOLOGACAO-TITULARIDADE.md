@@ -36,3 +36,6 @@ Commit b850a056251cee7103978d5f0d50ae130a1d70d3: supabase/migrations/20261130000
 
 ## Gatilho controlado de homologação
 O marcador .github/triggers/homologacao-local.txt foi criado no commit b850a056251cee7103978d5f0d50ae130a1d70d3, enquanto o workflow ainda aceitava somente workflow_dispatch. Em um push separado, o workflow passa a executar somente em push na branch qa/bloco-b-titularidade que altere o marcador. Não alterar o marcador no push que habilita o gatilho. O responsável fará a próxima alteração pelo GitHub. Não usar secrets de produção, nem criar projeto na nuvem.
+
+## Revisão de escopo — controle interno CarBlock
+O vínculo é referência de conferência, não propriedade do cliente. A situação operacional não bloqueia vínculo, desvínculo ou transferência. Motivo é opcional. Mantêm-se autenticação, revisão concorrente, histórico e validação de cliente ativo. A operação preserva modelo/placa durante alterações de cliente. As migrações novas 001 e 002 foram revisadas antes de aplicação em produção; testar todas as situações, transferência direta e reversibilidade. As regras anteriores de bloqueio e motivo obrigatório neste documento ficam superadas. Nenhuma migração antiga foi alterada.

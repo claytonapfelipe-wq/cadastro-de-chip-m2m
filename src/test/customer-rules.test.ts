@@ -41,11 +41,11 @@ describe("clientes e vínculos", () => {
 });
 
 import {holderChangeSchema,normalizeLineSearch} from "@/lib/customer-rules";
-it("exige motivo e bloqueia vínculo repetido",()=>{const a=crypto.randomUUID(),b=crypto.randomUUID();const x={chip:crypto.randomUUID(),revision:1,expected:a,customer:b,reason:"troca de titularidade"};expect(holderChangeSchema.safeParse(x).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:a}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,reason:""}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,customer:null}).success).toBe(true);});
+it("permite vínculo sem motivo e evita vínculo repetido",()=>{const a=crypto.randomUUID(),b=crypto.randomUUID();const x={chip:crypto.randomUUID(),revision:1,expected:a,customer:b,reason:"troca de titularidade"};expect(holderChangeSchema.safeParse(x).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:a}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,reason:undefined}).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:null}).success).toBe(true);});
 it("normaliza número brasileiro formatado",()=>{expect(normalizeLineSearch("5541999998888")).toBe("5541999998888");expect(normalizeLineSearch("(41) 99999-8888")).toBe("41999998888");});
 
 import {canChangeChipHolder} from "@/lib/customer-rules";
-it("bloqueia titularidade até confirmação da reativação",()=>{for(const status of ["em_cancelamento","cancelado","reativacao_solicitada","inativo","desconhecido"])expect(canChangeChipHolder(status)).toBe(false);for(const status of ["ativo","aguardando_ativacao"])expect(canChangeChipHolder(status)).toBe(true);});
+it("permite alterar vínculo em qualquer situação conhecida",()=>{for(const status of ["em_cancelamento","cancelado","reativacao_solicitada","inativo","ativo","aguardando_ativacao"])expect(canChangeChipHolder(status)).toBe(true);expect(canChangeChipHolder("desconhecido")).toBe(false);});
 
 import {normalizeImeiSearch,lineSearchVariants} from "@/lib/customer-rules";
 it("normaliza IMEI completo com ou sem separadores",()=>{expect(normalizeImeiSearch("55-123456-789012-3")).toBe("551234567890123");expect(normalizeImeiSearch("551234567890123")).toBe("551234567890123");expect(normalizeImeiSearch("1234")).toBeNull();expect(normalizeImeiSearch("5512345678901234")).toBeNull();});

@@ -39,7 +39,7 @@ export async function chipOptions(caller: DB, userId: string) {
 export async function saveChip(caller: DB, userId: string, raw: z.input<typeof chipSaveSchema>) {
   await requireActiveUser(caller, userId);
   const { form, duplicateIds, holder } = chipSaveSchema.parse(raw);
-  const r = holder ? await caller.rpc("save_chip_with_holder" as never, {p_data:form,p_duplicate_ids:duplicateIds,p_expected:holder.expected,p_customer:holder.customer,p_reason:holder.reason} as never) : await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
+  const r = holder ? await caller.rpc("save_chip_with_holder" as never, {p_data:form,p_duplicate_ids:duplicateIds,p_expected:holder.expected,p_customer:holder.customer,p_reason:holder.reason??null} as never) : await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
   if (r.error?.code === "P0001") {
     let ids: string[] = [];
     try {

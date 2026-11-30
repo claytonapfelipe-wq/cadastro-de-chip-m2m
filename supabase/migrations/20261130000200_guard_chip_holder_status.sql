@@ -1,27 +1,15 @@
--- Preserva a titularidade durante cancelamento e reativação pendente.
--- O gatilho protege inclusive chamadas ao RPC legado e futuras rotas.
-CREATE FUNCTION public.guard_chip_holder_status() RETURNS trigger
-LANGUAGE plpgsql SET search_path=public AS $$
+-- Vínculo interno de conferência: independente da situação operacional da linha.
+-- Preserva autenticação, revisão concorrente e histórico da operação original.
+DO $migration$
+DECLARE d text; old_clause text;
 BEGIN
- IF NEW.client_id IS DISTINCT FROM OLD.client_id THEN
-  IF OLD.status::text NOT IN ('ativo','aguardando_ativacao') OR NEW.status::text NOT IN ('ativo','aguardando_ativacao') THEN
-   RAISE EXCEPTION 'Titularidade bloqueada: aguarde a confirmação da reativação. O vínculo anterior será preservado.' USING ERRCODE='22023';
-  END IF;
-  IF OLD.client_id IS NOT NULL AND coalesce(current_setting('app.holder_reason',true),'') NOT IN ('venda do veículo','troca de titularidade','erro de cadastro','outro') THEN
-   RAISE EXCEPTION 'Informe o motivo obrigatório da alteração de titularidade.' USING ERRCODE='22023';
-  END IF;
- END IF;
- RETURN NEW;
-END $$;
-CREATE TRIGGER chips_guard_holder_status BEFORE UPDATE OF client_id ON public.chips FOR EACH ROW EXECUTE FUNCTION public.guard_chip_holder_status();
-REVOKE EXECUTE ON FUNCTION public.guard_chip_holder_status() FROM PUBLIC,anon,authenticated;
--- Proíbe também criação futura de vínculo direto em situação bloqueada.
-CREATE FUNCTION public.guard_new_chip_holder_status() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
-BEGIN
- IF NEW.client_id IS NOT NULL AND NEW.status::text NOT IN ('ativo','aguardando_ativacao') THEN
-  RAISE EXCEPTION 'Titularidade bloqueada até confirmação da reativação.' USING ERRCODE='22023';
- END IF;
- RETURN NEW;
-END $$;
-CREATE TRIGGER chips_guard_new_holder_status BEFORE INSERT ON public.chips FOR EACH ROW EXECUTE FUNCTION public.guard_new_chip_holder_status();
-REVOKE EXECUTE ON FUNCTION public.guard_new_chip_holder_status() FROM PUBLIC,anon,authenticated;
+ SELECT pg_get_functiondef('public.assign_chip(uuid,integer,uuid,uuid,text,text,boolean)'::regprocedure) INTO d;
+ old_clause := $old$IF p_customer IS NOT NULL AND r.status='cancelado' THEN RAISE EXCEPTION 'Reative o chip cancelado antes de vinculá-lo.' USING ERRCODE='22023'; END IF;$old$;
+ IF position(old_clause in d)=0 THEN RAISE EXCEPTION 'Definição de assign_chip inesperada'; END IF;
+ d:=replace(d,old_clause,'');
+ -- A troca ou remoção do cliente não apaga os dados do veículo.
+ old_clause := 'vehicle_model=CASE WHEN p_customer IS NOT NULL THEN model END,vehicle_plate=CASE WHEN p_customer IS NOT NULL THEN plate END';
+ IF position(old_clause in d)=0 THEN RAISE EXCEPTION 'Campos do veículo inesperados'; END IF;
+ d:=replace(d,old_clause,'vehicle_model=CASE WHEN p_customer IS DISTINCT FROM r.client_id THEN r.vehicle_model ELSE model END,vehicle_plate=CASE WHEN p_customer IS DISTINCT FROM r.client_id THEN r.vehicle_plate ELSE plate END');
+ EXECUTE d;
+END $migration$;
