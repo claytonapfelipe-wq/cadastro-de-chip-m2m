@@ -34,7 +34,9 @@ describe("regras de chips M2M", () => {
       expect(allowedActions(s)).not.toContain("chip_cancelado");
   });
   it("reativar somente cancelado; ativar somente aguardando", () => {
-    expect(allowedActions("cancelado")).toEqual(["chip_reativado"]);
+    expect(allowedActions("cancelado")).toEqual(["chip_reativacao_solicitada"]);
+    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado"]);
+    expect(allowedActions("cancelado")).not.toContain("chip_reativado");
     expect(allowedActions("aguardando_ativacao")).toContain("chip_ativado");
     expect(allowedActions("ativo")).not.toContain("chip_reativado");
   });
@@ -69,3 +71,5 @@ describe("regras de chips M2M", () => {
     expect(can(null, "chips.editar")).toBe(false);
   });
 });
+
+it("pedido de reativação não exige data manual; confirmação exige data",()=>{const id=crypto.randomUUID();expect(chipActionSchema.safeParse({id,revision:1,action:"chip_reativacao_solicitada"}).success).toBe(true);expect(chipActionSchema.safeParse({id,revision:2,action:"chip_reativado",activation_date:"2026-11-29"}).success).toBe(true);});

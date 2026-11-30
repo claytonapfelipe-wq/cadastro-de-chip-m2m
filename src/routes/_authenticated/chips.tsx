@@ -17,6 +17,7 @@ import { listChipsFn, chipOptionsFn } from "@/lib/api/chips.functions";
 import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
+  CHIP_ACTIONS,
   CHIP_STATUS,
   ACTION_LABELS,
   chipFilterSchema,
@@ -190,8 +191,8 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {allowedActions(chip.status).map((a) => (
-              <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
+            {CHIP_ACTIONS.map((a) => (
+              <DropdownMenuItem key={a} disabled={!allowedActions(chip.status).includes(a)} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}

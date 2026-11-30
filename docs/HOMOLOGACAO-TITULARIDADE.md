@@ -15,3 +15,6 @@ Exigir integração SQL aprovada, revisão de RLS e permissões, teste de rollba
 
 ## Busca de linhas
 A busca aceita MSISDN, ICCID e IMEI. IMEI completo: 15 dígitos; separadores são removidos. MSISDN aceita DDI 55 e formatação; ICCID preserva zeros e prefixos. Aplicar 20261130000400_assignment_search_imei.sql após as migrações de titularidade. Em homologação, conferir resultados com identificadores formatados e não formatados, paginação e RLS. Para reversão, restaurar a definição anterior de list_chips capturada no backup de esquema. Nenhum dado cadastral é alterado.
+
+## Reativação solicitada
+Aplicar 20261130000500_reactivation_enum.sql e confirmar a transação antes de 20261130000600_reactivation_lifecycle.sql. Validar pedido em cancelado, confirmação somente após pedido, datas e histórico; tentar transferência durante a espera e verificar ausência de alteração. Conferir contagens e filtros. Reversão: restaurar funções anteriores e versão anterior da aplicação somente após tratar linhas pendentes com operação auditada; não remover valores do enum nem colunas com dados. Nunca apagar histórico. Estado administrativo inativo permanece reservado; a guarda de titularidade rejeita qualquer estado fora de ativo/aguardando.

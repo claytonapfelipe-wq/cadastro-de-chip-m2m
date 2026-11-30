@@ -1,0 +1,2 @@
+-- Aplicar e confirmar esta migração antes da próxima (novo valor de enum).
+ALTER TYPE public.chip_status ADD VALUE IF NOT EXISTS 'reativacao_solicitada';

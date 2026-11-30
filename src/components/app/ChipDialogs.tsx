@@ -319,7 +319,9 @@ export function ChipActionDialog({
     },
   });
   const description =
-    action === "chip_cancelamento_enviado"
+    action === "chip_reativacao_solicitada"
+      ? "Confirma o pedido de reativação? O horário será registrado. Prazo informado: até 24 horas. A titularidade permanece bloqueada até a confirmação."
+      : action === "chip_cancelamento_enviado"
       ? "Confirma que o pedido de cancelamento foi enviado à operadora? O horário atual de Brasília será registrado."
       : action === "chip_nao_cancelado"
         ? "Confirma que o cancelamento ainda não foi efetivado? O chip permanecerá em cancelamento e esta conferência será registrada."
@@ -348,7 +350,7 @@ export function ChipActionDialog({
         )}
         {needsDate && (
           <div className="space-y-2">
-            <Label htmlFor="activation-date">Data da ativação efetiva *</Label>
+            <Label htmlFor="activation-date">{action === "chip_reativado" ? "Data da reativação efetiva *" : "Data da ativação efetiva *"}</Label>
             <Input
               id="activation-date"
               type="date"
@@ -381,6 +383,8 @@ const SNAPSHOT_FIELDS: Record<string, string> = {
   purchase_date: "Compra",
   activation_date: "Ativação",
   activation_deadline: "Limite de ativação",
+  reactivation_requested_at: "Pedido de reativação",
+  reactivation_date: "Data de reativação",
   cancellation_sent_at: "Envio de cancelamento",
   cancellation_effective_at: "Cancelamento efetivado",
   status: "Situação",

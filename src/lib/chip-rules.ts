@@ -7,6 +7,7 @@ export const CHIP_STATUS = [
   "ativo",
   "em_cancelamento",
   "cancelado",
+  "reativacao_solicitada",
 ] as const;
 export type ChipStatus = (typeof CHIP_STATUS)[number];
 export const CHIP_LABELS: Record<ChipStatus, string> = {
@@ -14,12 +15,14 @@ export const CHIP_LABELS: Record<ChipStatus, string> = {
   ativo: "Ativos",
   em_cancelamento: "Em cancelamento",
   cancelado: "Cancelados",
+  reativacao_solicitada: "Reativação solicitada",
 };
 export const CHIP_ACTIONS = [
   "chip_ativado",
   "chip_cancelamento_enviado",
   "chip_cancelado",
   "chip_nao_cancelado",
+  "chip_reativacao_solicitada",
   "chip_reativado",
 ] as const;
 export type ChipAction = (typeof CHIP_ACTIONS)[number];
@@ -30,6 +33,7 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_cancelamento_enviado: "Enviado para cancelamento",
   chip_cancelado: "Cancelamento confirmado",
   chip_nao_cancelado: "Conferido: não cancelado",
+  chip_reativacao_solicitada: "Solicitar reativação",
   chip_reativado: "Reativação confirmada",
   chip_conferencia_reativado: "Reativação confirmada na conferência",
 };
@@ -80,6 +84,8 @@ export function allowedActions(status: ChipStatus): ChipAction[] {
     case "em_cancelamento":
       return ["chip_cancelado", "chip_nao_cancelado"];
     case "cancelado":
+      return ["chip_reativacao_solicitada"];
+    case "reativacao_solicitada":
       return ["chip_reativado"];
   }
 }
@@ -141,6 +147,8 @@ export const chipRowSchema = z.object({
   purchase_date: z.string(),
   activation_date: z.string().nullable(),
   activation_deadline: z.string(),
+  reactivation_requested_at: z.string().nullable().optional(),
+  reactivation_date: z.string().nullable().optional(),
   cancellation_sent_at: z.string().nullable(),
   cancellation_effective_at: z.string().nullable(),
   status: z.enum(CHIP_STATUS),
@@ -164,5 +172,6 @@ export const chipListSchema = z.object({
     ativo: z.number(),
     em_cancelamento: z.number(),
     cancelado: z.number(),
+    reativacao_solicitada: z.number().default(0),
   }),
 });
