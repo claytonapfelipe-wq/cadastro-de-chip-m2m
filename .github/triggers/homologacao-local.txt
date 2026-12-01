@@ -1,1 +1,1 @@
-execução manual 004 — sincronização restabelecida; testar vínculos livres e fontes locais bloqueadas
+execução 005 — datas e veículo editáveis; homologação local antes de liberar

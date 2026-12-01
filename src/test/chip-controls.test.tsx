@@ -84,7 +84,8 @@ describe("controles de chips — confirmações e payload operacional", () => {
       imei: "000987",
     });
     expect(form).not.toHaveProperty("status");
-    expect(form).not.toHaveProperty("activation_date");
+    expect(form.activation_date).toBe(chip.activation_date);
+    expect(form.activation_deadline_override).toBeNull();
     expect(form).not.toHaveProperty("cancellation_sent_at");
     expect(form).not.toHaveProperty("cancellation_effective_at");
   });

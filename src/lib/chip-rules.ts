@@ -106,6 +106,10 @@ export const chipFormSchema = z
     carrier_id: z.string().uuid("Selecione a operadora."),
     supplier_id: z.string().uuid("Selecione o fornecedor."),
     purchase_date: localDate.refine((v) => v <= todayBR(), "A compra não pode estar no futuro."),
+    activation_deadline_override: localDate.nullable().optional(),
+    activation_date: localDate.refine(v=>v<=todayBR(),"A ativação efetiva não pode estar no futuro.").nullable().optional(),
+    vehicle_model: z.string().trim().max(120).optional(),
+    vehicle_plate: z.string().transform(v=>v.toUpperCase().replace(/[ -]/g,"")).refine(v=>!v||/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v),"Placa inválida.").optional(),
     notes: z.string().trim().max(2000).default(""),
   })
   .strict()
@@ -147,6 +151,7 @@ export const chipRowSchema = z.object({
   purchase_date: z.string(),
   activation_date: z.string().nullable(),
   activation_deadline: z.string(),
+  activation_deadline_override: z.string().nullable().optional(),
   reactivation_requested_at: z.string().nullable().optional(),
   reactivation_date: z.string().nullable().optional(),
   cancellation_sent_at: z.string().nullable(),

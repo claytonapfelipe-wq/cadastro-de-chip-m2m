@@ -51,7 +51,7 @@ describe("regras de chips M2M", () => {
     expect(chipFormSchema.parse(f).msisdn).toBe("000123");
     for (const extra of [
       { status: "ativo" },
-      { activation_date: "2026-01-02" },
+      { activation_date: "2026-02-30" },
       { client_id: crypto.randomUUID() },
     ])
       expect(chipFormSchema.safeParse({ ...f, ...extra }).success).toBe(false);
@@ -73,3 +73,5 @@ describe("regras de chips M2M", () => {
 });
 
 it("pedido de reativação não exige data manual; confirmação exige data",()=>{const id=crypto.randomUUID();expect(chipActionSchema.safeParse({id,revision:1,action:"chip_reativacao_solicitada"}).success).toBe(true);expect(chipActionSchema.safeParse({id,revision:2,action:"chip_reativado",activation_date:"2026-11-29"}).success).toBe(true);});
+
+it("aceita limite manual, ativação retroativa e veículo sem cliente",()=>{const f={iccid:"000123",carrier_id:crypto.randomUUID(),supplier_id:crypto.randomUUID(),purchase_date:"2026-01-01",activation_date:"2016-01-01",activation_deadline_override:"2026-01-15",vehicle_model:"Teste",vehicle_plate:"ABC1D23"};expect(chipFormSchema.parse(f)).toMatchObject(f);});

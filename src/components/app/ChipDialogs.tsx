@@ -74,12 +74,16 @@ export function ChipFormDialog({
     supplier_id: initial?.supplier_id ?? "",
     carrier_id: initial?.carrier_id ?? "",
     purchase_date: initial?.purchase_date ?? "",
+    activation_deadline_override: initial?.activation_deadline_override ?? "",
+    activation_date: initial?.activation_date ?? "",
+    vehicle_model: initial?.vehicle_model ?? "",
+    vehicle_plate: initial?.vehicle_plate ?? "",
     notes: initial?.notes ?? "",
   });
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
   const mutation = useMutation({
-    mutationFn: (ids: string[]) => {return save({data:{form:f,duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
+    mutationFn: (ids: string[]) => {return save({data:{form:{...f,activation_deadline_override:f.activation_deadline_override||null,activation_date:f.activation_date||null},duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
     onSuccess: (r) => {
       if (!r.ok) {
         setDuplicateIds(r.duplicateIds);
@@ -101,7 +105,7 @@ export function ChipFormDialog({
       (c.id === initial?.carrier_id && f.supplier_id === initial.supplier_id),
   );
   function field(
-    key: "msisdn" | "iccid" | "imei" | "purchase_date",
+    key: "msisdn" | "iccid" | "imei" | "purchase_date" | "vehicle_model" | "vehicle_plate",
     label: string,
     required = false,
   ) {
@@ -115,7 +119,7 @@ export function ChipFormDialog({
           id={`chip-${key}`}
           type={key === "purchase_date" ? "date" : "text"}
           inputMode={key === "iccid" ? "numeric" : undefined}
-          maxLength={32}
+          maxLength={key==="vehicle_model"?120:key==="vehicle_plate"?9:32}
           required={required}
           value={f[key]}
           onChange={(e) => setF({ ...f, [key]: e.target.value })}
@@ -155,7 +159,9 @@ export function ChipFormDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               {field("msisdn", "Linha (MSISDN)")}
               {field("iccid", "ICCID", true)}
-              {field("imei", "IMEI")}
+              {field("imei", "IMEI do rastreador")}
+              {field("vehicle_model", "Veículo (marca / modelo)")}
+              {field("vehicle_plate", "Placa")}
               <div className="space-y-1.5">
                 <Label>Fornecedor *</Label>
                 <Select
@@ -209,10 +215,10 @@ export function ChipFormDialog({
             )}
             <div className="grid gap-3 border-y py-3 text-sm sm:grid-cols-2">
               <div>
-                <span className="text-muted-foreground">Limite de ativação (90 dias corridos)</span>
-                <div className="font-semibold">
-                  {formatLocalDate(activationDeadline(f.purchase_date) || null)}
-                </div>
+                <Label htmlFor="chip-deadline">Limite de ativação (opcional)</Label>
+                <Input id="chip-deadline" type="date" value={f.activation_deadline_override||activationDeadline(f.purchase_date)} onChange={e=>setF({...f,activation_deadline_override:e.target.value})}/>
+                <Button type="button" variant="outline" size="sm" onClick={()=>setF({...f,activation_deadline_override:""})}>Usar 90 dias automáticos</Button>
+                <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":"Cálculo automático"}</p>
               </div>
               <div>
                 <span className="text-muted-foreground">Situação</span>
@@ -220,9 +226,9 @@ export function ChipFormDialog({
                   {initial ? CHIP_LABELS[initial.status] : "Aguardando ativação"}
                 </div>
               </div>
+              <div><Label htmlFor="chip-effective">Data efetiva de ativação</Label><Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/><p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p></div>
               {initial && (
                 <>
-                  <div>Ativação: {formatLocalDate(initial.activation_date)}</div>
                   <div>Envio de cancelamento: {formatDateTimeBR(initial.cancellation_sent_at)}</div>
                   <div>
                     Cancelamento efetivado: {formatDateTimeBR(initial.cancellation_effective_at)}
@@ -381,7 +387,6 @@ export function ChipActionDialog({
               id="activation-date"
               type="date"
               value={date}
-              min={chip.purchase_date}
               max={todayBR()}
               onChange={(e) => setDate(e.target.value)}
             />
