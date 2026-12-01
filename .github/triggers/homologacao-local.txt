@@ -1,1 +1,1 @@
-execução 010 — homologação do merge intermediário QA + main
+execução 011 — revalidação final de integração e E2E no código com TS2769 corrigido
