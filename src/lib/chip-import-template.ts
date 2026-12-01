@@ -1,7 +1,7 @@
 import { IMPORT_FIELDS, type ImportMapping, type ImportCell } from "./import-rules";
 import { normalizeName } from "./supplier-rules";
 export const CHIP_TEMPLATE_COLUMNS = ["Linha (MSISDN)", "ICCID", "IMEI", "Fornecedor", "Operadora", "Data da compra", "Limite de ativação", "Data de ativação", "Situação", "Cliente", "Observações"] as const;
-export const PENDING_IMPORT_COLUMNS = ["Limite de ativação", "Situação", "Cliente"] as const;
+export const PENDING_IMPORT_COLUMNS = ["Limite de ativação", "Situação"] as const;
 export function templateMapping(header: ImportCell[]): ImportMapping {
  const aliases: Record<string,string> = {"linha (msisdn)":"msisdn","imei":"imei","operadora":"carrier"};
  const mapping: ImportMapping = {};

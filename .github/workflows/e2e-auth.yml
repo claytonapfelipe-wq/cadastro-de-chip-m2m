@@ -1,0 +1,22 @@
+name: QA E2E autenticação (homologação)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    if: github.ref == 'refs/heads/qa/bloco-b-titularidade'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: homologacao
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bloqueio de segurança
+        run: |
+          echo "Execução bloqueada até configuração e revisão do servidor local isolado de homologação."
+          exit 1
+      # Não iniciar o servidor atual: cliente e configuração ainda apontam para produção.
+      # Após provisionamento, configurar servidor e build exclusivamente com variáveis HML,
+      # verificar também o destino das chamadas server-side e remover este bloqueio em revisão separada.

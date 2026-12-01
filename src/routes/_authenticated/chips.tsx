@@ -17,6 +17,7 @@ import { listChipsFn, chipOptionsFn, stockSummaryFn } from "@/lib/api/chips.func
 import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
+  CHIP_ACTIONS,
   CHIP_STATUS,
   ACTION_LABELS,
   chipFilterSchema,
@@ -192,8 +193,8 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {allowedActions(chip.status).map((a) => (
-              <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
+            {CHIP_ACTIONS.map((a) => (
+              <DropdownMenuItem key={a} disabled={!allowedActions(chip.status).includes(a)} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
@@ -246,6 +247,14 @@ function ChipsPage() {
           </Button>
         </div>
       </div>
+      <section className="space-y-2" aria-label="Distribuição do estoque">
+        <h2 className="font-semibold">Distribuição das linhas</h2>
+        <p className="text-xs text-muted-foreground">Totais gerais por situação e vínculo com clientes. Atualização automática a cada 15 segundos.</p>
+        {stock.error ? <Alert variant="destructive"><AlertDescription>{stock.error.message}</AlertDescription></Alert>:
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
+        </div>}
+      </section>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {(["total", ...CHIP_STATUS] as const).map((s) => (
           <Card key={s} className="rounded-lg">
@@ -258,14 +267,6 @@ function ChipsPage() {
           </Card>
         ))}
       </div>
-      <section className="space-y-2" aria-label="Distribuição do estoque">
-        <h2 className="font-semibold">Distribuição das linhas</h2>
-        <p className="text-xs text-muted-foreground">Totais gerais por situação e vínculo com clientes. Atualização automática a cada 15 segundos.</p>
-        {stock.error ? <Alert variant="destructive"><AlertDescription>{stock.error.message}</AlertDescription></Alert>:
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
-        </div>}
-      </section>
       <Tabs
         value={filter.status}
         onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}

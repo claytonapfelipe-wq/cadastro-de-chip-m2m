@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HOLDER_REASONS } from "./customer-rules";
 import { addDays, differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
 
 export const CHIP_STATUS = [
@@ -6,6 +7,8 @@ export const CHIP_STATUS = [
   "ativo",
   "em_cancelamento",
   "cancelado",
+  "reativacao_solicitada",
+  "inativo",
 ] as const;
 export type ChipStatus = (typeof CHIP_STATUS)[number];
 export const CHIP_LABELS: Record<ChipStatus, string> = {
@@ -13,13 +16,17 @@ export const CHIP_LABELS: Record<ChipStatus, string> = {
   ativo: "Ativos",
   em_cancelamento: "Em cancelamento",
   cancelado: "Cancelados",
+  reativacao_solicitada: "Reativação solicitada",
+  inativo: "Inativos",
 };
 export const CHIP_ACTIONS = [
   "chip_ativado",
   "chip_cancelamento_enviado",
   "chip_cancelado",
   "chip_nao_cancelado",
+  "chip_reativacao_solicitada",
   "chip_reativado",
+  "chip_inativado",
 ] as const;
 export type ChipAction = (typeof CHIP_ACTIONS)[number];
 export const ACTION_LABELS: Record<string, string> = {
@@ -29,7 +36,9 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_cancelamento_enviado: "Enviado para cancelamento",
   chip_cancelado: "Cancelamento confirmado",
   chip_nao_cancelado: "Conferido: não cancelado",
+  chip_reativacao_solicitada: "Solicitar reativação",
   chip_reativado: "Reativação confirmada",
+  chip_inativado: "Inativar linha",
   chip_conferencia_reativado: "Reativação confirmada na conferência",
 };
 export const ACTIVATION_DAYS = 90;
@@ -73,13 +82,17 @@ export function graceState(
 export function allowedActions(status: ChipStatus): ChipAction[] {
   switch (status) {
     case "aguardando_ativacao":
-      return ["chip_ativado", "chip_cancelamento_enviado"];
+      return ["chip_ativado", "chip_cancelamento_enviado", "chip_inativado"];
     case "ativo":
-      return ["chip_cancelamento_enviado"];
+      return ["chip_cancelamento_enviado", "chip_inativado"];
     case "em_cancelamento":
-      return ["chip_cancelado", "chip_nao_cancelado"];
+      return ["chip_cancelado", "chip_nao_cancelado", "chip_inativado"];
     case "cancelado":
-      return ["chip_reativado"];
+      return ["chip_reativacao_solicitada", "chip_inativado"];
+    case "reativacao_solicitada":
+      return ["chip_reativado", "chip_inativado"];
+    case "inativo":
+      return ["chip_ativado"];
   }
 }
 const localDate = z
@@ -99,12 +112,16 @@ export const chipFormSchema = z
     carrier_id: z.string().uuid("Selecione a operadora."),
     supplier_id: z.string().uuid("Selecione o fornecedor."),
     purchase_date: localDate.refine((v) => v <= todayBR(), "A compra não pode estar no futuro."),
+    activation_deadline_override: localDate.nullable().optional(),
+    activation_date: localDate.refine(v=>v<=todayBR(),"A ativação efetiva não pode estar no futuro.").nullable().optional(),
+    vehicle_model: z.string().trim().max(120).optional(),
+    vehicle_plate: z.string().transform(v=>v.toUpperCase().replace(/[ -]/g,"")).refine(v=>!v||/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v),"Placa inválida.").optional(),
     notes: z.string().trim().max(2000).default(""),
   })
   .strict()
   .refine((v) => !v.id || !!v.revision, "Atualize o registro antes de editar.");
 export const chipSaveSchema = z
-  .object({ form: chipFormSchema, duplicateIds: z.array(z.string().uuid()).max(1000).default([]) })
+  .object({ form: chipFormSchema, holder: z.object({expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS).optional()}).optional(), duplicateIds: z.array(z.string().uuid()).max(1000).default([]) })
   .strict();
 export const chipActionSchema = z
   .object({
@@ -140,6 +157,9 @@ export const chipRowSchema = z.object({
   purchase_date: z.string(),
   activation_date: z.string().nullable(),
   activation_deadline: z.string(),
+  activation_deadline_override: z.string().nullable().optional(),
+  reactivation_requested_at: z.string().nullable().optional(),
+  reactivation_date: z.string().nullable().optional(),
   cancellation_sent_at: z.string().nullable(),
   cancellation_effective_at: z.string().nullable(),
   status: z.enum(CHIP_STATUS),
@@ -163,5 +183,7 @@ export const chipListSchema = z.object({
     ativo: z.number(),
     em_cancelamento: z.number(),
     cancelado: z.number(),
+    reativacao_solicitada: z.number().default(0),
+    inativo: z.number().default(0),
   }),
 });

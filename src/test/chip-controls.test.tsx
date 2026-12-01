@@ -10,7 +10,7 @@ vi.mock("@/lib/api/chips.functions", () => ({
   chipOptionsFn: vi.fn(),
   chipHistoryFn: vi.fn(),
 }));
-vi.mock("@/lib/api/customers.functions", () => ({customersFn: vi.fn(async()=>({rows:[],total:0,pageSize:25})),assignChipFn:vi.fn()}));
+vi.mock("@/lib/api/customers.functions", () => ({ customersFn: vi.fn().mockResolvedValue({rows:[],total:0,pageSize:25}), customerIdentityFn: vi.fn(), assignChipFn: vi.fn(), changeHolderFn: vi.fn() }));
 import { ChipFormDialog, ChipActionDialog } from "@/components/app/ChipDialogs";
 
 const chip: ChipRow = {
@@ -84,7 +84,8 @@ describe("controles de chips — confirmações e payload operacional", () => {
       imei: "000987",
     });
     expect(form).not.toHaveProperty("status");
-    expect(form).not.toHaveProperty("activation_date");
+    expect(form.activation_date).toBe(chip.activation_date);
+    expect(form.activation_deadline_override).toBeNull();
     expect(form).not.toHaveProperty("cancellation_sent_at");
     expect(form).not.toHaveProperty("cancellation_effective_at");
   });
@@ -105,4 +106,13 @@ describe("controles de chips — confirmações e payload operacional", () => {
       data: { id: chip.id, revision: 6, action: "chip_nao_cancelado" },
     });
   });
+});
+
+it("inativação disponível na edição e exige confirmação operacional", async () => {
+  mocks.action.mockResolvedValue({id:chip.id});
+  mount(<ChipFormDialog initial={{...chip,status:"ativo"}} options={options} onClose={vi.fn()} onSaved={vi.fn()}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Inativar linha"}));
+  expect(mocks.action).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button",{name:"Confirmar",exact:true}));
+  await waitFor(()=>expect(mocks.action).toHaveBeenCalledWith({data:{id:chip.id,revision:6,action:"chip_inativado"}}));
 });

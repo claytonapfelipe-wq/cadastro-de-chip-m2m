@@ -1,0 +1,5 @@
+# Revendedores — primeira etapa
+Aprovado: um único item Revendedores no menu, dashboard próprio, abas internas Dados, Quantidades, Preços, Chips, Módulos, Faturamento e Histórico. Não cadastrar veículos individuais.
+O estoque M2M é único. Cliente final e revendedor são referências independentes e opcionais. Transferência e desvínculo independem da situação operacional; não apagar histórico.
+Motor inicial em src/lib/reseller-rules.ts: valores em centavos, cinco modalidades, mínimo exclusivo dos veículos, chips faturáveis vinculados ou quantidade manual, serviços adicionais e desconto. Faixa sobreposta corrigida para 501–800. Contrato base + excedentes é padrão. Preço padrão não altera contratos antigos. Cobrança integral inicialmente; proporcionalidade futura configurável.
+Próxima entrega: persistência com RLS, vínculo de chips, edição de faixas, movimentações e vigência, dashboard e abas internas; fechamento mensal com snapshot, auditoria e sincronização. O motor não emite cobranças nem altera produção. A integração e os testes de banco são pendentes.
