@@ -113,6 +113,6 @@ it("inativação disponível na edição e exige confirmação operacional", asy
   mount(<ChipFormDialog initial={{...chip,status:"ativo"}} options={options} onClose={vi.fn()} onSaved={vi.fn()}/>);
   fireEvent.click(screen.getByRole("button",{name:"Inativar linha"}));
   expect(mocks.action).not.toHaveBeenCalled();
-  fireEvent.click(await screen.findByRole("button",{name:"Confirmar",exact:true}));
+  fireEvent.click(await screen.findByRole("button", { name: /^Confirmar$/ }));
   await waitFor(()=>expect(mocks.action).toHaveBeenCalledWith({data:{id:chip.id,revision:6,action:"chip_inativado"}}));
 });
