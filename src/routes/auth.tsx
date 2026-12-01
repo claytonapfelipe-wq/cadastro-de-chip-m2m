@@ -37,6 +37,11 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const [error, setError] = useState<string | null>(
     motivo === "inativo"
       ? "Sua conta não tem acesso liberado ou foi desativada. Procure um administrador."
@@ -51,6 +56,7 @@ function AuthPage() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!hydrated || loading) return;
     setError(null);
     if (!identifier.trim() || !password) {
       setError("Informe usuário ou e-mail e senha.");
@@ -99,7 +105,7 @@ function AuthPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Use seu nome de usuário ou e-mail e sua senha.
           </p>
-          <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+          <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate data-hydrated={hydrated ? "true" : "false"}>
             {error && (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>{error}</AlertDescription>
@@ -115,7 +121,7 @@ function AuthPage() {
                 autoCapitalize="none"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                disabled={loading}
+                disabled={!hydrated || loading}
               /></div>
             </div>
             <div className="space-y-2">
@@ -128,7 +134,7 @@ function AuthPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  disabled={loading}
+                  disabled={!hydrated || loading}
                   className="h-11 pl-10 pr-10 bg-secondary/30"
                 />
                 <button
@@ -142,7 +148,7 @@ function AuthPage() {
               </div>
             </div>
             <details className="text-sm"><summary className="cursor-pointer text-primary underline underline-offset-4">Esqueci minha senha</summary><p className="mt-2 text-muted-foreground">Solicite a redefinição da senha ao administrador responsável pelo sistema. Não compartilhe sua senha.</p></details>
-            <Button type="submit" className="h-11 w-full" disabled={loading}>
+            <Button type="submit" className="h-11 w-full" disabled={!hydrated || loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Entrar
             </Button>

@@ -1,1 +1,1 @@
-execução 008 — diagnóstico seguro e granular dos seis cenários E2E
+execução 009 — aguardar hidratação real do formulário antes do login E2E

@@ -90,6 +90,10 @@ async function main() {
       await p.locator("#password").waitFor({ state: "visible" });
       await p.getByRole("button", { name: "Entrar", exact: true }).waitFor({ state: "visible" });
     });
+    await step("Aguardar hidratação do formulário", async () => {
+      await p.locator('form[data-hydrated="true"]').waitFor({ state: "visible", timeout: 30000 });
+      await p.getByRole("button", { name: "Entrar", exact: true }).and(p.locator(":enabled")).waitFor({ state: "visible", timeout: 15000 });
+    });
   }
 
   async function fillForm(p, account) {
