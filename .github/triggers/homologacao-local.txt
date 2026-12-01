@@ -1,1 +1,1 @@
-execução 005 — datas e veículo editáveis; homologação local antes de liberar
+execução 006 — validação dinâmica da quantidade de migrações

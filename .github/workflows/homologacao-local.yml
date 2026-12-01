@@ -49,14 +49,14 @@ jobs:
           # Não copiar config.toml, .env, links de projeto ou dados da nuvem.
           mkdir -p supabase/migrations
           cp "$GITHUB_WORKSPACE"/supabase/migrations/*.sql supabase/migrations/
-          test "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -eq 27
+          test "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -gt 0
           # A CLI pode imprimir credenciais de desenvolvimento; nunca reproduzir a saída.
           umask 077
           if ! supabase start > "$RUNNER_TEMP/supabase-start.log" 2>&1; then
             echo "::error::supabase start falhou; a saída bruta não será exibida por segurança."
             exit 1
           fi
-      - name: Aplicar as 27 migrações exclusivamente locais
+      - name: Aplicar as migrações exclusivamente locais
         working-directory: ${{ runner.temp }}/carblock-chips-local
         run: |
           set -eu
