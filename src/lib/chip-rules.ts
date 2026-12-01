@@ -8,6 +8,7 @@ export const CHIP_STATUS = [
   "em_cancelamento",
   "cancelado",
   "reativacao_solicitada",
+  "inativo",
 ] as const;
 export type ChipStatus = (typeof CHIP_STATUS)[number];
 export const CHIP_LABELS: Record<ChipStatus, string> = {
@@ -16,6 +17,7 @@ export const CHIP_LABELS: Record<ChipStatus, string> = {
   em_cancelamento: "Em cancelamento",
   cancelado: "Cancelados",
   reativacao_solicitada: "Reativação solicitada",
+  inativo: "Inativos",
 };
 export const CHIP_ACTIONS = [
   "chip_ativado",
@@ -24,6 +26,7 @@ export const CHIP_ACTIONS = [
   "chip_nao_cancelado",
   "chip_reativacao_solicitada",
   "chip_reativado",
+  "chip_inativado",
 ] as const;
 export type ChipAction = (typeof CHIP_ACTIONS)[number];
 export const ACTION_LABELS: Record<string, string> = {
@@ -35,6 +38,7 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_nao_cancelado: "Conferido: não cancelado",
   chip_reativacao_solicitada: "Solicitar reativação",
   chip_reativado: "Reativação confirmada",
+  chip_inativado: "Inativar linha",
   chip_conferencia_reativado: "Reativação confirmada na conferência",
 };
 export const ACTIVATION_DAYS = 90;
@@ -78,15 +82,17 @@ export function graceState(
 export function allowedActions(status: ChipStatus): ChipAction[] {
   switch (status) {
     case "aguardando_ativacao":
-      return ["chip_ativado", "chip_cancelamento_enviado"];
+      return ["chip_ativado", "chip_cancelamento_enviado", "chip_inativado"];
     case "ativo":
-      return ["chip_cancelamento_enviado"];
+      return ["chip_cancelamento_enviado", "chip_inativado"];
     case "em_cancelamento":
-      return ["chip_cancelado", "chip_nao_cancelado"];
+      return ["chip_cancelado", "chip_nao_cancelado", "chip_inativado"];
     case "cancelado":
-      return ["chip_reativacao_solicitada"];
+      return ["chip_reativacao_solicitada", "chip_inativado"];
     case "reativacao_solicitada":
-      return ["chip_reativado"];
+      return ["chip_reativado", "chip_inativado"];
+    case "inativo":
+      return ["chip_ativado"];
   }
 }
 const localDate = z
@@ -178,5 +184,6 @@ export const chipListSchema = z.object({
     em_cancelamento: z.number(),
     cancelado: z.number(),
     reativacao_solicitada: z.number().default(0),
+    inativo: z.number().default(0),
   }),
 });

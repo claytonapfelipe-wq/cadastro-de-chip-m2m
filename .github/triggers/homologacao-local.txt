@@ -1,1 +1,1 @@
-execução 006 — validação dinâmica da quantidade de migrações
+execução 007 — ação chip_inativado com histórico e teste de autoria

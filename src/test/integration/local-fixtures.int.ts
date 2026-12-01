@@ -42,7 +42,7 @@ describe("Vínculos internos reversíveis", () => {
     const auth = await caller.auth.signInWithPassword({email,password});
     expect(auth.error).toBeNull();
     const a = fixtures.customers[0]!.id, b = fixtures.customers[1]!.id;
-    for (const status of ["aguardando_ativacao","ativo","em_cancelamento","cancelado","reativacao_solicitada"]) {
+    for (const status of ["aguardando_ativacao","ativo","em_cancelamento","cancelado","reativacao_solicitada","inativo"]) {
       const id = fixtures.chips[status]!.id!;
       expect(id).toBeTruthy();
       const before = await caller.from("chips").select("revision,client_id,status,vehicle_model,vehicle_plate").eq("id",id).single();
@@ -59,4 +59,12 @@ describe("Vínculos internos reversíveis", () => {
       }
     }
   });
+});
+
+it("inativação registra situação, colaborador e data no histórico",async()=>{
+ const id=fixtures.chips["inativo"]!.id!;
+ const r=await db.from("chip_history").select("action,previous_status,new_status,actor_id,actor_name,created_at").eq("chip_id",id).eq("action","chip_inativado").single();
+ expect(r.error).toBeNull();
+ expect(r.data).toMatchObject({previous_status:"aguardando_ativacao",new_status:"inativo"});
+ expect(r.data?.actor_id).toBeTruthy();expect(r.data?.actor_name).toBeTruthy();expect(r.data?.created_at).toBeTruthy();
 });

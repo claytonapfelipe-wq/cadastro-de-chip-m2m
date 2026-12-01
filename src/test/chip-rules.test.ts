@@ -29,13 +29,13 @@ describe("regras de chips M2M", () => {
     expect(graceState("2026-01-01", "2026-03-30", 1)).toBe("no_prazo");
   });
   it("confirmar ou negar cancelamento somente em cancelamento", () => {
-    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado"]);
+    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado", "chip_inativado"]);
     for (const s of ["ativo", "aguardando_ativacao", "cancelado"] as const)
       expect(allowedActions(s)).not.toContain("chip_cancelado");
   });
   it("reativar somente cancelado; ativar somente aguardando", () => {
-    expect(allowedActions("cancelado")).toEqual(["chip_reativacao_solicitada"]);
-    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado"]);
+    expect(allowedActions("cancelado")).toEqual(["chip_reativacao_solicitada", "chip_inativado"]);
+    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado", "chip_inativado"]);
     expect(allowedActions("cancelado")).not.toContain("chip_reativado");
     expect(allowedActions("aguardando_ativacao")).toContain("chip_ativado");
     expect(allowedActions("ativo")).not.toContain("chip_reativado");
@@ -75,3 +75,5 @@ describe("regras de chips M2M", () => {
 it("pedido de reativação não exige data manual; confirmação exige data",()=>{const id=crypto.randomUUID();expect(chipActionSchema.safeParse({id,revision:1,action:"chip_reativacao_solicitada"}).success).toBe(true);expect(chipActionSchema.safeParse({id,revision:2,action:"chip_reativado",activation_date:"2026-11-29"}).success).toBe(true);});
 
 it("aceita limite manual, ativação retroativa e veículo sem cliente",()=>{const f={iccid:"000123",carrier_id:crypto.randomUUID(),supplier_id:crypto.randomUUID(),purchase_date:"2026-01-01",activation_date:"2016-01-01",activation_deadline_override:"2026-01-15",vehicle_model:"Teste",vehicle_plate:"ABC1D23"};expect(chipFormSchema.parse(f)).toMatchObject(f);});
+
+it("inativação não exige data e linha inativa pode ser ativada",()=>{expect(allowedActions("ativo")).toContain("chip_inativado");expect(allowedActions("inativo")).toEqual(["chip_ativado"]);expect(chipActionSchema.safeParse({id:crypto.randomUUID(),revision:1,action:"chip_inativado"}).success).toBe(true);});
