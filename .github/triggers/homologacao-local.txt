@@ -1,1 +1,1 @@
-execução 007 — ação chip_inativado com histórico e teste de autoria
+execução 008 — diagnóstico seguro e granular dos seis cenários E2E
