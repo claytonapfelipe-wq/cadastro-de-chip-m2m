@@ -4,7 +4,7 @@ import {Link} from "@tanstack/react-router";
 import {CheckCircle2,AlertTriangle} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Alert,AlertDescription} from "@/components/ui/alert";
-import {getImportReport,getImportHistory} from "@/lib/api/chip-import-preview.client";
+import {getImportReport,getImportHistory} from "@/lib/api/chip-import-preview";
 import {chipFilterSchema} from "@/lib/chip-rules";
 
 export function formatImportDate(value:string|null){
