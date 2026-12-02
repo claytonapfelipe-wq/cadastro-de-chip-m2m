@@ -1,3 +1,4 @@
+import { ImportedChipList } from "@/components/app/ImportedChipList";
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { Link, createFileRoute, redirect, type SearchSchemaInput } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -60,15 +61,17 @@ import {
 const chipsQuery = (filter: ChipFilter) =>
   queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }) });
 export const Route = createFileRoute("/_authenticated/chips")({
-  validateSearch: (raw: Record<string, unknown> & SearchSchemaInput): ChipFilter => {
+  validateSearch: (raw: Record<string, unknown> & SearchSchemaInput): ChipFilter & {importId?:string} => {
     const r = chipFilterSchema.safeParse({ ...raw, page: Number(raw["page"] ?? 0) });
-    return r.success ? r.data : chipFilterSchema.parse({});
+    const base=r.success ? r.data : chipFilterSchema.parse({});
+    const id=raw["importId"];
+    return typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)?{...base,importId:id}:base;
   },
   beforeLoad: ({ context }) => {
     if (!can(context.me.role, "chips.editar")) throw redirect({ to: "/painel" });
   },
   loaderDeps: ({ search }) => search,
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(chipsQuery(deps)),
+  loader: ({ context, deps }) => deps.importId?undefined:context.queryClient.ensureQueryData(chipsQuery(deps)),
   head: () => ({
     meta: [
       { title: "Chips M2M | CarBlock" },
@@ -96,9 +99,13 @@ export const Route = createFileRoute("/_authenticated/chips")({
       </AlertDescription>
     </Alert>
   ),
-  component: ChipsPage,
+  component: ChipsRoutePage,
 });
 
+function ChipsRoutePage(){
+ const {importId}=Route.useSearch();
+ return importId?<ImportedChipList key={importId} id={importId}/>:<ChipsPage/>;
+}
 function ChipsPage() {
   const filter = Route.useSearch();
   const navigate = Route.useNavigate();
