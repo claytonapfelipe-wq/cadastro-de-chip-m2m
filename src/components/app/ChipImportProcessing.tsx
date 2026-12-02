@@ -3,7 +3,7 @@ import {useQueryClient} from "@tanstack/react-query";
 import {ChipImportReport} from "@/components/app/ChipImportReport";
 import {Button} from "@/components/ui/button";
 import {Alert,AlertDescription} from "@/components/ui/alert";
-import {getImportProgress,getImportIssues,processImportBatch,finishImport,type ImportProgress,type ProcessingIssue} from "@/lib/api/chip-import-preview.client";
+import {getImportProgress,getImportIssues,processImportBatch,finishImport,type ImportProgress,type ProcessingIssue} from "@/lib/api/chip-import-preview";
 
 const terminal=(p:ImportProgress)=>p.status==="concluido"||p.status==="concluido_com_erros";
 export function ChipImportProcessing({id,fileName,onNew}:{id:string;fileName:string;onNew:()=>void}){
