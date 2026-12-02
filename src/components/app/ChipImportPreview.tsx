@@ -6,6 +6,7 @@ import {chipOptionsFn} from "@/lib/api/chips.functions";
 import {CHIP_MAPPING_FIELDS,type ChipColumnMapping} from "@/lib/chip-import-mapping";
 import {prepareChipRows,previewStatus,summarizePreview,type PreparedImportRow,type ValidatedImportRow,type PreviewStatus} from "@/lib/chip-import-preview";
 import {cancelPreviewImport,validatePreviewImport,confirmPreviewImport,previewImportState} from "@/lib/api/chip-import-preview.client";
+import {ChipImportProcessing} from "@/components/app/ChipImportProcessing";
 import {ChipImportConfirm} from "@/components/app/ChipImportConfirm";
 import type {ImportCell} from "@/lib/import-rules";
 const statusLabel={valido:"Válido",invalido:"Inválido",duplicado:"Duplicado"};
@@ -60,8 +61,9 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
    }catch{setUncertain(true);keepLocked=true;setConfirmError(detail+" Não foi possível verificar o estado. Tente confirmar novamente; a operação é idempotente.");}
   }finally{stop(keepLocked);}
  }
+ if(confirmed&&id)return <ChipImportProcessing key={id} id={id} fileName={file.name} onNew={()=>{idRef.current=null;setId(null);setConfirmed(false);setRows([]);setPrepared([]);onBusy(false);onBack();}}/>;
  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="preview-title">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="preview-title" className="font-semibold">Etapa 3 — Prévia e validação</h3><Button type="button" variant="outline" disabled={busy||confirmed||uncertain} onClick={back}>Voltar ao mapeamento</Button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="preview-title" className="font-semibold">Etapa 3 — Prévia e validação</h3><Button type="button" variant="outline" disabled={busy||confirmed||uncertain} onClick={back}>Voltar ao mapeamento</Button>{id&&!confirmed&&!uncertain&&<Button type="button" variant="outline" disabled={busy} onClick={back}>Cancelar importação</Button>}</div>
   <p className="text-sm text-muted-foreground">Valide os dados no sistema antes de confirmar. Até 8.000 registros por importação, em lotes de 200.</p>
   {!rows.length&&<Button type="button" disabled={busy} onClick={validate}>{id?"Reiniciar validação":"Validar registros no sistema"}</Button>}
   {busy&&<p role="status" className="text-sm text-primary">{message||"Processando…"}</p>}
@@ -84,7 +86,7 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
    <div className="flex flex-wrap items-center justify-between gap-2"><Button type="button" variant="outline" disabled={!page} onClick={()=>setPage(p=>p-1)}>Anterior</Button><p className="text-sm">Página {page+1} de {Math.max(1,Math.ceil(visible.length/PAGE_SIZE))} · {visible.length} registros</p><Button type="button" variant="outline" disabled={(page+1)*PAGE_SIZE>=visible.length} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div>
    <div className="flex justify-end"><Button type="button" disabled={busy||confirmed||summary.valido===0||!id} onClick={()=>{setConfirmError("");setReview(true);}}>Confirmar Importação</Button></div>
    <ChipImportConfirm open={review} onClose={()=>{if(!uncertain){setReview(false);setConfirmError("");}}} onStart={confirm} summary={summary} fileName={file.name} busy={busy} error={confirmError} preventClose={uncertain}/>
-   {confirmed&&<Alert><AlertDescription><p className="font-semibold">Importação confirmada com sucesso.</p><p>ID: {id}</p><p>O servidor registrou a confirmação. O processamento dos lotes ainda será integrado na próxima etapa; nenhum chip foi cadastrado por esta ação.</p></AlertDescription></Alert>}
+
   </>}
  </section>;
 }
