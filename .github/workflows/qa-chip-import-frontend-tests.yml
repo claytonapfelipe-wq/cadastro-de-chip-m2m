@@ -13,6 +13,7 @@ on:
       - "src/routes/_authenticated/importacao.tsx"
       - "src/routes/_authenticated/chips.tsx"
       - "e2e/chip-import-local.cjs"
+      - "e2e/chip-import-capacity.cjs"
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +24,7 @@ jobs:
   frontend:
     if: github.ref == 'refs/heads/qa/bloco-b-titularidade'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Checkout QA
         id: checkout
@@ -130,6 +131,19 @@ jobs:
           test "$ready" -eq 1 || { echo "::error::Servidor local nao iniciou"; exit 1; }
           node e2e/chip-import-local.cjs
           node e2e/auth-local.cjs
+          {
+            echo "## Capacidade do frontend (Chromium local)"
+            echo "| Registros | Lotes | Importados | Duplicados | Erros | Validacao (s) | Processamento (s) | RPC medio/lote (ms) | Fluxo medio/lote (ms) | Fluxo medio/registro (ms) | Pico heap amostrado (MiB) | Maior interacao (ms) | Status |"
+            echo "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for total in 1000 4000 8000; do
+            echo "START CAPACITY $total"
+            if ! node e2e/chip-import-capacity.cjs "$total"; then
+              echo "| $total | $((total/200)) | — | — | — | — | — | — | — | — | — | — | REPROVADO |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Cenario de capacidade $total reprovado; cenarios seguintes nao executados"
+              exit 1
+            fi
+          done
       - name: Destruir ambiente local
         id: cleanup
         if: always()
