@@ -34,6 +34,14 @@ async function main(){
  const scenarioStart=performance.now();
  const cdp=await ctx.newCDPSession(p);
  await cdp.send("Performance.enable");
+ await p.addInitScript(()=>{
+  window.__qaProgress=[];
+  const observer=new MutationObserver(()=>{
+   const bar=document.querySelector('[role="progressbar"][aria-label="Progresso da importação"]');
+   if(bar){const n=Number(bar.getAttribute("aria-valuenow"));const a=window.__qaProgress;if(a.at(-1)!==n)a.push(n);}
+  });
+  observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:["aria-valuenow"]});
+ });
  const samples=[],batchTimes=[],progressSeen=[],pending=[];
  let peakHeap=0,peakNodes=0,maxTaskDuration=0,processingStart=0,validationMs=0,processingMs=0,uiMaxMs=0;
  async function sample(label){
@@ -151,7 +159,7 @@ async function main(){
    for(const [label,n] of [["Importados",format(total-2)],["Duplicados","1"],["Erros","1"]]){
     const card=section.getByText(label,{exact:true}).first().locator("..");assert.equal(await card.locator("p").last().innerText(),n);
    }
-   await section.getByText("402",{exact:true}).waitFor();
+   await section.getByText(String(total+1),{exact:true}).waitFor();
    await section.getByText("202",{exact:true}).waitFor();
    const progress=ok(await db.rpc("get_chip_import_progress",{p_import_id:id}));
    assert.equal(progress.status,"concluido_com_erros");assert.equal(progress.processed_rows,total);assert.equal(progress.completed_batches,batches);
@@ -159,6 +167,10 @@ async function main(){
    const chips=await db.from("chips").select("id",{count:"exact",head:true}).eq("import_id",id).eq("record_source","importacao");
    assert.equal(chips.error,null);assert.equal(chips.count,total-2);
    processingMs=performance.now()-processingStart;
+   const uiProgress=await p.evaluate(()=>window.__qaProgress);
+   assert(uiProgress.length>0,"Barra de progresso não observada");
+   assert(uiProgress.every((n,i)=>Number.isFinite(n)&&n>=0&&n<=100&&(i===0||n>=uiProgress[i-1])),"Progresso visual inválido");
+   console.log("CAPACITY_UI_PROGRESS "+JSON.stringify(uiProgress));
    await sample("relatorio");
    console.log("RESULTADO REAL: "+total+" processados, "+(total-2)+" importados, 1 duplicado, 1 erro");
   });
