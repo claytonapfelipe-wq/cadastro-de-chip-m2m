@@ -42,3 +42,12 @@ export async function validatePreviewImport(file:File,mapping:ChipColumnMapping,
  if(result.length!==rows.length||result.some((r,i)=>r.record_number!==i+1||r.row_number!==rows[i]?.envelope.row_number||r.validation_status==="pendente"))throw new Error("Prévia incompleta ou inconsistente.");
  return result;
 }
+
+export async function confirmPreviewImport(id:string){
+ const result=z.object({id:z.string().uuid(),status:z.literal("processando"),confirmed_at:z.string(),started_at:z.string()}).parse(await rpc("confirm_chip_import",{p_import_id:id,p_confirm:true}));
+ if(result.id!==id)throw new Error("Confirmação retornou uma importação diferente.");
+ return result;
+}
+export async function previewImportState(id:string){
+ return progressSchema.parse(await rpc("get_chip_import_progress",{p_import_id:id})).status;
+}
