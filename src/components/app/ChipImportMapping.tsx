@@ -9,7 +9,7 @@ import type {ImportGrid} from "@/lib/import-rules";
 import {ChipImportPreview} from "@/components/app/ChipImportPreview";
 import {CHIP_MAPPING_FIELDS,detectChipMapping,mapChipColumn,validateChipMapping,chipColumnLabel,type ChipColumnMapping,type ChipMappingField} from "@/lib/chip-import-mapping";
 
-export function ChipImportMapping({book,file,disabled=false,onBusy}:{book:ImportGrid;file:File;disabled?:boolean;onBusy:(busy:boolean)=>void}){
+export function ChipImportMapping({book,file,disabled=false,onBusy,onNew}:{book:ImportGrid;file:File;disabled?:boolean;onBusy:(busy:boolean)=>void;onNew:()=>void}){
  const [sheet,setSheet]=useState(0),[headerRow,setHeaderRow]=useState(1);
  const [mapping,setMapping]=useState<ChipColumnMapping>(()=>detectChipMapping(book.sheets[0]?.grid[0]??[]));
  const [preview,setPreview]=useState(false);
@@ -24,7 +24,7 @@ export function ChipImportMapping({book,file,disabled=false,onBusy}:{book:Import
    <h3 id="mapping-title" className="font-semibold">Etapa 2 — Mapeamento de colunas</h3>
    <p className="text-sm text-muted-foreground">Associe cada coluna da planilha a um campo do sistema. Os campos com * são obrigatórios.</p>
   </div></div>
-  {preview?<ChipImportPreview file={file} grid={grid} headerRow={headerRow} mapping={mapping} onBack={()=>setPreview(false)} onBusy={onBusy}/>:<>
+  {preview?<ChipImportPreview file={file} grid={grid} headerRow={headerRow} mapping={mapping} onBack={()=>setPreview(false)} onBusy={onBusy} onNew={onNew}/>:<>
    <div className="grid gap-4 sm:grid-cols-2">
     <div className="space-y-1"><Label>Aba da planilha</Label><Select value={String(sheet)} disabled={disabled} onValueChange={v=>changeSource(Number(v),1)}><SelectTrigger aria-label="Aba da planilha"><SelectValue/></SelectTrigger><SelectContent>{book.sheets.map((s,i)=><SelectItem value={String(i)} key={i}>{s.name}</SelectItem>)}</SelectContent></Select></div>
     <div className="space-y-1"><Label htmlFor="chip-mapping-header">Linha do cabeçalho</Label><Input id="chip-mapping-header" type="number" min={1} max={Math.max(1,grid.length)} value={headerRow} disabled={disabled} onChange={e=>changeSource(sheet,Math.min(Math.max(1,grid.length),Math.max(1,Math.trunc(Number(e.target.value)||1))))}/></div>
