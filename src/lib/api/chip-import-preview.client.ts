@@ -51,3 +51,36 @@ export async function confirmPreviewImport(id:string){
 export async function previewImportState(id:string){
  return progressSchema.parse(await rpc("get_chip_import_progress",{p_import_id:id})).status;
 }
+
+const counter=z.number().int().nonnegative();
+const processingSchema=progressSchema.extend({
+ id:z.string().uuid(),processed_rows:counter,success_rows:counter,error_rows:counter,duplicate_rows:counter,
+ completed_batches:counter,total_batches:counter,percent:z.number().min(0).max(100),finished_at:z.string().nullable()
+});
+export type ImportProgress=z.infer<typeof processingSchema>;
+export async function getImportProgress(id:string):Promise<ImportProgress>{
+ const p=processingSchema.parse(await rpc("get_chip_import_progress",{p_import_id:id}));
+ if(p.id!==id||p.total_rows<1||p.total_rows>8000||p.total_batches!==Math.ceil(p.total_rows/IMPORT_BATCH_SIZE)||p.completed_batches>p.total_batches||p.processed_rows>p.total_rows||p.processed_rows!==p.success_rows+p.error_rows+p.duplicate_rows||p.processed_rows!==Math.min(p.completed_batches*IMPORT_BATCH_SIZE,p.total_rows))throw new Error("Contadores de processamento inconsistentes.");
+ return p;
+}
+export const processingIssueSchema=z.object({record_number:counter,row_number:counter,batch_number:counter,status:z.enum(["erro","duplicado"]),processing_error:z.string().nullable()});
+export type ProcessingIssue=z.infer<typeof processingIssueSchema>;
+export async function getImportIssues(id:string,completedBatches:number):Promise<ProcessingIssue[]>{
+ const result:ProcessingIssue[]=[];
+ for(let offset=0;offset<8000;offset+=200){
+  const {data,error}=await db.from("chip_import_rows").select("record_number,row_number,batch_number,status,processing_error").eq("import_id",id).lte("batch_number",completedBatches).in("status",["erro","duplicado"]).order("record_number").range(offset,offset+199);
+  if(error)throw new Error("Falha ao consultar erros ("+error.code+").");
+  const part=z.array(processingIssueSchema).parse(data);result.push(...part);
+  if(part.length<200)break;
+ }
+ return result;
+}
+export async function processImportBatch(id:string,batch:number){
+ const p=z.object({import_id:z.string().uuid(),batch_number:counter,saved:counter,duplicates:counter,errors:counter,results:z.array(z.object({record:counter,row_number:counter,status:z.enum(["importado","duplicado","erro"]),message:z.string().nullable()}))}).parse(await rpc("process_chip_import_batch",{p_import_id:id,p_batch_number:batch}));
+ if(p.import_id!==id||p.batch_number!==batch||p.results.length!==p.saved+p.duplicates+p.errors)throw new Error("Resultado de lote inconsistente.");
+ return p;
+}
+export async function finishImport(id:string){
+ const p=z.object({id:z.string().uuid(),status:z.enum(["concluido","concluido_com_erros"])}).parse(await rpc("finish_chip_import",{p_import_id:id}));
+ if(p.id!==id)throw new Error("Finalização retornou outra importação.");
+}
