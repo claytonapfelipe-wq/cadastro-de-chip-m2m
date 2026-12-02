@@ -22,7 +22,7 @@ function ImportPage(){
    <h3 className="text-sm font-semibold">Etapa 1 — Selecionar arquivo</h3>
    <ChipImportUpload disabled={busy} onReadingChange={setBusy} onSelection={next=>{setSelection(next);setError("");}}/>
    {error&&<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-   {selection&&<ChipImportMapping key={selection.file.name+":"+selection.uploadedAt.getTime()} book={selection.book} disabled={busy}/>}
+   {selection&&<ChipImportMapping key={selection.file.name+":"+selection.uploadedAt.getTime()} book={selection.book} file={selection.file} disabled={busy} onBusy={setBusy}/>}
   </section>
  </div>;
 }
