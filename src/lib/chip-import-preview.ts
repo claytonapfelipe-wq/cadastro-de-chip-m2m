@@ -50,8 +50,8 @@ export function prepareChipRows(grid:ImportCell[][],headerRow:number,mapping:Chi
   }
   // Uma linha que falhou na conversão não pode ser importada parcialmente.
   // Enviar ICCID nulo força a rejeição pelo servidor, mantendo posição e erros locais.
-  if(localErrors.length)raw.iccid=null;
-  if(new TextEncoder().encode(JSON.stringify(raw)).length>11000){localErrors.push("Registro excede o limite de dados por linha.");for(const k of Object.keys(raw))delete raw[k];raw.iccid=null;}
+  if(localErrors.length)raw["iccid"]=null;
+  if(new TextEncoder().encode(JSON.stringify(raw)).length>11000){localErrors.push("Registro excede o limite de dados por linha.");for(const k of Object.keys(raw))delete raw[k];raw["iccid"]=null;}
   rows.push({envelope:{record_number:rows.length+1,row_number:i+1,raw_data:raw},original,localErrors});
  }
  if(!rows.length)throw new Error("Nenhum registro encontrado após o cabeçalho.");
