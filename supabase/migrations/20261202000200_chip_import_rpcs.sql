@@ -17,7 +17,7 @@ END $$;
 -- Normalização de dados já mapeados. Datas em ISO, timestamps com offset explícito.
 -- Não confiar em IDs de ator, origem, revisão ou ações fornecidos pela planilha.
 CREATE FUNCTION chip_import_private.normalize_row(d jsonb) RETURNS jsonb
-LANGUAGE plpgsql SECURITY INVOKER SET search_path='' SET timezone='UTC' AS $
+LANGUAGE plpgsql SECURITY INVOKER SET search_path='' SET timezone='UTC' AS $$
 DECLARE n jsonb; s uuid; c uuid; holder uuid; k text; v text; st text;
  today date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date;
  p date; a date; dl date; rd date; cs timestamptz; ce timestamptz; rr timestamptz; lc timestamptz; val numeric;
