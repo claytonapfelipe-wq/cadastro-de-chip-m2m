@@ -3,7 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {Link} from "@tanstack/react-router";
 import {Button} from "@/components/ui/button";
 import {Alert,AlertDescription} from "@/components/ui/alert";
-import {getImportedChips} from "@/lib/api/chip-import-preview.client";
+import {getImportedChips} from "@/lib/api/chip-import-preview";
 import {CHIP_LABELS,chipFilterSchema,formatLocalDate} from "@/lib/chip-rules";
 export function ImportedChipList({id}:{id:string}){
  const [page,setPage]=useState(0);
