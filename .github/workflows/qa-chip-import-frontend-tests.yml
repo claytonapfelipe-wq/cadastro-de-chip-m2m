@@ -5,6 +5,9 @@ on:
     paths:
       - ".github/workflows/qa-chip-import-frontend-tests.yml"
       - "src/lib/api/chip-import-preview*.ts"
+      - "src/lib/chip-import-preview.ts"
+      - "src/lib/chip-import-mapping.ts"
+      - "src/test/chip-import*.test.*"
       - "src/components/app/ChipImport*.tsx"
       - "src/components/app/ImportedChipList.tsx"
       - "src/routes/_authenticated/importacao.tsx"
