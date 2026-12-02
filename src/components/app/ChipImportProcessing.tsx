@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
+import {ChipImportReport} from "@/components/app/ChipImportReport";
 import {Button} from "@/components/ui/button";
 import {Alert,AlertDescription} from "@/components/ui/alert";
 import {getImportProgress,getImportIssues,processImportBatch,finishImport,type ImportProgress,type ProcessingIssue} from "@/lib/api/chip-import-preview.client";
@@ -39,7 +40,7 @@ export function ChipImportProcessing({id,fileName,onNew}:{id:string;fileName:str
    if(finalIssues.filter(i=>i.status==="erro").length!==p.error_rows||finalIssues.filter(i=>i.status==="duplicado").length!==p.duplicate_rows)throw new Error("Relatório incompleto. Consulte novamente.");
    if(!mounted.current)return;
    setProgress(p);setIssues(finalIssues);setPage(0);setReport(true);
-   for(const key of ["chips","conferences","chip-options","auditoria","customers","customer-details","chip-history","assignment-search"])void qc.invalidateQueries({queryKey:[key]});
+   for(const key of ["chips","conferences","chip-options","auditoria","customers","customer-details","chip-history","assignment-search","chip-import-history","chip-import-report"])void qc.invalidateQueries({queryKey:[key]});
   }catch(e){if(mounted.current)setError(e instanceof Error?e.message:"Falha no processamento. Tente retomar.");}
   finally{lock.current=false;if(mounted.current)setRunning(false);}
  }
@@ -52,6 +53,7 @@ export function ChipImportProcessing({id,fileName,onNew}:{id:string;fileName:str
  },[id]);
  const percent=progress?.percent??0,done=progress?.completed_batches??0,total=progress?.total_batches??0;
  const pageSize=50;
+ if(report)return <ChipImportReport key={id} id={id} onNew={onNew}/>;
  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="processing-title">
   <h3 id="processing-title" className="text-lg font-semibold">{report?"Etapa 6 — Relatório da importação":"Etapa 5 — Processamento da importação"}</h3>
   <p className="break-all text-sm font-medium">{fileName}</p><p className="break-all text-xs text-muted-foreground">Importação: {id}</p>
