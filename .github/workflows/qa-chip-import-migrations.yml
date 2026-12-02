@@ -1,0 +1,120 @@
+name: QA - migracoes de importacao isoladas
+on:
+  push:
+    branches: [qa/bloco-b-titularidade]
+    paths: [".github/workflows/qa-chip-import-migrations.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: qa-chip-import-migrations
+  cancel-in-progress: false
+jobs:
+  migrations:
+    if: github.ref == 'refs/heads/qa/bloco-b-titularidade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.81.3'
+      - name: Base local ate 009
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          umask 077
+          test "$GITHUB_REF" = refs/heads/qa/bloco-b-titularidade
+          local_dir="$RUNNER_TEMP/carblock-import-qa"
+          mkdir "$local_dir"
+          cd "$local_dir"
+          supabase init
+          mkdir -p supabase/migrations
+          for f in "$GITHUB_WORKSPACE"/supabase/migrations/*.sql; do
+            name="$(basename "$f")"
+            version="${name%%_*}"
+            if [[ "$version" < 20261202000100 ]]; then
+              cp "$f" supabase/migrations/
+            fi
+          done
+          test ! -f supabase/.temp/project-ref
+          test ! -f supabase/.temp/pooler-url
+          supabase start > "$RUNNER_TEMP/import-local-start.log" 2>&1 || { echo "::error::Supabase local nao iniciou"; exit 1; }
+          supabase db reset --local --no-seed
+          docker inspect supabase_db_carblock-import-qa --format '{{.State.Running}}' | grep -qx true
+          echo "Base local ate 009 aplicada"
+      - name: Aplicar e verificar 20261202000100
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          cd "$RUNNER_TEMP/carblock-import-qa"
+          test ! -f supabase/.temp/project-ref
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261202000100_complete_chip_import.sql" supabase/migrations/
+          supabase migration up --local
+          docker exec -i supabase_db_carblock-import-qa psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check$
+          DECLARE missing text;
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version='20261202000100') THEN RAISE EXCEPTION 'Migracao 001 ausente do historico'; END IF;
+            IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version='20261202000200') THEN RAISE EXCEPTION 'Migracao 002 aplicada prematuramente'; END IF;
+            IF to_regclass('public.chip_imports') IS NULL OR to_regclass('public.chip_import_rows') IS NULL THEN RAISE EXCEPTION 'Tabelas ausentes'; END IF;
+            SELECT string_agg(x.t||'.'||x.c,', ') INTO missing FROM (VALUES
+              ('chips','plan_name'),('chips','negotiated_value'),('chips','apn'),('chips','record_source'),('chips','import_id'),('chips','import_row_number'),
+              ('import_batches','import_id'),('import_batches','batch_number'),
+              ('chip_imports','actor_id'),('chip_imports','total_rows'),('chip_imports','processed_rows'),('chip_imports','allow_duplicate_lines'),
+              ('chip_import_rows','batch_number'),('chip_import_rows','normalized_data'),('chip_import_rows','validation_errors'),('chip_import_rows','chip_id')
+            ) x(t,c) WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema='public' AND c.table_name=x.t AND c.column_name=x.c);
+            IF missing IS NOT NULL THEN RAISE EXCEPTION 'Colunas ausentes: %',missing; END IF;
+            IF (SELECT count(*) FROM pg_class WHERE oid IN ('public.chip_imports'::regclass,'public.chip_import_rows'::regclass) AND relrowsecurity)<>2 THEN RAISE EXCEPTION 'RLS ausente'; END IF;
+            IF (SELECT count(*) FROM pg_policies WHERE schemaname='public' AND policyname IN ('chip_imports_read','chip_import_rows_read') AND cmd='SELECT')<>2 THEN RAISE EXCEPTION 'Politicas ausentes'; END IF;
+            IF (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled<>'D' AND tgname IN ('chip_imports_guard','chip_import_rows_guard','import_batches_parent_guard','chips_record_source_guard','chip_imports_updated_at','chip_import_rows_updated_at','chip_imports_no_delete','chip_import_rows_no_delete','chip_imports_no_truncate','chip_import_rows_no_truncate'))<>10 THEN RAISE EXCEPTION 'Triggers ausentes ou desativados'; END IF;
+            IF (SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('chip_imports_actor_created_idx','chip_imports_file_hash_idx','chip_imports_status_created_idx','chip_import_rows_batch_status_idx','chip_import_rows_validation_idx','chip_import_rows_chip_idx','chips_record_source_idx'))<>7 THEN RAISE EXCEPTION 'Indices ausentes'; END IF;
+            IF (SELECT count(*) FROM pg_constraint WHERE conname IN ('chips_import_row_fk','chip_import_rows_chip_origin_fk','import_batches_parent_actor_fk','import_batches_unique_number','chips_import_origin_valid','chip_import_rows_processing_state') AND convalidated)<>6 THEN RAISE EXCEPTION 'Constraints ausentes ou invalidas'; END IF;
+            IF has_table_privilege('authenticated','public.chip_imports','INSERT') OR has_table_privilege('authenticated','public.chip_import_rows','UPDATE') OR has_table_privilege('anon','public.chip_imports','SELECT') THEN RAISE EXCEPTION 'Permissao excessiva'; END IF;
+            IF to_regprocedure('public.refresh_chip_import_totals(uuid)') IS NULL THEN RAISE EXCEPTION 'Helper ausente'; END IF;
+            RAISE NOTICE 'PASS 001: tabelas, colunas, RLS, politicas, 10 triggers, 7 indices, constraints, permissoes e helper';
+          END $check$;
+          SELECT table_name,column_name,data_type FROM information_schema.columns WHERE table_schema='public' AND (table_name IN ('chip_imports','chip_import_rows') OR (table_name IN ('chips','import_batches') AND column_name IN ('plan_name','negotiated_value','apn','record_source','import_id','import_row_number','batch_number'))) ORDER BY table_name,ordinal_position;
+          SQL
+      - name: Aplicar e verificar 20261202000200
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          cd "$RUNNER_TEMP/carblock-import-qa"
+          test ! -f supabase/.temp/project-ref
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261202000200_chip_import_rpcs.sql" supabase/migrations/
+          supabase migration up --local
+          docker exec -i supabase_db_carblock-import-qa psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check$
+          DECLARE sig text; f regprocedure;
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version='20261202000200') THEN RAISE EXCEPTION 'Migracao 002 ausente do historico'; END IF;
+            FOREACH sig IN ARRAY ARRAY['public.create_chip_import(text,text,text,integer,jsonb,boolean)','public.stage_chip_import_rows(uuid,jsonb)','public.validate_chip_import_batch(uuid,integer)','public.confirm_chip_import(uuid,boolean)','public.process_chip_import_batch(uuid,integer)','public.get_chip_import_progress(uuid)','public.finish_chip_import(uuid)','public.cancel_chip_import(uuid)'] LOOP
+              f:=to_regprocedure(sig);
+              IF f IS NULL THEN RAISE EXCEPTION 'RPC ausente: %',sig; END IF;
+              IF NOT has_function_privilege('authenticated',f::oid,'EXECUTE') OR has_function_privilege('anon',f::oid,'EXECUTE') THEN RAISE EXCEPTION 'Permissao incorreta: %',sig; END IF;
+              RAISE NOTICE 'PASS RPC %',sig;
+            END LOOP;
+            IF to_regprocedure('chip_import_private.normalize_row(jsonb)') IS NULL OR to_regprocedure('chip_import_private.owner_lock(uuid)') IS NULL THEN RAISE EXCEPTION 'Helpers ausentes'; END IF;
+            IF has_schema_privilege('authenticated','chip_import_private','USAGE') THEN RAISE EXCEPTION 'Schema privado exposto'; END IF;
+            IF position('chip_importado' IN pg_get_functiondef('public.validate_chip()'::regprocedure))=0 THEN RAISE EXCEPTION 'Patch validate_chip ausente'; END IF;
+            IF has_function_privilege('authenticated','public.import_chips(uuid,text,jsonb,boolean,boolean)','EXECUTE') THEN RAISE EXCEPTION 'Importador legado ainda acessivel'; END IF;
+            IF (SELECT count(*) FROM pg_class WHERE oid IN ('public.chip_imports'::regclass,'public.chip_import_rows'::regclass) AND relrowsecurity)<>2 THEN RAISE EXCEPTION 'RLS alterado'; END IF;
+            RAISE NOTICE 'PASS 002: 8 RPCs, helpers, patch, RLS e permissoes';
+          END $check$;
+          SELECT p.proname,pg_get_function_identity_arguments(p.oid),p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('create_chip_import','stage_chip_import_rows','validate_chip_import_batch','confirm_chip_import','process_chip_import_batch','get_chip_import_progress','finish_chip_import','cancel_chip_import') ORDER BY p.proname;
+          SELECT version FROM supabase_migrations.schema_migrations WHERE version IN ('20261202000100','20261202000200') ORDER BY version;
+          SQL
+      - name: Encerrar ambiente descartavel
+        if: always()
+        shell: bash
+        run: |
+          unset SUPABASE_ACCESS_TOKEN
+          if test -f "$RUNNER_TEMP/carblock-import-qa/supabase/config.toml"; then
+            cd "$RUNNER_TEMP/carblock-import-qa"
+            supabase stop > "$RUNNER_TEMP/import-local-stop.log" 2>&1
+          fi
