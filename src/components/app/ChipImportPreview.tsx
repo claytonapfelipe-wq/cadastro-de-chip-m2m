@@ -5,7 +5,7 @@ import {Alert,AlertDescription} from "@/components/ui/alert";
 import {chipOptionsFn} from "@/lib/api/chips.functions";
 import {CHIP_MAPPING_FIELDS,type ChipColumnMapping} from "@/lib/chip-import-mapping";
 import {prepareChipRows,previewStatus,summarizePreview,type PreparedImportRow,type ValidatedImportRow,type PreviewStatus} from "@/lib/chip-import-preview";
-import {cancelPreviewImport,validatePreviewImport,confirmPreviewImport,previewImportState} from "@/lib/api/chip-import-preview.client";
+import {cancelPreviewImport,validatePreviewImport,confirmPreviewImport,previewImportState} from "@/lib/api/chip-import-preview";
 import {ChipImportProcessing} from "@/components/app/ChipImportProcessing";
 import {ChipImportConfirm} from "@/components/app/ChipImportConfirm";
 import type {ImportCell} from "@/lib/import-rules";
