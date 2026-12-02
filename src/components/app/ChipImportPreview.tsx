@@ -5,7 +5,8 @@ import {Alert,AlertDescription} from "@/components/ui/alert";
 import {chipOptionsFn} from "@/lib/api/chips.functions";
 import {CHIP_MAPPING_FIELDS,type ChipColumnMapping} from "@/lib/chip-import-mapping";
 import {prepareChipRows,previewStatus,summarizePreview,type PreparedImportRow,type ValidatedImportRow,type PreviewStatus} from "@/lib/chip-import-preview";
-import {cancelPreviewImport,validatePreviewImport} from "@/lib/api/chip-import-preview.client";
+import {cancelPreviewImport,validatePreviewImport,confirmPreviewImport,previewImportState} from "@/lib/api/chip-import-preview.client";
+import {ChipImportConfirm} from "@/components/app/ChipImportConfirm";
 import type {ImportCell} from "@/lib/import-rules";
 const statusLabel={valido:"Válido",invalido:"Inválido",duplicado:"Duplicado"};
 const statusStyle={valido:"bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",invalido:"bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",duplicado:"bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"};
@@ -14,16 +15,17 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
  const optionsFn=useServerFn(chipOptionsFn),lock=useRef(false),idRef=useRef<string|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[id,setId]=useState<string|null>(null);
  const [prepared,setPrepared]=useState<PreparedImportRow[]>([]),[rows,setRows]=useState<ValidatedImportRow[]>([]),[page,setPage]=useState(0),[filter,setFilter]=useState<PreviewStatus|"todos">("todos"),[review,setReview]=useState(false);
+ const [confirmed,setConfirmed]=useState(false),[confirmError,setConfirmError]=useState(""),[uncertain,setUncertain]=useState(false);
  const summary=summarizePreview(rows,prepared);
  const visible=rows.filter(r=>filter==="todos"||previewStatus(r,prepared[r.record_number-1]?.localErrors)===filter);
  const fields=CHIP_MAPPING_FIELDS.filter(([key])=>mapping[key]!==undefined);
  function start(){lock.current=true;setBusy(true);onBusy(true);setError("");}
- function stop(){lock.current=false;setBusy(false);onBusy(false);setMessage("");}
+ function stop(keepLocked=false){lock.current=false;setBusy(false);onBusy(keepLocked);setMessage("");}
  async function discard(){
   if(idRef.current){await cancelPreviewImport(idRef.current);idRef.current=null;setId(null);}
  }
  async function validate(){
-  if(lock.current)return;
+  if(lock.current||confirmed||uncertain)return;
   start();setRows([]);setReview(false);setPage(0);setFilter("todos");
   try{
    await discard();
@@ -36,12 +38,30 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
   finally{stop();}
  }
  async function back(){
-  if(lock.current)return;
+  if(lock.current||confirmed||uncertain)return;
   start();
   try{await discard();onBack();}catch(e){setError(e instanceof Error?e.message:"Não foi possível cancelar a prévia.");}finally{stop();}
  }
+ async function confirm(){
+  if(lock.current||confirmed||!idRef.current||summary.valido===0)return;
+  const target=idRef.current;
+  start();setConfirmError("");
+  let keepLocked=false;
+  try{
+   await confirmPreviewImport(target);
+   setConfirmed(true);setReview(false);setUncertain(false);keepLocked=true;
+  }catch(e){
+   const detail=e instanceof Error?e.message:"Não foi possível confirmar.";
+   try{
+    const state=await previewImportState(target);
+    if(state==="processando"){setConfirmed(true);setReview(false);setUncertain(false);keepLocked=true;}
+    else if(state==="pronto"){setUncertain(false);setConfirmError(detail);}
+    else{setUncertain(true);keepLocked=true;setConfirmError("Estado inesperado da importação: "+state+". Consulte novamente antes de continuar.");}
+   }catch{setUncertain(true);keepLocked=true;setConfirmError(detail+" Não foi possível verificar o estado. Tente confirmar novamente; a operação é idempotente.");}
+  }finally{stop(keepLocked);}
+ }
  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="preview-title">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="preview-title" className="font-semibold">Etapa 3 — Prévia e validação</h3><Button type="button" variant="outline" disabled={busy} onClick={back}>Voltar ao mapeamento</Button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="preview-title" className="font-semibold">Etapa 3 — Prévia e validação</h3><Button type="button" variant="outline" disabled={busy||confirmed||uncertain} onClick={back}>Voltar ao mapeamento</Button></div>
   <p className="text-sm text-muted-foreground">Valide os dados no sistema antes de confirmar. Até 8.000 registros por importação, em lotes de 200.</p>
   {!rows.length&&<Button type="button" disabled={busy} onClick={validate}>{id?"Reiniciar validação":"Validar registros no sistema"}</Button>}
   {busy&&<p role="status" className="text-sm text-primary">{message||"Processando…"}</p>}
@@ -62,8 +82,9 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
    </tbody></table></div>
    {!visible.length&&<p className="text-sm text-muted-foreground">Nenhum registro com este status.</p>}
    <div className="flex flex-wrap items-center justify-between gap-2"><Button type="button" variant="outline" disabled={!page} onClick={()=>setPage(p=>p-1)}>Anterior</Button><p className="text-sm">Página {page+1} de {Math.max(1,Math.ceil(visible.length/PAGE_SIZE))} · {visible.length} registros</p><Button type="button" variant="outline" disabled={(page+1)*PAGE_SIZE>=visible.length} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div>
-   <div className="flex justify-end"><Button type="button" disabled={busy||summary.valido===0||!id} onClick={()=>setReview(true)}>Confirmar Importação</Button></div>
-   {review&&<Alert><AlertDescription><p className="font-semibold">Conferência da confirmação</p><p>{summary.valido} registros aptos, {summary.invalido} inválidos e {summary.duplicado} com aviso de duplicidade.</p><p>A confirmação definitiva e o processamento serão habilitados na próxima etapa. Nenhum chip foi gravado.</p><Button type="button" variant="outline" size="sm" className="mt-2" onClick={()=>setReview(false)}>Voltar à prévia</Button></AlertDescription></Alert>}
+   <div className="flex justify-end"><Button type="button" disabled={busy||confirmed||summary.valido===0||!id} onClick={()=>{setConfirmError("");setReview(true);}}>Confirmar Importação</Button></div>
+   <ChipImportConfirm open={review} onClose={()=>{if(!uncertain){setReview(false);setConfirmError("");}}} onStart={confirm} summary={summary} fileName={file.name} busy={busy} error={confirmError} preventClose={uncertain}/>
+   {confirmed&&<Alert><AlertDescription><p className="font-semibold">Importação confirmada com sucesso.</p><p>ID: {id}</p><p>O servidor registrou a confirmação. O processamento dos lotes ainda será integrado na próxima etapa; nenhum chip foi cadastrado por esta ação.</p></AlertDescription></Alert>}
   </>}
  </section>;
 }
