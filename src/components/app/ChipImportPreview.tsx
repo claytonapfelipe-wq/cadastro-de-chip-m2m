@@ -12,7 +12,7 @@ import type {ImportCell} from "@/lib/import-rules";
 const statusLabel={valido:"Válido",invalido:"Inválido",duplicado:"Duplicado"};
 const statusStyle={valido:"bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",invalido:"bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",duplicado:"bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"};
 const PAGE_SIZE=50;
-export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{file:File;grid:ImportCell[][];headerRow:number;mapping:ChipColumnMapping;onBack:()=>void;onBusy:(busy:boolean)=>void}){
+export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy,onNew}:{file:File;grid:ImportCell[][];headerRow:number;mapping:ChipColumnMapping;onBack:()=>void;onBusy:(busy:boolean)=>void;onNew:()=>void}){
  const optionsFn=useServerFn(chipOptionsFn),lock=useRef(false),idRef=useRef<string|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[id,setId]=useState<string|null>(null);
  const [prepared,setPrepared]=useState<PreparedImportRow[]>([]),[rows,setRows]=useState<ValidatedImportRow[]>([]),[page,setPage]=useState(0),[filter,setFilter]=useState<PreviewStatus|"todos">("todos"),[review,setReview]=useState(false);
@@ -61,7 +61,7 @@ export function ChipImportPreview({file,grid,headerRow,mapping,onBack,onBusy}:{f
    }catch{setUncertain(true);keepLocked=true;setConfirmError(detail+" Não foi possível verificar o estado. Tente confirmar novamente; a operação é idempotente.");}
   }finally{stop(keepLocked);}
  }
- if(confirmed&&id)return <ChipImportProcessing key={id} id={id} fileName={file.name} onNew={()=>{idRef.current=null;setId(null);setConfirmed(false);setRows([]);setPrepared([]);onBusy(false);onBack();}}/>;
+ if(confirmed&&id)return <ChipImportProcessing key={id} id={id} fileName={file.name} onNew={()=>{idRef.current=null;setId(null);setConfirmed(false);setRows([]);setPrepared([]);onBusy(false);onNew();}}/>;
  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="preview-title">
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="preview-title" className="font-semibold">Etapa 3 — Prévia e validação</h3><Button type="button" variant="outline" disabled={busy||confirmed||uncertain} onClick={back}>Voltar ao mapeamento</Button>{id&&!confirmed&&!uncertain&&<Button type="button" variant="outline" disabled={busy} onClick={back}>Cancelar importação</Button>}</div>
   <p className="text-sm text-muted-foreground">Valide os dados no sistema antes de confirmar. Até 8.000 registros por importação, em lotes de 200.</p>
