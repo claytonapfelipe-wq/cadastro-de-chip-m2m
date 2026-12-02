@@ -84,3 +84,51 @@ export async function finishImport(id:string){
  const p=z.object({id:z.string().uuid(),status:z.enum(["concluido","concluido_com_erros"])}).parse(await rpc("finish_chip_import",{p_import_id:id}));
  if(p.id!==id)throw new Error("Finalização retornou outra importação.");
 }
+
+const historySchema=z.object({
+ id:z.string().uuid(),actor_id:z.string().uuid(),file_name:z.string(),created_at:z.string(),finished_at:z.string().nullable(),
+ status:z.string(),total_rows:counter,processed_rows:counter,success_rows:counter,error_rows:counter,duplicate_rows:counter
+});
+export type ImportHistoryEntry=z.infer<typeof historySchema>&{actor_name:string};
+async function actorNames(ids:string[]){
+ const names=new Map<string,string>();
+ if(!ids.length)return names;
+ const r=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ // Profile visibility may be narrower than import visibility; never bypass RLS.
+ if(!r.error)for(const p of r.data??[])names.set(p.id,p.full_name||p.username||p.id);
+ return names;
+}
+const historyColumns="id,actor_id,file_name,created_at,finished_at,status,total_rows,processed_rows,success_rows,error_rows,duplicate_rows";
+export async function getImportHistory(page:number){
+ const {data,error,count}=await db.from("chip_imports").select(historyColumns,{count:"exact"}).order("created_at",{ascending:false}).order("id",{ascending:false}).range(page*25,page*25+24);
+ if(error)throw new Error("Não foi possível consultar o histórico ("+error.code+").");
+ const entries=z.array(historySchema).parse(data),names=await actorNames([...new Set(entries.map(e=>e.actor_id))]);
+ return {entries:entries.map(e=>({...e,actor_name:names.get(e.actor_id)??e.actor_id})),total:count??0};
+}
+export async function getImportReport(id:string){
+ const p=await getImportProgress(id);
+ if(!["concluido","concluido_com_erros"].includes(p.status)||p.processed_rows!==p.total_rows||p.completed_batches!==p.total_batches||p.percent!==100)throw new Error("A importação ainda não foi finalizada.");
+ const h=await db.from("chip_imports").select(historyColumns).eq("id",id).single();
+ if(h.error)throw new Error("Não foi possível consultar os dados da importação.");
+ const entry=historySchema.parse(h.data),names=await actorNames([entry.actor_id]);
+ if(entry.processed_rows!==p.processed_rows||entry.success_rows!==p.success_rows||entry.error_rows!==p.error_rows||entry.duplicate_rows!==p.duplicate_rows)throw new Error("Relatório inconsistente.");
+ const detailSchema=processingIssueSchema.extend({validation_errors:z.array(z.string()),validation_warnings:z.array(z.string()),raw_data:z.object({iccid:z.union([z.string(),z.number(),z.null()]).optional(),msisdn:z.union([z.string(),z.number(),z.null()]).optional()}).nullable()});
+ const details:z.infer<typeof detailSchema>[]=[];
+ for(let offset=0;offset<8000;offset+=200){
+  const r=await db.from("chip_import_rows").select("record_number,row_number,batch_number,status,processing_error,validation_errors,validation_warnings,raw_data").eq("import_id",id).in("status",["erro","duplicado"]).order("record_number").range(offset,offset+199);
+  if(r.error)throw new Error("Não foi possível consultar os detalhes das ocorrências.");
+  const part=z.array(detailSchema).parse(r.data);details.push(...part);
+  if(part.length<200)break;
+ }
+ if(details.filter(e=>e.status==="erro").length!==p.error_rows||details.filter(e=>e.status==="duplicado").length!==p.duplicate_rows)throw new Error("Detalhes incompletos. Tente novamente.");
+ return {entry:{...entry,actor_name:names.get(entry.actor_id)??entry.actor_id},details};
+}
+export async function getImportedChips(id:string,page:number){
+ // Authorize through the import header first, not merely the broader chips read policy.
+ const p=await getImportProgress(id);
+ if(!["concluido","concluido_com_erros"].includes(p.status))throw new Error("Importação ainda não concluída.");
+ const r=await db.from("chips").select("id,iccid,msisdn,imei,status,purchase_date,plan_name,import_row_number",{count:"exact"}).eq("import_id",id).eq("record_source","importacao").order("import_row_number").order("id").range(page*50,page*50+49);
+ if(r.error)throw new Error("Não foi possível listar os chips desta importação.");
+ const schema=z.object({id:z.string().uuid(),iccid:z.string(),msisdn:z.string().nullable(),imei:z.string().nullable(),status:z.string(),purchase_date:z.string(),plan_name:z.string().nullable(),import_row_number:counter});
+ return {rows:z.array(schema).parse(r.data),total:r.count??0};
+}
