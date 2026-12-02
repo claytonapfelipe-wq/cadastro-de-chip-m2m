@@ -2,7 +2,14 @@ name: QA - homologacao frontend importacao
 on:
   push:
     branches: [qa/bloco-b-titularidade]
-    paths: [".github/workflows/qa-chip-import-frontend-tests.yml"]
+    paths:
+      - ".github/workflows/qa-chip-import-frontend-tests.yml"
+      - "src/lib/api/chip-import-preview*.ts"
+      - "src/components/app/ChipImport*.tsx"
+      - "src/components/app/ImportedChipList.tsx"
+      - "src/routes/_authenticated/importacao.tsx"
+      - "src/routes/_authenticated/chips.tsx"
+      - "e2e/chip-import-local.cjs"
   workflow_dispatch:
 permissions:
   contents: read
