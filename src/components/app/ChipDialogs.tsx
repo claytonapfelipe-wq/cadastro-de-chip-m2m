@@ -64,7 +64,7 @@ export function ChipFormDialog({
   const [customer,setCustomer] = useState(initial?.client_id ?? "none");
   const [operation,setOperation]=useState<ChipAction|null>(null);
   const customers = useQuery({queryKey:["customer-options",customerSearch],queryFn:()=>listCustomers({data:{q:customerSearch,status:"ativos"}}),enabled:!!initial});
-  const link = useMutation({mutationFn:(destination:string)=>{if(!initial)throw new Error("Salve o chip primeiro.");if(destination==="none"&&(initial.vehicle_model||initial.vehicle_plate))throw new Error("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return assign({data:{chip:initial.id,revision:initial.revision,expected:initial.client_id??null,customer:destination==="none"?null:destination,model:initial.vehicle_model??"",plate:initial.vehicle_plate??"",confirm:true}});},onSuccess:()=>{toast.success("Vínculo atualizado.");onSaved();onClose();},onError:e=>setError(e.message)});
+  const link = useMutation({mutationFn:(destination:string)=>{if(!initial)throw new Error("Salve o chip primeiro.");if(destination!=="none"&&initial.status==="cancelado")throw new Error("A vinculação de chips cancelados depende da atualização do banco.");if(destination==="none"&&(initial.vehicle_model||initial.vehicle_plate))throw new Error("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return assign({data:{chip:initial.id,revision:initial.revision,expected:initial.client_id??null,customer:destination==="none"?null:destination,model:initial.vehicle_model??"",plate:initial.vehicle_plate??"",confirm:true}});},onSuccess:()=>{toast.success("Vínculo atualizado.");onSaved();onClose();},onError:e=>setError(e.message)});
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",
@@ -128,7 +128,7 @@ export function ChipFormDialog({
       <Dialog
         open
         onOpenChange={(open) => {
-          if (!open && !mutation.isPending) onClose();
+          if (!open && !mutation.isPending && !link.isPending) onClose();
         }}
       >
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -142,7 +142,7 @@ export function ChipFormDialog({
             onSubmit={(e) => {
               e.preventDefault();
               setError("");
-              mutation.mutate([]);
+              if (!link.isPending && !mutation.isPending) mutation.mutate([]);
             }}
             className="space-y-4"
           >
@@ -251,9 +251,10 @@ export function ChipFormDialog({
               {customers.error && <p className="text-sm text-destructive">{customers.error.message}</p>}
               {customers.isPending && <p className="text-sm">Carregando clientes…</p>}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending||customer==="none"||customer===initial.client_id} onClick={()=>{setError("");link.mutate(customer);}}>{initial.client_id?"Transferir linha":"Vincular cliente"}</Button>
+                <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending||initial.status==="cancelado"||customer==="none"||customer===initial.client_id} onClick={()=>{setError("");link.mutate(customer);}}>{initial.client_id?"Transferir linha":"Vincular cliente"}</Button>
                 {initial.client_id && <Button type="button" variant="outline" disabled={link.isPending||mutation.isPending} onClick={()=>{setError("");link.mutate("none");}}>Desvincular linha</Button>}
               </div>
+              {initial.status === "cancelado" && <p className="text-xs text-muted-foreground">Vinculação de chips cancelados: em breve, após atualização do banco.</p>}
               <h3 className="pt-2 font-semibold">Situação operacional</h3>
               <div className="flex flex-wrap gap-2">{allowedActions(initial.status).map(action=><Button key={action} type="button" variant="outline" disabled={link.isPending||mutation.isPending} onClick={()=>setOperation(action)}>{ACTION_LABELS[action]}</Button>)}</div>
               <p className="text-xs text-muted-foreground">Ações disponíveis na versão atual do banco.</p>
@@ -264,11 +265,11 @@ export function ChipFormDialog({
                 type="button"
                 variant="outline"
                 onClick={onClose}
-                disabled={mutation.isPending}
+                disabled={mutation.isPending || link.isPending}
               >
                 Voltar
               </Button>
-              <Button type="submit" disabled={mutation.isPending}>
+              <Button type="submit" disabled={mutation.isPending || link.isPending}>
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
               </Button>
             </DialogFooter>
