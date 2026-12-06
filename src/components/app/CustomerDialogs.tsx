@@ -122,6 +122,7 @@ export function CustomerForm({
   );
 }
 type AssignmentChip = {
+  status: ChipRow["status"];
   id: string;
   revision: number;
   client_id: string | null;
@@ -209,7 +210,7 @@ export function AssignmentDialog({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Desvincular (sem cliente)</SelectItem>
-            <SelectItem value={target.id}>{target.name}</SelectItem>
+            <SelectItem value={target.id} disabled={!target.active}>{target.name}</SelectItem>
             {options.data?.rows
               .filter((c) => c.id !== target.id)
               .map((c) => (
@@ -237,13 +238,15 @@ export function AssignmentDialog({
             />
           </>
         )}
+        {chip.status === "cancelado" && <p className="text-sm text-muted-foreground">Vinculação e edição de veículo em chips cancelados: em breve, após atualização do banco.</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={m.isPending}>
             Voltar
           </Button>
           <Button
-            disabled={m.isPending}
+            disabled={m.isPending || (id !== "none" && (chip.status === "cancelado" || (id === target.id && !target.active)))}
             onClick={() => {
+              if (id !== "none" && (chip.status === "cancelado" || (id === target.id && !target.active))) return;
               if(id==="none"&&(chip.vehicle_model||chip.vehicle_plate)){setError("Esta linha contém dados de veículo. A desvinculação precisa da atualização do banco para preservá-los.");return;}
               const r = assignmentSchema.safeParse({
                 chip: chip.id,
@@ -332,9 +335,9 @@ export function CustomerDetails({
                 {formatLocalDate(c.activation_date)}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Transferir linha</Button>
+                <Button variant="outline" size="sm" disabled={c.status === "cancelado"} onClick={()=>{setDestination(customer.id);setSelected(c);}}>Transferir linha</Button>
                 <Button variant="outline" size="sm" onClick={()=>{setDestination("none");setSelected(c);}}>Desvincular linha</Button>
-                <Button variant="outline" size="sm" onClick={()=>{setDestination(customer.id);setSelected(c);}}>Editar veículo</Button>
+                <Button variant="outline" size="sm" disabled={c.status === "cancelado" || !customer.active} onClick={()=>{setDestination(customer.id);setSelected(c);}}>Editar veículo</Button>
                 {allowedActions(c.status).map(action=><Button key={action} variant="outline" size="sm" onClick={()=>setOperation({chip:{...c,activation_deadline:c.activation_deadline??"",carrier_name:"",supplier_name:""},action})}>{ACTION_LABELS[action]}</Button>)}
               </div>
             </div>
