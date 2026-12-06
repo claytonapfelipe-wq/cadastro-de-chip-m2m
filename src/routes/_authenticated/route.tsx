@@ -20,6 +20,7 @@ import {
   Search,
   ScrollText,
   Truck,
+  Store,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -58,14 +59,16 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores";
   perm?: Permission;
+  comingSoon?: boolean;
 };
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
+  { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores", comingSoon: true },
   { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
   { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
@@ -108,7 +111,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             }`}
           >
             <Icon className="h-4 w-4" />
-            {n.label}
+            <span className="flex-1">{n.label}</span>
+            {n.comingSoon && <span className="text-[10px] opacity-75">Em breve</span>}
           </Link>
         );
       })}</section> : null; })}
