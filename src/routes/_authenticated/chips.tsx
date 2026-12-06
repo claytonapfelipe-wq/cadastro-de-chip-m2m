@@ -138,6 +138,9 @@ function ChipsPage() {
       </Badge>
     );
   }
+  function clientName(chip: ChipRow & { client_name?: string | null }) {
+    return chip.client_id ? <div className="max-w-52 break-words text-xs font-medium">{chip.client_name ?? "Cliente não identificado"}</div> : null;
+  }
   function grace(chip: ChipRow) {
     if (chip.status !== "aguardando_ativacao")
       return <span className="text-muted-foreground">—</span>;
@@ -389,7 +392,7 @@ function ChipsPage() {
                         {c.supplier_name}
                       </div>
                     </TableCell>
-                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div></TableCell>
+                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}</TableCell>
                     <TableCell>{grace(c)}</TableCell>
                     <TableCell>
                       <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
@@ -414,6 +417,7 @@ function ChipsPage() {
                     </div>
                     {status(c)}
                   </div>
+                  {clientName(c)}
                   <div className="text-sm">
                     {c.carrier_name} · {c.supplier_name}
                   </div>

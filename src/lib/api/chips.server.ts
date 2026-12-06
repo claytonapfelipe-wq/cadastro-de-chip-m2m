@@ -22,7 +22,17 @@ export async function listChips(caller: DB, userId: string, raw: z.input<typeof 
   const filter = chipFilterSchema.parse(raw);
   const r = await caller.rpc("list_chips", { p_filter: filter });
   if (r.error) fail(r.error);
-  return chipListSchema.parse(r.data);
+  const result = chipListSchema.parse(r.data);
+  const ids = [...new Set(result.rows.flatMap(row => row.client_id ? [row.client_id] : []))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const customers = await caller.from("customers").select("id,name").in("id", ids);
+    if (customers.error) fail(customers.error);
+    for (const customer of customers.data ?? []) names.set(customer.id, customer.name);
+  }
+  return { ...result, rows: result.rows.map(row => ({
+    ...row, client_name: row.client_id ? names.get(row.client_id) ?? null : null,
+  })) };
 }
 export async function chipOptions(caller: DB, userId: string) {
   const { suppliers, carriers } = await listSuppliers(caller, userId);
