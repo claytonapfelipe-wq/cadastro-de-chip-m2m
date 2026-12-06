@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChipRow } from "@/lib/chip-rules";
-const mocks = vi.hoisted(() => ({ save: vi.fn(), action: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), action: vi.fn(), assign: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
 vi.mock("@/lib/api/chips.functions", () => ({
   saveChipFn: mocks.save,
@@ -10,7 +10,7 @@ vi.mock("@/lib/api/chips.functions", () => ({
   chipOptionsFn: vi.fn(),
   chipHistoryFn: vi.fn(),
 }));
-vi.mock("@/lib/api/customers.functions", () => ({customersFn: vi.fn(async()=>({rows:[],total:0,pageSize:25})),assignChipFn:vi.fn()}));
+vi.mock("@/lib/api/customers.functions", () => ({customersFn: vi.fn(async()=>({rows:[],total:0,pageSize:25})),assignChipFn:mocks.assign}));
 import { ChipFormDialog, ChipActionDialog } from "@/components/app/ChipDialogs";
 
 const chip: ChipRow = {
@@ -51,6 +51,7 @@ function mount(ui: React.ReactNode) {
 beforeEach(() => {
   mocks.save.mockReset();
   mocks.action.mockReset();
+  mocks.assign.mockReset();
 });
 afterEach(cleanup);
 describe("controles de chips — confirmações e payload operacional", () => {
@@ -105,4 +106,13 @@ describe("controles de chips — confirmações e payload operacional", () => {
       data: { id: chip.id, revision: 6, action: "chip_nao_cancelado" },
     });
   });
+  it("protege dados do veículo ao tentar desvincular antes da atualização do banco", async () => {
+    const linked = { ...chip, client_id: "55555555-5555-4555-8555-555555555555", vehicle_model: "Veículo teste", vehicle_plate: "ABC1D23" };
+    mount(<ChipFormDialog initial={linked} options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Desvincular linha" }));
+    await screen.findByText(/Esta linha contém dados de veículo/);
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
 });
