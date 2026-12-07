@@ -8,6 +8,7 @@ import {
   carrierActiveSchema,
   carrierNameSchema,
   carrierSaveSchema,
+  stockAckSchema,
   stockSummarySchema,
   supplierActiveSchema,
   supplierSchema,
@@ -146,10 +147,43 @@ export async function saveSupplierStockAlert(
   return { id: i.id, enabled: i.enabled, min_stock: i.min_stock };
 }
 
-/** Estoque livre por fornecedor e a lista dos que estão no aviso. */
+/** Estoque livre por fornecedor, os alertas ativos e os já confirmados. */
 export async function supplierStockSummary(caller: DB, userId: string) {
   await requireActiveUser(caller, userId);
   const { data, error } = await caller.rpc("supplier_stock_summary" as never, {} as never);
   if (error) throw dbError(error);
   return stockSummarySchema.parse(data);
+}
+
+/**
+ * Confirma que o alerta de estoque daquele fornecedor foi resolvido: o aviso
+ * some até a situação piorar. Guarda o estoque do momento para o alerta poder
+ * voltar sozinho se cair de novo.
+ */
+export async function ackStockAlert(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockAckSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockAckSchema.parse(raw);
+  const { error } = await caller.rpc("ack_supplier_stock_alert" as never, { p_id: i.id } as never);
+  if (error) throw dbError(error);
+  return { id: i.id, acknowledged: true };
+}
+
+/** Desfaz a confirmação: o aviso volta a aparecer na hora. */
+export async function unackStockAlert(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockAckSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockAckSchema.parse(raw);
+  const { error } = await caller.rpc(
+    "unack_supplier_stock_alert" as never,
+    { p_id: i.id } as never,
+  );
+  if (error) throw dbError(error);
+  return { id: i.id, acknowledged: false };
 }
