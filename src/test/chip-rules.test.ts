@@ -101,3 +101,37 @@ it("o ICCID embrulhado passa na validação do formulário", () => {
   };
   expect(chipFormSchema.parse(f).iccid).toBe("8955680000000011050");
 });
+
+/* Data de compra e de ativação são opcionais (decisão do dono, 07/12/2026):
+ * há chips antigos sem data conhecida, e travar o cadastro por causa disso
+ * impediria de subir a base. O que continua recusado é data futura. */
+describe("datas opcionais no chip", () => {
+  const base = {
+    iccid: "895500000000001",
+    carrier_id: crypto.randomUUID(),
+    supplier_id: crypto.randomUUID(),
+  };
+
+  it("cadastra chip sem data de compra e sem data de ativação", () => {
+    expect(chipFormSchema.safeParse(base).success).toBe(true);
+  });
+
+  it("aceita data de compra nula explicitamente", () => {
+    expect(chipFormSchema.safeParse({ ...base, purchase_date: null }).success).toBe(true);
+  });
+
+  it("aceita compra sem ativação e ativação sem compra", () => {
+    expect(chipFormSchema.safeParse({ ...base, purchase_date: "2015-03-10" }).success).toBe(true);
+    expect(chipFormSchema.safeParse({ ...base, activation_date: "2015-03-12" }).success).toBe(true);
+  });
+
+  it("continua recusando data de compra no futuro", () => {
+    const future = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
+    expect(chipFormSchema.safeParse({ ...base, purchase_date: future }).success).toBe(false);
+  });
+
+  it("continua recusando data de ativação no futuro", () => {
+    const future = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
+    expect(chipFormSchema.safeParse({ ...base, activation_date: future }).success).toBe(false);
+  });
+});

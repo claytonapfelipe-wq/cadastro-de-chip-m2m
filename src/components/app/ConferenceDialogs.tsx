@@ -94,7 +94,7 @@ export function ConferenceDialog({
             <Input
               id="conference-date"
               type="date"
-              min={chip.purchase_date}
+              min={chip.purchase_date ?? undefined}
               max={todayBR()}
               value={date}
               onChange={(e) => setDate(e.target.value)}

@@ -83,7 +83,7 @@ export function ChipFormDialog({
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
   const mutation = useMutation({
-    mutationFn: (ids: string[]) => {return save({data:{form:{...f,activation_deadline_override:f.activation_deadline_override||null,activation_date:f.activation_date||null},duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
+    mutationFn: (ids: string[]) => {return save({data:{form:{...f,purchase_date:f.purchase_date||null,activation_deadline_override:f.activation_deadline_override||null,activation_date:f.activation_date||null},duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
     onSuccess: (r) => {
       if (!r.ok) {
         setDuplicateIds(r.duplicateIds);
@@ -203,7 +203,7 @@ export function ChipFormDialog({
                   </SelectContent>
                 </Select>
               </div>
-              {field("purchase_date", "Data da compra", true)}
+              {field("purchase_date", "Data da compra (pode ficar em branco)", false)}
             </div>
             {!options.suppliers.some((s) => s.active && s.carrier_ids.length) && (
               <Alert>
@@ -216,9 +216,9 @@ export function ChipFormDialog({
             <div className="grid gap-3 border-y py-3 text-sm sm:grid-cols-2">
               <div>
                 <Label htmlFor="chip-deadline">Limite de ativação (opcional)</Label>
-                <Input id="chip-deadline" type="date" value={f.activation_deadline_override||activationDeadline(f.purchase_date)} onChange={e=>setF({...f,activation_deadline_override:e.target.value})}/>
+                <Input id="chip-deadline" type="date" value={f.activation_deadline_override||(f.purchase_date?activationDeadline(f.purchase_date):"")} onChange={e=>setF({...f,activation_deadline_override:e.target.value})}/>
                 <Button type="button" variant="outline" size="sm" onClick={()=>setF({...f,activation_deadline_override:""})}>Usar 90 dias automáticos</Button>
-                <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":"Cálculo automático"}</p>
+                <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":f.purchase_date?"Cálculo automático (compra + 90 dias)":"Informe a compra ou uma data manual"}</p>
               </div>
               <div>
                 <span className="text-muted-foreground">Situação</span>

@@ -152,6 +152,17 @@ function ChipsPage() {
   function grace(chip: ChipRow) {
     if (chip.status !== "aguardando_ativacao")
       return <span className="text-muted-foreground">—</span>;
+    // Sem data de compra não há prazo de ativação: mostra como pendente de data
+    // em vez de inventar um vencimento.
+    if (!chip.purchase_date)
+      return (
+        <span
+          className="text-xs text-muted-foreground"
+          title="Informe a data de compra para calcular o prazo"
+        >
+          Data de compra pendente
+        </span>
+      );
     const g = graceState(chip.purchase_date, data.today, data.alertDays);
     return (
       <div>
