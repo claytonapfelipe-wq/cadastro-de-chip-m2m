@@ -1,0 +1,112 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { safeOperation } from "./customers.functions";
+import {
+  movementSchema,
+  setChipsSchema,
+  saveChargesSchema,
+  detailSchema,
+} from "@/lib/reseller-contracts";
+
+export const resellerDashboardFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).resellerDashboard(
+        context.supabase,
+        context.userId,
+      ),
+    ),
+  );
+
+export const resellerDetailFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof detailSchema>) => detailSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).resellerDetail(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const addResellerMovementFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof movementSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).addResellerMovement(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const setResellerChipsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof setChipsSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).setResellerChips(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const saveResellerChargesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof saveChargesSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).saveResellerCharges(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const availableChipsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).availableChips(
+        context.supabase,
+        context.userId,
+      ),
+    ),
+  );
+
+const resellerOnly = z.object({ reseller: z.string().uuid() }).strict();
+
+export const resellerChargesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof resellerOnly>) => resellerOnly.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).resellerCharges(
+        context.supabase,
+        context.userId,
+        data.reseller,
+      ),
+    ),
+  );
+
+export const resellerMovementsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof resellerOnly>) => resellerOnly.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).resellerMovements(
+        context.supabase,
+        context.userId,
+        data.reseller,
+      ),
+    ),
+  );

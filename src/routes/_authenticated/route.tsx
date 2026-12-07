@@ -68,7 +68,7 @@ const NAV: NavItem[] = [
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
-  { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores", comingSoon: true },
+  { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores" },
   { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
   { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
