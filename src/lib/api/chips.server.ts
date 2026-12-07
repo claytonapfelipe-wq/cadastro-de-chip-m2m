@@ -100,7 +100,7 @@ export async function stockSummary(caller: DB, userId: string) {
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","cancelado"),
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","reativacao_solicitada"),
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","inativo"),
-    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","descartado"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","descartado" as never),
   ]);
   for(const r of results) if(r.error) fail(r.error);
   // "reativacao_solicitada", "inativo" e "descartado" existiam no banco mas nao
@@ -151,7 +151,8 @@ export async function revertInactiveChip(caller: DB, userId: string, raw: unknow
 
 export async function disposalReasons(caller: DB, userId: string) {
   await requireActiveUser(caller,userId);
-  const r = await caller.from("disposal_reasons").select("code,label").eq("active",true).order("label");
+  // Lido por RPC: a tela nao depende de os tipos gerados conhecerem a tabela.
+  const r = await caller.rpc("disposal_reason_options" as never, {} as never);
   if(r.error) fail(r.error);
-  return (r.data ?? []) as {code:string;label:string}[];
+  return (r.data ?? []) as unknown as {code:string;label:string}[];
 }
