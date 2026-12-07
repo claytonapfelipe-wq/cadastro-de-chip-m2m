@@ -44,3 +44,4 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+type Options = Awaited<ReturnType<typeof chipOptionsFn>>;
