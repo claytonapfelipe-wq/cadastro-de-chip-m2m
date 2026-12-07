@@ -44,7 +44,27 @@ export const carrierNameSchema = z.object({
     .min(2, "Nome da operadora deve ter de 2 a 60 caracteres.")
     .max(60, "Nome da operadora deve ter de 2 a 60 caracteres."),
 });
+export const carrierSaveSchema = z.object({
+  id: z.string().uuid().nullable().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nome da operadora deve ter de 2 a 60 caracteres.")
+    .max(60, "Nome da operadora deve ter de 2 a 60 caracteres."),
+});
+export const carrierActiveSchema = z.object({ id: z.string().uuid(), active: z.boolean() });
 export const supplierActiveSchema = z.object({ id: z.string().uuid(), active: z.boolean() });
+
+/** Aviso de estoque baixo: cada fornecedor liga ou desliga o seu. */
+export const supplierStockAlertSchema = z.object({
+  id: z.string().uuid(),
+  enabled: z.boolean(),
+  min_stock: z
+    .number()
+    .int("Estoque mínimo deve ser um número inteiro.")
+    .min(0, "Estoque mínimo não pode ser negativo.")
+    .max(100000, "Estoque mínimo muito alto."),
+});
 
 export type SupplierRow = {
   id: string;
@@ -82,4 +102,40 @@ export function filterSuppliers<T extends SupplierRow>(rows: T[], f: SupplierFil
   else if (f.sort === "atualizado") out.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   else out.sort(byName);
   return out;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Aviso de estoque                                                       */
+/* ---------------------------------------------------------------------- */
+
+export const supplierStockSchema = z.object({
+  id: z.string().uuid(),
+  company_name: z.string(),
+  active: z.boolean(),
+  stock_alert_enabled: z.boolean(),
+  min_stock: z.number().int(),
+  stock: z.number().int(),
+  below: z.boolean(),
+});
+export type SupplierStock = z.infer<typeof supplierStockSchema>;
+
+export const stockSummarySchema = z.object({
+  suppliers: z.array(supplierStockSchema),
+  alerts: z.array(supplierStockSchema),
+});
+export type StockSummary = z.infer<typeof stockSummarySchema>;
+
+/** Frase do aviso, igual em qualquer tela que a mostre. */
+export function stockAlertMessage(s: SupplierStock): string {
+  const unidade = s.stock === 1 ? "chip livre" : "chips livres";
+  return `${s.company_name}: ${s.stock} ${unidade} (mínimo ${s.min_stock})`;
+}
+
+/**
+ * Só alerta quem ligou o aviso, está ativo e chegou ao mínimo ou abaixo dele.
+ * O cálculo de verdade é feito no banco (supplier_stock_summary); esta função
+ * repete a regra para a tela poder filtrar sem depender do servidor.
+ */
+export function shouldAlert(s: SupplierStock): boolean {
+  return s.stock_alert_enabled && s.active && s.stock <= s.min_stock;
 }
