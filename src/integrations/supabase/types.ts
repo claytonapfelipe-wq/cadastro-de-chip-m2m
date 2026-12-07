@@ -565,8 +565,10 @@ export type Database = {
           created_by: string | null
           email: string | null
           id: string
+          min_stock: number
           notes: string | null
           phone: string | null
+          stock_alert_enabled: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -579,8 +581,10 @@ export type Database = {
           created_by?: string | null
           email?: string | null
           id?: string
+          min_stock?: number
           notes?: string | null
           phone?: string | null
+          stock_alert_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -592,8 +596,10 @@ export type Database = {
           created_by?: string | null
           email?: string | null
           id?: string
+          min_stock?: number
           notes?: string | null
           phone?: string | null
+          stock_alert_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -675,6 +681,11 @@ export type Database = {
           p_id: string
           p_revision: number
         }
+        Returns: string
+      }
+      chip_binding_overview: { Args: never; Returns: Json }
+      chip_holder_label: {
+        Args: { p_client: string; p_reseller: string }
         Returns: string
       }
       conference_check: {
@@ -759,6 +770,23 @@ export type Database = {
       normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
       preview_import_rows: { Args: { p_rows: Json }; Returns: Json }
+      save_carrier: {
+        Args: { p_id: string; p_name: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "carriers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_chip: {
         Args: { p_data: Json; p_duplicate_ids?: string[] }
         Returns: string
@@ -786,11 +814,33 @@ export type Database = {
         }
         Returns: string
       }
+      save_supplier_stock_alert: {
+        Args: { p_enabled: boolean; p_id: string; p_min_stock: number }
+        Returns: undefined
+      }
+      set_carrier_active: {
+        Args: { p_active: boolean; p_id: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "carriers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_supplier_active: {
         Args: { p_active: boolean; p_id: string }
         Returns: undefined
       }
       supplier_snapshot: { Args: { _id: string }; Returns: Json }
+      supplier_stock_summary: { Args: never; Returns: Json }
       valid_document: { Args: { v: string }; Returns: boolean }
     }
     Enums: {
@@ -849,7 +899,8 @@ export type TablesInsert<
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    & DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
     : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
@@ -863,8 +914,7 @@ export type TablesInsert<
     ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
         Insert: infer I
       }
-      ? I
-      : never
+    ? I
     : never
 
 export type TablesUpdate<
@@ -888,8 +938,7 @@ export type TablesUpdate<
     ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
         Update: infer U
       }
-      ? U
-      : never
+    ? U
     : never
 
 export type Enums<
@@ -916,14 +965,21 @@ export type CompositeTypes<
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    ? keyof DatabaseWithoutInternals[DefaultSchemaCompositeTypesNameOrOptions["schema"]]["CompositeTypes"]
     : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
-  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
-    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions] extends {
+        Row: infer R
+      }
+    ? R
     : never
 
 export const Constants = {
