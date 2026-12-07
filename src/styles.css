@@ -156,3 +156,7 @@
 .status-aguardando_ativacao { background:#E8EDFF!important;color:#3248AD!important;border-color:transparent!important; }
 .status-em_cancelamento { background:#FFF0DF!important;color:#9A4A00!important;border-color:transparent!important; }
 .status-cancelado,.status-atrasado { background:#FFE5ED!important;color:#C00040!important;border-color:transparent!important; }
+.status-inativo { background:#F1F2F4!important;color:#5E6C84!important;border-color:transparent!important; }
+.status-reativacao_solicitada { background:#EDE7FF!important;color:#5240A8!important;border-color:transparent!important; }
+/* Descarte: cinza escuro — o chip saiu de circulação para sempre. */
+.status-descartado { background:#2B2C33!important;color:#FFFFFF!important;border-color:transparent!important; }
