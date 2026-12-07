@@ -7,6 +7,7 @@ import { chipFilterSchema } from "@/lib/chip-rules";
 import { conferenceFilter } from "@/lib/conference-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Card, CardContent } from "@/components/ui/card";
+import { StockAlerts } from "@/components/app/StockAlerts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 export const Route = createFileRoute("/_authenticated/painel")({ component: Painel, head:()=>({meta:[{title:"Dashboard | Carblock Rastreadores"}]}) });
@@ -17,6 +18,7 @@ function Painel(){
  const stats=[{key:"ativo",label:"Chips ativos",Icon:Activity},{key:"aguardando_ativacao",label:"Aguardando ativação",Icon:Clock},{key:"em_cancelamento",label:"Em cancelamento",Icon:AlertCircle},{key:"cancelado",label:"Cancelados",Icon:XCircle}] as const;
  return <div className="space-y-7">
  <div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Cadastro de Chips M2M</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Olá, {me.full_name.split(" ")[0]}</h1><p className="mt-1 text-sm text-muted-foreground">Acompanhe a operação e os cancelamentos pendentes.</p></div>
+ <StockAlerts/>
  <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map(({key,label,Icon})=><Link key={key} to="/chips" search={chipFilterSchema.parse({status:key})}><Card className="h-full transition-shadow hover:shadow-md"><CardContent className="p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{label}</span><span className={"status-"+key+" rounded-xl p-2"}><Icon className="h-5 w-5"/></span></div>{chips.isPending?<Skeleton className="mt-3 h-8 w-16"/>:<p className="mt-3 text-3xl font-bold tabular-nums">{chips.data?.counts[key]??"—"}</p>}</CardContent></Card></Link>)}</div>
  {chips.isError&&<p role="alert" className="text-sm text-destructive">Não foi possível carregar os indicadores. <Button variant="outline" size="sm" onClick={()=>chips.refetch()}>Tentar novamente</Button></p>}
  <Card><CardContent className="p-4 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-lg">Conferências pendentes</h2><p className="text-sm text-muted-foreground">{pending.data ? pending.data.pending+" pendente(s) · "+pending.data.overdue+" atrasada(s)" : "Acompanhamento de cancelamentos"}</p></div><Button asChild variant="outline"><Link to="/conferencias" search={conferenceFilter.parse({})}>Ver conferências</Link></Button></div>
