@@ -15,7 +15,7 @@ import {
   Search,
 } from "lucide-react";
 import { listChipsFn, chipOptionsFn, stockSummaryFn } from "@/lib/api/chips.functions";
-import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog } from "@/components/app/ChipDialogs";
+import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog, ChipDiscardDialog, ChipRevertDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
   CHIP_ACTIONS,
@@ -118,6 +118,8 @@ function ChipsPage() {
   const [form, setForm] = useState<{ initial: ChipRow | null } | null>(null);
   const [action, setAction] = useState<{ chip: ChipRow; action: ChipAction } | null>(null);
   const [history, setHistory] = useState<ChipRow | null>(null);
+  const [discard, setDiscard] = useState<ChipRow | null>(null);
+  const [revert, setRevert] = useState<ChipRow | null>(null);
   const patch = (changes: Partial<ChipFilter>) =>
     navigate({
       to: ".",
@@ -214,11 +216,24 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {CHIP_ACTIONS.map((a) => (
+            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado").map((a) => (
               <DropdownMenuItem key={a} disabled={!allowedActions(chip.status).includes(a)} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
+            {/* Corrige o inativo que na verdade a operadora cancelou. */}
+            {chip.status === "inativo" && (
+              <DropdownMenuItem onSelect={() => setRevert(chip)}>Corrigir: está cancelado</DropdownMenuItem>
+            )}
+            {/* Descarte: separado porque cobra motivo e não tem volta. */}
+            {chip.status !== "descartado" && (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => setDiscard(chip)}
+              >
+                {ACTION_LABELS["chip_descartado"]}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -268,7 +283,7 @@ function ChipsPage() {
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(["total", ...CHIP_STATUS] as const).map((s) => (
           <Card key={s} className="rounded-lg">
             <CardContent className="p-4">
@@ -285,7 +300,7 @@ function ChipsPage() {
         <p className="text-xs text-muted-foreground">Totais gerais por situação e vínculo com clientes. Atualização automática a cada 15 segundos.</p>
         {stock.error ? <Alert variant="destructive"><AlertDescription>{stock.error.message}</AlertDescription></Alert>:
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
+          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"],["reactivating","Reativação solicitada"],["inactive","Inativas"],["discarded","Descartadas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
         </div>}
       </section>
       <Tabs
@@ -486,6 +501,12 @@ function ChipsPage() {
         />
       )}
       {action && <ChipActionDialog {...action} onClose={() => setAction(null)} onSaved={refresh} />}
+      {discard && (
+        <ChipDiscardDialog chip={discard} onClose={() => setDiscard(null)} onSaved={refresh} />
+      )}
+      {revert && (
+        <ChipRevertDialog chip={revert} onClose={() => setRevert(null)} onSaved={refresh} />
+      )}
       {history && <ChipHistoryDialog chip={history} onClose={() => setHistory(null)} />}
     </div>
   );
