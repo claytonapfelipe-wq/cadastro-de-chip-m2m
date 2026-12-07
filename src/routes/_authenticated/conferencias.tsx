@@ -2,12 +2,13 @@ import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { History, ClipboardCheck, RefreshCw } from "lucide-react";
 import { conferencesFn } from "@/lib/api/conferences.functions";
 import { chipOptionsFn } from "@/lib/api/chips.functions";
 import { conferenceFilter, type ConferenceRow } from "@/lib/conference-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
+import { setAlertBadge } from "@/lib/pwa";
 import { can } from "@/lib/user-rules";
 import { ConferenceDialog, ConferenceHistory } from "@/components/app/ConferenceDialogs";
 import { CancellationAttemptsPanel } from "@/components/app/CancellationAttemptsPanel";
@@ -71,6 +72,11 @@ function ConferencesPage() {
   const [selected, setSelected] = useState<ConferenceRow | null>(null),
     [history, setHistory] = useState<ConferenceRow | null>(null),
     [attempts, setAttempts] = useState<ConferenceRow | null>(null);
+  // Selo numerico no icone do app com as conferencias vencidas.
+  // Onde o navegador nao suporta (iOS < 16.4), a chamada e ignorada.
+  useEffect(() => {
+    void setAlertBadge(q.data.overdue);
+  }, [q.data.overdue]);
   const patch = (p: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
   const refresh = () => {
