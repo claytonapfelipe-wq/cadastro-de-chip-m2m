@@ -7,6 +7,10 @@ import {
   stockSummarySchema,
   supplierStockAlertSchema,
   carrierSaveSchema,
+  alertKeySchema,
+  alertCountLabel,
+  alertsFeedSchema,
+  groupAlerts,
   type SupplierStock,
 } from "@/lib/supplier-rules";
 
@@ -129,5 +133,69 @@ describe("edição de operadora", () => {
   it("limita o nome a 60 caracteres", () => {
     expect(carrierSaveSchema.safeParse({ id: null, name: "x".repeat(61) }).success).toBe(false);
     expect(carrierSaveSchema.safeParse({ id: null, name: "x".repeat(60) }).success).toBe(true);
+  });
+});
+
+describe("central de alertas", () => {
+  const alerta = {
+    key: "estoque:11111111-1111-4111-8111-111111111111",
+    kind: "estoque" as const,
+    severity: "critico" as const,
+    title: "Estoque baixo: 1NCE Plus IoT",
+    detail: "Estoque mínimo de 10 chips.",
+    href: "/fornecedores",
+    when: null,
+    stock: 3,
+    min_stock: 10,
+    acknowledged: false,
+    acknowledged_at: null,
+    acknowledged_by_name: null,
+    context: {},
+  };
+
+  it("valida o feed com os quatro tipos de alerta", () => {
+    const d = alertsFeedSchema.safeParse({
+      alerts: [
+        alerta,
+        { ...alerta, key: "conferencia:x", kind: "conferencia", severity: "atencao" },
+        { ...alerta, key: "ativacao:x", kind: "ativacao", severity: "atencao" },
+        { ...alerta, key: "reativacao:x", kind: "reativacao", severity: "atencao" },
+      ],
+      acknowledged: [],
+      counts: { total: 4, critico: 1, estoque: 1, conferencia: 1, ativacao: 1, reativacao: 1 },
+    });
+    expect(d.success).toBe(true);
+  });
+
+  it("recusa tipo de alerta desconhecido", () => {
+    const d = alertsFeedSchema.safeParse({
+      alerts: [{ ...alerta, kind: "financeiro" }],
+      acknowledged: [],
+      counts: { total: 1, critico: 1, estoque: 1, conferencia: 0, ativacao: 0, reativacao: 0 },
+    });
+    expect(d.success).toBe(false);
+  });
+
+  it("escreve o texto do contador com singular e plural", () => {
+    expect(alertCountLabel(0)).toBe("Nenhum alerta");
+    expect(alertCountLabel(1)).toBe("1 alerta pendente");
+    expect(alertCountLabel(7)).toBe("7 alertas pendentes");
+  });
+
+  it("agrupa por tipo na ordem esperada e ignora grupo vazio", () => {
+    const g = groupAlerts([
+      { ...alerta, key: "ativacao:1", kind: "ativacao" },
+      { ...alerta, key: "estoque:1", kind: "estoque" },
+      { ...alerta, key: "estoque:2", kind: "estoque" },
+    ] as never);
+    expect(g.map((x) => x.kind)).toEqual(["estoque", "ativacao"]);
+    expect(g[0]?.items).toHaveLength(2);
+    expect(g[1]?.items).toHaveLength(1);
+  });
+
+  it("exige chave válida para confirmar", () => {
+    expect(alertKeySchema.safeParse({ key: "" }).success).toBe(false);
+    expect(alertKeySchema.safeParse({ key: "ab" }).success).toBe(false);
+    expect(alertKeySchema.safeParse({ key: "estoque:abc" }).success).toBe(true);
   });
 });
