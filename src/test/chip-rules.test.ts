@@ -77,3 +77,27 @@ it("pedido de reativação não exige data manual; confirmação exige data",()=
 it("aceita limite manual, ativação retroativa e veículo sem cliente",()=>{const f={iccid:"000123",carrier_id:crypto.randomUUID(),supplier_id:crypto.randomUUID(),purchase_date:"2026-01-01",activation_date:"2016-01-01",activation_deadline_override:"2026-01-15",vehicle_model:"Teste",vehicle_plate:"ABC1D23"};expect(chipFormSchema.parse(f)).toMatchObject(f);});
 
 it("inativação não exige data e linha inativa pode ser ativada",()=>{expect(allowedActions("ativo")).toContain("chip_inativado");expect(allowedActions("inativo")).toEqual(["chip_ativado"]);expect(chipActionSchema.safeParse({id:crypto.randomUUID(),revision:1,action:"chip_inativado"}).success).toBe(true);});
+
+/* Exports da plataforma Arya (Rastro Alerta e Arya Hinova) embrulham os
+ * identificadores no formato de proteção do Excel. O embrulho não faz parte
+ * do dado: sem removê-lo a importação recusa a linha inteira. */
+it("aceita ICCID e linha no formato de proteção do Excel dos painéis Arya", () => {
+  expect(normalizeIccid('="8955680000000011050"')).toBe("8955680000000011050");
+  expect(normalizeIccid('="\'5515911285350"')).toBe("5515911285350");
+  expect(normalizeIccid('="869671079589535"')).toBe("869671079589535");
+});
+
+it("não altera identificador que já está limpo", () => {
+  expect(normalizeIccid("89551082157039418384")).toBe("89551082157039418384");
+  expect(normalizeIccid("5515911285350")).toBe("5515911285350");
+});
+
+it("o ICCID embrulhado passa na validação do formulário", () => {
+  const f = {
+    iccid: '="8955680000000011050"',
+    carrier_id: crypto.randomUUID(),
+    supplier_id: crypto.randomUUID(),
+    purchase_date: "2026-01-01",
+  };
+  expect(chipFormSchema.parse(f).iccid).toBe("8955680000000011050");
+});
