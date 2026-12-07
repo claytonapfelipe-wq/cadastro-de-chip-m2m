@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   chipSaveSchema,
   chipActionSchema,
@@ -98,7 +98,60 @@ export async function stockSummary(caller: DB, userId: string) {
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","ativo").is("client_id",null),
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","em_cancelamento"),
     caller.from("chips").select("id",{count:"exact",head:true}).eq("status","cancelado"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","reativacao_solicitada"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","inativo"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","descartado"),
   ]);
   for(const r of results) if(r.error) fail(r.error);
-  return {available:results[0]!.count??0,reserved:results[1]!.count??0,linked:results[2]!.count??0,unlinked:results[3]!.count??0,canceling:results[4]!.count??0,canceled:results[5]!.count??0};
+  // "reativacao_solicitada", "inativo" e "descartado" existiam no banco mas nao
+  // apareciam no painel: era por isso que o total nao fechava com a soma.
+  return {available:results[0]!.count??0,reserved:results[1]!.count??0,linked:results[2]!.count??0,unlinked:results[3]!.count??0,canceling:results[4]!.count??0,canceled:results[5]!.count??0,reactivating:results[6]!.count??0,inactive:results[7]!.count??0,discarded:results[8]!.count??0};
+}
+
+/** Le o papel do usuario logado. O descarte e exclusivo do administrador. */
+async function currentRole(caller: DB, userId: string): Promise<string|null> {
+  const r = await caller.from("user_roles").select("role").eq("user_id", userId).maybeSingle();
+  if (r.error) fail(r.error);
+  return (r.data?.role as string | undefined) ?? null;
+}
+
+function requireAdmin(role: string|null|undefined){
+  if(role!=="administrador") throw new AppError("Somente administrador pode dar baixa definitiva.");
+}
+
+/** Descarte definitivo: exige motivo, grava autor e data, e nao tem volta. */
+export async function discardChip(caller: DB, userId: string, raw: unknown) {
+  const d = z.object({
+    id: z.string().uuid(),
+    revision: z.number().int().positive(),
+    reason: z.string().min(1),
+    note: z.string().max(500).optional(),
+  }).strict().parse(raw);
+  requireAdmin(await currentRole(caller, userId));
+  const r = await caller.rpc("discard_chip" as never, {
+    p_id: d.id, p_revision: d.revision, p_reason: d.reason, p_note: d.note ?? null,
+  } as never);
+  if (r.error) fail(r.error);
+  return { id: r.data as unknown as string };
+}
+
+/** Corrige um chip que entrou como inativo mas que a operadora cancelou. */
+export async function revertInactiveChip(caller: DB, userId: string, raw: unknown) {
+  const d = z.object({
+    id: z.string().uuid(),
+    effective: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  }).strict().parse(raw);
+  requireAdmin(await currentRole(caller, userId));
+  const r = await caller.rpc("revert_inactive_to_canceled" as never, {
+    p_id: d.id, p_effective: d.effective,
+  } as never);
+  if (r.error) fail(r.error);
+  return { id: r.data as unknown as string };
+}
+
+export async function disposalReasons(caller: DB, userId: string) {
+  await requireActiveUser(caller,userId);
+  const r = await caller.from("disposal_reasons").select("code,label").eq("active",true).order("label");
+  if(r.error) fail(r.error);
+  return (r.data ?? []) as {code:string;label:string}[];
 }
