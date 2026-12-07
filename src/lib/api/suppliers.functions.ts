@@ -5,6 +5,7 @@ import {
   carrierActiveSchema,
   carrierNameSchema,
   carrierSaveSchema,
+  stockAckSchema,
   supplierActiveSchema,
   supplierSchema,
   supplierStockAlertSchema,
@@ -104,5 +105,23 @@ export const supplierStockSummaryFn = createServerFn({ method: "GET" })
         context.supabase,
         context.userId,
       ),
+    ),
+  );
+
+export const ackStockAlertFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof stockAckSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).ackStockAlert(context.supabase, context.userId, data),
+    ),
+  );
+
+export const unackStockAlertFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof stockAckSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).unackStockAlert(context.supabase, context.userId, data),
     ),
   );
