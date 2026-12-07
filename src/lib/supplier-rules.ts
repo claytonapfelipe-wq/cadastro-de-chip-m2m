@@ -177,7 +177,7 @@ export const appAlertSchema = z.object({
   acknowledged: z.boolean(),
   acknowledged_at: z.string().nullable().optional(),
   acknowledged_by_name: z.string().nullable().optional(),
-  context: z.record(z.string(), z.unknown()).optional(),
+  context: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
 });
 export type AppAlert = z.infer<typeof appAlertSchema>;
 
