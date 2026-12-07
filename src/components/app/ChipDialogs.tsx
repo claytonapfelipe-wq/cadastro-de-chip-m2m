@@ -418,6 +418,265 @@ const SNAPSHOT_FIELDS: Record<string, string> = {
   cliente_anterior: "Cliente anterior (ID)",
   cliente_novo: "Cliente novo (ID)",
   motivo: "Motivo",
+  disposal_reason: "Motivo do descarte",
+  disposed_at: "Descartado em",
   vehicle_model: "Modelo do veículo",
   vehicle_plate: "Placa",
 };
+function Snapshot({ value }: { value: unknown }) {
+  if (!value || typeof value !== "object") return <span>—</span>;
+  const data = value as Record<string, unknown>;
+  return (
+    <dl className="space-y-1 text-xs">
+      {Object.entries(SNAPSHOT_FIELDS).map(([key, label]) => {
+        const v = data[key];
+        const text =
+          typeof v !== "string"
+            ? "—"
+            : key.endsWith("_at")
+              ? formatDateTimeBR(v)
+              : key.endsWith("_date") || key === "activation_deadline"
+                ? formatLocalDate(v)
+                : key === "status" && v in CHIP_LABELS
+                  ? CHIP_LABELS[v as keyof typeof CHIP_LABELS]
+                  : v;
+        return (
+          <div className="break-words" key={key}>
+            <dt className="inline font-semibold">{label}: </dt>
+            <dd className="inline">{text}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+export function ChipHistoryDialog({ chip, onClose }: { chip: ChipRow; onClose: () => void }) {
+  const get = useServerFn(chipHistoryFn);
+  const [page, setPage] = useState(0);
+  const q = useQuery({
+    queryKey: ["chip-history", chip.id, page],
+    queryFn: () => get({ data: { id: chip.id, page } }),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Histórico do chip</DialogTitle>
+          <DialogDescription>ICCID {chip.iccid} · Horário de Brasília</DialogDescription>
+        </DialogHeader>
+        {q.isPending && <Loader2 className="h-5 w-5 animate-spin" />}
+        {q.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{q.error.message}</AlertDescription>
+          </Alert>
+        )}
+        <ol className="ml-2 border-l pl-5">
+          {q.data?.entries.map((e) => (
+            <li key={e.id} className="relative pb-6">
+              <div className="absolute -left-6 top-1.5 h-2 w-2 rounded-full bg-primary" />
+              <div className="font-semibold">{ACTION_LABELS[e.action] ?? e.action}</div>
+              <div className="text-xs text-muted-foreground">
+                {formatDateTimeBR(e.created_at)} · {e.actor_name}
+              </div>
+              <div className="mt-1 text-sm">
+                {e.previous_status ? CHIP_LABELS[e.previous_status] : "Novo"} →{" "}
+                {CHIP_LABELS[e.new_status]}
+              </div>
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer text-primary">Antes e depois</summary>
+                <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <h3 className="mb-2 font-semibold">Antes</h3>
+                    <Snapshot value={e.before_data} />
+                  </div>
+                  <div>
+                    <h3 className="mb-2 font-semibold">Depois</h3>
+                    <Snapshot value={e.after_data} />
+                  </div>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ol>
+        {q.data?.total === 0 && <p className="text-muted-foreground">Nenhum evento encontrado.</p>}
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page === 0}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            Anterior
+          </Button>
+          <span className="text-sm">
+            Página {page + 1} de {Math.max(1, Math.ceil((q.data?.total ?? 0) / 25))}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!q.data || (page + 1) * 25 >= q.data.total}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Descarte: a última fase do chip. Exige motivo e não tem volta — por isso o
+ * botão só libera com motivo escolhido (e descrição, se "outro") e com a
+ * palavra DESCARTAR digitada.
+ */
+export function ChipDiscardDialog({
+  chip,
+  onClose,
+  onSaved,
+}: {
+  chip: ChipRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const act = useServerFn(discardChipFn);
+  const getReasons = useServerFn(disposalReasonsFn);
+  const reasons = useQuery({ queryKey: ["disposal-reasons"], queryFn: () => getReasons() });
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const m = useMutation({
+    mutationFn: () =>
+      act({ data: { id: chip.id, revision: chip.revision, reason, note: note.trim() || undefined } }),
+    onSuccess: () => {
+      toast.success("Chip descartado");
+      onSaved();
+      onClose();
+    },
+  });
+  const precisaNota = reason === "outro";
+  const podeEnviar =
+    !!reason && (!precisaNota || note.trim().length > 0) && confirm.trim().toUpperCase() === "DESCARTAR";
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !m.isPending) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Dar baixa definitiva (descarte)</DialogTitle>
+          <DialogDescription>
+            O chip sai do estoque e das cobranças e <strong>não pode mais ser reativado</strong>.
+            Use quando o chip queimou, estragou, foi extraviado, perdido ou roubado.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="break-all text-sm">
+          Linha: {chip.msisdn ?? "—"} · ICCID: {chip.iccid}
+        </div>
+        <div className="space-y-2">
+          <Label>Motivo do descarte *</Label>
+          <select
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          >
+            <option value="">Selecione o motivo</option>
+            {(reasons.data ?? []).map((r) => (
+              <option key={r.code} value={r.code}>{r.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="discard-note">
+            {precisaNota ? "Descreva o motivo *" : "Observação (opcional)"}
+          </Label>
+          <Textarea
+            id="discard-note"
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={precisaNota ? "Ex.: chip queimado na troca do veículo" : "Detalhe que ajude no histórico"}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="discard-confirm">Para confirmar, digite DESCARTAR</Label>
+          <Input
+            id="discard-confirm"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="off"
+          />
+        </div>
+        {m.error && (
+          <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
+          <Button variant="destructive" onClick={() => m.mutate()} disabled={m.isPending || !podeEnviar}>
+            {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Descartar chip
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Corrige um chip que entrou como inativo mas que a operadora cancelou. */
+export function ChipRevertDialog({
+  chip,
+  onClose,
+  onSaved,
+}: {
+  chip: ChipRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const act = useServerFn(revertInactiveChipFn);
+  const [effective, setEffective] = useState("");
+  const m = useMutation({
+    mutationFn: () => act({ data: { id: chip.id, effective } }),
+    onSuccess: () => {
+      toast.success("Chip movido para cancelados");
+      onSaved();
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !m.isPending) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Corrigir: inativo para cancelado</DialogTitle>
+          <DialogDescription>
+            Use quando a operadora confirmar que a linha foi cancelada. O chip passa para a
+            aba Cancelados com a data real do cancelamento.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="break-all text-sm">
+          Linha: {chip.msisdn ?? "—"} · ICCID: {chip.iccid}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="revert-date">Data do cancelamento *</Label>
+          <Input
+            id="revert-date"
+            type="date"
+            max={todayBR()}
+            value={effective}
+            onChange={(e) => setEffective(e.target.value)}
+          />
+        </div>
+        {m.error && (
+          <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || !effective}>
+            {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
