@@ -1,7 +1,9 @@
 import { IMPORT_FIELDS, type ImportMapping, type ImportCell } from "./import-rules";
 import { normalizeName } from "./supplier-rules";
 export const CHIP_TEMPLATE_COLUMNS = ["Linha (MSISDN)", "ICCID", "IMEI", "Fornecedor", "Operadora", "Data da compra", "Limite de ativação", "Data de ativação", "Situação", "Cliente", "Observações"] as const;
-export const PENDING_IMPORT_COLUMNS = ["Limite de ativação", "Situação"] as const;
+// "Situação" saiu daqui: o importador já aceita a coluna e é por ela que os
+// cancelados da base histórica entram. "Limite de ativação" continua pendente.
+export const PENDING_IMPORT_COLUMNS = ["Limite de ativação"] as const;
 export function templateMapping(header: ImportCell[]): ImportMapping {
  const aliases: Record<string,string> = {"linha (msisdn)":"msisdn","imei":"imei","operadora":"carrier"};
  const mapping: ImportMapping = {};
