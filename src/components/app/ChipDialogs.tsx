@@ -45,3 +45,271 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 type Options = Awaited<ReturnType<typeof chipOptionsFn>>;
+
+export function ChipFormDialog({
+  initial,
+  options,
+  onClose,
+  onSaved,
+}: {
+  initial: ChipRow | null;
+  options: Options;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const save = useServerFn(saveChipFn);
+  const list=useServerFn(customersFn), identity=useServerFn(customerIdentityFn);
+  const [customer,setCustomer]=useState(initial?.client_id??"none");
+  const [customerQ,setCustomerQ]=useState("");
+  const [customerPage,setCustomerPage]=useState(0);
+  const [selectedLabel,setSelectedLabel]=useState("");
+  const changed=customer!==(initial?.client_id??"none");
+  const current=useQuery({queryKey:["customer-identity",initial?.client_id],queryFn:()=>identity({data:{id:initial!.client_id!}}),enabled:!!initial?.client_id});
+  const results=useQuery({queryKey:["customer-options",customerQ,customerPage],queryFn:()=>list({data:{q:/^[0-9./ -]+$/.test(customerQ)?normalizeDocument(customerQ):customerQ.trim(),status:"ativos",page:customerPage}})});
+  const [f, setF] = useState({
+    ...(initial ? { id: initial.id, revision: initial.revision } : {}),
+    msisdn: initial?.msisdn ?? "",
+    iccid: initial?.iccid ?? "",
+    imei: initial?.imei ?? "",
+    supplier_id: initial?.supplier_id ?? "",
+    carrier_id: initial?.carrier_id ?? "",
+    purchase_date: initial?.purchase_date ?? "",
+    activation_deadline_override: initial?.activation_deadline_override ?? "",
+    activation_date: initial?.activation_date ?? "",
+    vehicle_model: initial?.vehicle_model ?? "",
+    vehicle_plate: initial?.vehicle_plate ?? "",
+    notes: initial?.notes ?? "",
+  });
+  const [error, setError] = useState("");
+  const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
+  const mutation = useMutation({
+    mutationFn: (ids: string[]) => {return save({data:{form:{...f,purchase_date:f.purchase_date||null,activation_deadline_override:f.activation_deadline_override||null,activation_date:f.activation_date||null},duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
+    onSuccess: (r) => {
+      if (!r.ok) {
+        setDuplicateIds(r.duplicateIds);
+        return;
+      }
+      toast.success(initial ? "Chip atualizado." : "Chip cadastrado.");
+      onSaved();
+      onClose();
+    },
+    onError: (e) => {
+      setDuplicateIds(null);
+      setError(e.message);
+    },
+  });
+  const supplier = options.suppliers.find((s) => s.id === f.supplier_id);
+  const carriers = options.carriers.filter(
+    (c) =>
+      (c.active && supplier?.carrier_ids.includes(c.id)) ||
+      (c.id === initial?.carrier_id && f.supplier_id === initial.supplier_id),
+  );
+  function field(
+    key: "msisdn" | "iccid" | "imei" | "purchase_date" | "vehicle_model" | "vehicle_plate",
+    label: string,
+    required = false,
+  ) {
+    return (
+      <div className="min-w-0 space-y-1.5">
+        <Label htmlFor={`chip-${key}`}>
+          {label}
+          {required ? " *" : ""}
+        </Label>
+        <Input
+          id={`chip-${key}`}
+          type={key === "purchase_date" ? "date" : "text"}
+          inputMode={key === "iccid" ? "numeric" : undefined}
+          maxLength={key==="vehicle_model"?120:key==="vehicle_plate"?9:32}
+          required={required}
+          value={f[key]}
+          onChange={(e) => setF({ ...f, [key]: e.target.value })}
+          {...(key === "purchase_date" ? { max: todayBR() } : {})}
+        />
+      </div>
+    );
+  }
+  return (
+    <>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open && !mutation.isPending) onClose();
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{initial ? "Editar chip" : "Novo chip M2M"}</DialogTitle>
+            <DialogDescription>
+              {initial ? `ICCID ${initial.iccid}` : "Cadastro de linha M2M"}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError("");
+              mutation.mutate([]);
+            }}
+            className="space-y-4"
+          >
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {field("msisdn", "Linha (MSISDN)")}
+              {field("iccid", "ICCID", true)}
+              {field("imei", "IMEI do rastreador")}
+              {field("vehicle_model", "Veículo (marca / modelo)")}
+              {field("vehicle_plate", "Placa")}
+              <div className="space-y-1.5">
+                <Label>Fornecedor *</Label>
+                <Select
+                  value={f.supplier_id}
+                  onValueChange={(value) => setF({ ...f, supplier_id: value, carrier_id: "" })}
+                >
+                  <SelectTrigger aria-label="Fornecedor">
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {options.suppliers
+                      .filter((s) => s.active || s.id === initial?.supplier_id)
+                      .map((s) => (
+                        <SelectItem key={s.id} value={s.id}>{s.company_name}</SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Operadora *</Label>
+                <Select
+                  value={f.carrier_id}
+                  onValueChange={(value) => setF({ ...f, carrier_id: value })}
+                  disabled={!supplier}
+                >
+                  <SelectTrigger aria-label="Operadora">
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {carriers.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {field("purchase_date", "Data da compra (pode ficar em branco)", false)}
+            </div>
+            {!options.suppliers.some((s) => s.active && s.carrier_ids.length) && (
+              <Alert>
+                <AlertDescription>
+                  Nenhum fornecedor ativo com operadora vinculada. Cadastre o fornecedor antes do
+                  chip.
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="grid gap-3 border-y py-3 text-sm sm:grid-cols-2">
+              <div>
+                <Label htmlFor="chip-deadline">Limite de ativação (opcional)</Label>
+                <Input id="chip-deadline" type="date" value={f.activation_deadline_override||(f.purchase_date?activationDeadline(f.purchase_date):"")} onChange={e=>setF({...f,activation_deadline_override:e.target.value})}/>
+                <Button type="button" variant="outline" size="sm" onClick={()=>setF({...f,activation_deadline_override:""})}>Usar 90 dias automáticos</Button>
+                <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":f.purchase_date?"Cálculo automático (compra + 90 dias)":"Informe a compra ou uma data manual"}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Situação</span>
+                <div className="font-semibold">
+                  {initial ? CHIP_LABELS[initial.status] : "Aguardando ativação"}
+                </div>
+              </div>
+              <div><Label htmlFor="chip-effective">Data efetiva de ativação</Label><Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/><p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p></div>
+              {initial && (
+                <>
+                  <div>Envio de cancelamento: {formatDateTimeBR(initial.cancellation_sent_at)}</div>
+                  <div>
+                    Cancelamento efetivado: {formatDateTimeBR(initial.cancellation_effective_at)}
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="chip-notes">Observações</Label>
+              <Textarea
+                id="chip-notes"
+                value={f.notes}
+                maxLength={2000}
+                onChange={(e) => setF({ ...f, notes: e.target.value })}
+              />
+            </div>
+            <section className="space-y-3 border-t pt-3">
+              <h2 className="font-semibold">Vincular cliente (opcional)</h2>
+              <p className="text-sm text-muted-foreground">
+                {current.data ? "Cliente atual: "+current.data.name : initial?.client_id ? "Carregando cliente vinculado…" : "Nenhum cliente vinculado. Você pode salvar o chip sem selecionar um cliente."}
+              </p>
+              {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
+              <Label htmlFor="chip-customer-search">Buscar cliente</Label>
+              <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>
+              <Select value={customer} onValueChange={v=>{setCustomer(v);setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}}>
+                <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione um cliente">{customer==="none"?"Sem vínculo":customer===initial?.client_id?current.data?.name??"Cliente vinculado":selectedLabel||undefined}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem vínculo</SelectItem>
+                  {initial?.client_id && current.data && <SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}
+                  {customer!=="none" && customer!==initial?.client_id && selectedLabel && !results.data?.rows.some(c=>c.id===customer) && <SelectItem value={customer}>{selectedLabel}</SelectItem>}
+                  {results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {results.isPending && <p className="text-sm text-muted-foreground">Carregando clientes…</p>}
+              {results.data?.rows.length===0 && <p className="text-sm text-muted-foreground">Nenhum cliente ativo encontrado.</p>}
+              {results.error && <p className="text-sm text-destructive">{results.error.message}</p>}
+              {<div className="flex items-center justify-between gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={!customerPage} onClick={()=>setCustomerPage(p=>p-1)}>Anterior</Button>
+                <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
+                <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
+              </div>}
+              {changed && <p className="text-sm text-muted-foreground">Salvar chip atualiza o vínculo de conferência. Você pode alterá-lo novamente a qualquer momento.</p>}
+            </section>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                disabled={mutation.isPending}
+              >
+                Voltar
+              </Button>
+              <Button type="submit" disabled={mutation.isPending}>
+                {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={duplicateIds !== null}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Linha já cadastrada</AlertDialogTitle>
+            <AlertDialogDescription>
+              A linha {f.msisdn} já pertence a {duplicateIds?.length} outro(s) chip(s), incluindo
+              cancelados. Confirma cadastrar ou salvar esta linha repetida?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => setDuplicateIds(null)}
+            >
+              Voltar
+            </Button>
+            <Button
+              disabled={mutation.isPending}
+              onClick={() => {
+                if (duplicateIds) mutation.mutate(duplicateIds);
+              }}
+            >
+              Confirmar linha repetida
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
