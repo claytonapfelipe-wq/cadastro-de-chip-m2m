@@ -16,16 +16,25 @@ export const passwordSchema = z
   .max(72, "A senha deve ter no máximo 72 caracteres.");
 export const roleSchema = z.enum(["administrador", "colaborador"]);
 
+/** CPF do usuário: só dígitos. É conferido na hora de concluir um descarte. */
+export const cpfSchema = z
+  .string()
+  .transform((v) => v.replace(/[^0-9]/g, ""))
+  .refine((v) => v === "" || (v.length === 11 && !/^(\d)\1{10}$/.test(v)), "CPF inválido.");
+
 export const createUserSchema = z.object({
   username: usernameSchema,
   full_name: z.string().trim().min(2, "Informe o nome completo.").max(120),
   email: z.string().trim().toLowerCase().email("E-mail inválido."),
   role: roleSchema,
   password: passwordSchema,
+  cpf: cpfSchema.optional(),
 });
 export const updateUserSchema = createUserSchema
   .omit({ password: true })
   .extend({ id: z.string().uuid(), password: passwordSchema.optional() });
+
+export const setCpfSchema = z.object({ id: z.string().uuid(), cpf: cpfSchema });
 export const setActiveSchema = z.object({ id: z.string().uuid(), active: z.boolean() });
 
 /** Permissões por perfil. Futuras permissões operacionais entram aqui. */
