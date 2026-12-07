@@ -366,3 +366,35 @@ export const cyclePhaseLabel: Record<ReturnType<typeof cyclePhase>, string> = {
   vencida: "Vencimento passado",
   encerrada: "Encerrada",
 };
+
+/* ---------------------------------------------------------------------- */
+/* Vínculo exclusivo do chip                                               */
+/* ---------------------------------------------------------------------- */
+
+export const freeChipSchema = z.object({
+  id: z.string().uuid(),
+  iccid: z.string(),
+  msisdn: z.string().nullable(),
+  status: z.string(),
+});
+
+export const takenChipSchema = freeChipSchema.extend({
+  holder_kind: z.enum(["cliente", "revendedor"]),
+  holder_name: z.string(),
+});
+
+export const chipBindingOverview = z.object({
+  available: z.array(freeChipSchema),
+  taken: z.array(takenChipSchema),
+});
+export type ChipBindingOverview = z.infer<typeof chipBindingOverview>;
+
+export type FreeChip = z.infer<typeof freeChipSchema>;
+export type TakenChip = z.infer<typeof takenChipSchema>;
+
+/** Texto que explica com quem o chip está. */
+export function holderDescription(chip: TakenChip): string {
+  return chip.holder_kind === "cliente"
+    ? `Vinculado ao cliente ${chip.holder_name} — não disponível`
+    : `Vinculado ao revendedor ${chip.holder_name} — não disponível`;
+}

@@ -29,7 +29,7 @@ import {
   resellerMovementsFn,
 } from "@/lib/api/reseller-operations.functions";
 import type { ResellerRow, ResellerDetail } from "@/lib/reseller-contracts";
-import { currentCompetence, computeLateCharges } from "@/lib/reseller-contracts";
+import { currentCompetence, computeLateCharges, holderDescription } from "@/lib/reseller-contracts";
 import {
   BAND_LABELS,
   DEFAULT_BAND_CENTS,
@@ -968,7 +968,7 @@ function ChipsPanel({
   const [sel, setSel] = useState<string[]>([]);
   const [erro, setErro] = useState("");
 
-  const q = useQuery({ queryKey: ["chips-disponiveis"], queryFn: () => listar() });
+  const q = useQuery({ queryKey: ["chips-binding"], queryFn: () => listar() });
 
   const m = useMutation({
     mutationFn: (vinculo: boolean) =>
@@ -976,22 +976,24 @@ function ChipsPanel({
     onSuccess: () => {
       setSel([]);
       setErro("");
-      void qc.invalidateQueries({ queryKey: ["chips-disponiveis"] });
+      void qc.invalidateQueries({ queryKey: ["chips-binding"] });
       void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
       onChanged();
     },
     onError: (e) => setErro(e.message),
   });
 
-  const meus = (q.data ?? []).filter((c) => c.reseller_id === resellerId);
+  const disponiveis = (q.data?.available ?? []).filter((c) => {
+    const t = busca.trim().toLowerCase();
+    if (!t) return true;
+    return c.iccid.toLowerCase().includes(t) || (c.msisdn ?? "").toLowerCase().includes(t);
+  });
+
   const termo = busca.trim().toLowerCase();
-  const outros = (q.data ?? []).filter(
-    (c) =>
-      c.reseller_id !== resellerId &&
-      (!termo ||
-        c.iccid.toLowerCase().includes(termo) ||
-        (c.msisdn ?? "").toLowerCase().includes(termo)),
-  );
+  const ocupados = (q.data?.taken ?? []).filter((c) => {
+    if (!termo) return false;
+    return c.iccid.toLowerCase().includes(termo) || (c.msisdn ?? "").toLowerCase().includes(termo);
+  });
 
   const alternar = (id: string) =>
     setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -1001,8 +1003,9 @@ function ChipsPanel({
       <div>
         <h4 className="font-semibold">Chips do revendedor</h4>
         <p className="text-sm text-muted-foreground">
-          Vincule aqui os chips que pertencem a este revendedor. Eles entram na cobrança pelo
-          valor unitário.
+          Um chip fica com uma pessoa por vez. Só aparecem para vincular os chips livres —
+          um chip que já está com um cliente ou com outro revendedor precisa ser desvinculado
+          antes.
         </p>
       </div>
 
@@ -1012,26 +1015,9 @@ function ChipsPanel({
         </Alert>
       )}
 
-      <div>
-        <p className="mb-1 text-sm font-medium">
-          Vinculados a ele ({meus.length})
-        </p>
-        {meus.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum chip vinculado.</p>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            {meus.map((c) => (
-              <Badge key={c.id} variant="secondary" className="font-mono text-xs">
-                {c.iccid}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </div>
-
       <div className="space-y-2">
         <Label htmlFor="chip-busca" className="text-xs">
-          Buscar chip para vincular
+          Buscar chip livre
         </Label>
         <Input
           id="chip-busca"
@@ -1042,11 +1028,13 @@ function ChipsPanel({
           className="h-9"
         />
         <div className="max-h-40 overflow-y-auto rounded-md border p-2">
-          {outros.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum chip disponível.</p>
+          {disponiveis.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum chip livre para vincular.
+            </p>
           ) : (
             <ul className="space-y-1">
-              {outros.slice(0, 100).map((c) => (
+              {disponiveis.slice(0, 100).map((c) => (
                 <li key={c.id} className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -1063,6 +1051,27 @@ function ChipsPanel({
             </ul>
           )}
         </div>
+
+        {/* Ocupados que casam com a busca: aparecem, mas bloqueados e identificados. */}
+        {ocupados.length > 0 && (
+          <div className="rounded-md border border-dashed p-2">
+            <p className="mb-1 text-xs font-medium text-muted-foreground">
+              Indisponíveis (já vinculados)
+            </p>
+            <ul className="space-y-1">
+              {ocupados.slice(0, 50).map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span className="font-mono text-xs line-through">{c.iccid}</span>
+                  <span className="text-xs">{holderDescription(c)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <Button
           size="sm"
           disabled={m.isPending || sel.length === 0}
@@ -1075,7 +1084,7 @@ function ChipsPanel({
         </Button>
       </div>
 
-      {meus.length > 0 && (
+      {sel.length > 0 && (
         <Button
           size="sm"
           variant="outline"

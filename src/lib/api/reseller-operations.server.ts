@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import {
+  chipBindingOverview,
   resellerDashboardSchema,
   resellerDetailSchema,
   movementSchema,
@@ -78,24 +79,18 @@ export async function saveResellerCharges(c: DB, u: string, raw: z.input<typeof 
   return { ok: true as const, saved: r.data as number };
 }
 
-/** Chips ainda sem revendedor, para a tela de vínculo. */
+/**
+ * Chips para a tela de vínculo.
+ *
+ * Regra do dono: chip vinculado a alguém não fica disponível para outra pessoa.
+ * Por isso a lista vem separada em livres e ocupados, e a tela mostra os
+ * ocupados com o nome de quem está com eles, sem permitir selecionar.
+ */
 export async function availableChips(c: DB, u: string) {
   await requireActiveUser(c, u);
-  const db = c as unknown as UntypedDB;
-  const r = await db
-    .from("chips")
-    .select("id,iccid,msisdn,status,reseller_id,client_id")
-    .order("iccid")
-    .limit(1000);
+  const r = await c.rpc("chip_binding_overview" as never, {} as never);
   if (r.error) fail(r.error);
-  return (r.data ?? []) as Array<{
-    id: string;
-    iccid: string;
-    msisdn: string | null;
-    status: string;
-    reseller_id: string | null;
-    client_id: string | null;
-  }>;
+  return chipBindingOverview.parse(r.data);
 }
 
 /** Serviços contratados de um revendedor. */
