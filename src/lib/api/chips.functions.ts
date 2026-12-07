@@ -43,6 +43,29 @@ export const chipActionFn = createServerFn({ method: "POST" })
       (await import("./chips.server")).actOnChip(context.supabase, context.userId, data),
     ),
   );
+export const discardChipFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./chips.server")).discardChip(context.supabase, context.userId, data),
+    ),
+  );
+export const revertInactiveChipFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./chips.server")).revertInactiveChip(context.supabase, context.userId, data),
+    ),
+  );
+export const disposalReasonsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./chips.server")).disposalReasons(context.supabase, context.userId),
+    ),
+  );
 export const chipHistoryFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: { id: string; page: number }) =>
