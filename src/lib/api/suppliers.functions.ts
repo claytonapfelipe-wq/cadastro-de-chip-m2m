@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  alertKeySchema,
   carrierActiveSchema,
   carrierNameSchema,
   carrierSaveSchema,
@@ -123,5 +124,35 @@ export const unackStockAlertFn = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     run(async () =>
       (await import("./suppliers.server")).unackStockAlert(context.supabase, context.userId, data),
+    ),
+  );
+
+/* ---------------------------------------------------------------------- */
+/* Central de alertas — o sino do topo                                    */
+/* ---------------------------------------------------------------------- */
+
+export const alertsFeedFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).alertsFeed(context.supabase, context.userId),
+    ),
+  );
+
+export const ackAlertFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof alertKeySchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).ackAlert(context.supabase, context.userId, data),
+    ),
+  );
+
+export const unackAlertFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof alertKeySchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).unackAlert(context.supabase, context.userId, data),
     ),
   );
