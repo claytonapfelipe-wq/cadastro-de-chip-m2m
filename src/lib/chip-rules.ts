@@ -122,7 +122,13 @@ export const chipFormSchema = z
     imei: z.string().trim().max(32).default(""),
     carrier_id: z.string().uuid("Selecione a operadora."),
     supplier_id: z.string().uuid("Selecione o fornecedor."),
-    purchase_date: localDate.refine((v) => v <= todayBR(), "A compra não pode estar no futuro."),
+    // Data de compra opcional (decisão do dono, 07/12/2026): há chips antigos
+    // cuja data ninguém sabe. Vazio = desconhecida, a confirmar depois. Só a
+    // data futura é recusada.
+    purchase_date: localDate
+      .refine((v) => v <= todayBR(), "A compra não pode estar no futuro.")
+      .nullable()
+      .optional(),
     activation_deadline_override: localDate.nullable().optional(),
     activation_date: localDate.refine(v=>v<=todayBR(),"A ativação efetiva não pode estar no futuro.").nullable().optional(),
     vehicle_model: z.string().trim().max(120).optional(),
@@ -165,9 +171,9 @@ export const chipRowSchema = z.object({
   supplier_id: z.string(),
   carrier_name: z.string(),
   supplier_name: z.string(),
-  purchase_date: z.string(),
+  purchase_date: z.string().nullable(),
   activation_date: z.string().nullable(),
-  activation_deadline: z.string(),
+  activation_deadline: z.string().nullable(),
   activation_deadline_override: z.string().nullable().optional(),
   reactivation_requested_at: z.string().nullable().optional(),
   reactivation_date: z.string().nullable().optional(),
