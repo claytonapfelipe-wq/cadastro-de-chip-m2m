@@ -313,3 +313,111 @@ export function ChipFormDialog({
     </>
   );
 }
+
+export function ChipActionDialog({
+  chip,
+  action,
+  onClose,
+  onSaved,
+}: {
+  chip: ChipRow;
+  action: ChipAction;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const act = useServerFn(chipActionFn);
+  const needsDate = action === "chip_ativado" || action === "chip_reativado";
+  const [date, setDate] = useState(todayBR());
+  const m = useMutation({
+    mutationFn: () =>
+      act({
+        data: {
+          id: chip.id,
+          revision: chip.revision,
+          action,
+          ...(needsDate ? { activation_date: date } : {}),
+        },
+      }),
+    onSuccess: () => {
+      toast.success(ACTION_LABELS[action]);
+      onSaved();
+      onClose();
+    },
+  });
+  const description =
+    action === "chip_reativacao_solicitada"
+      ? "Confirma o pedido de reativação? O horário será registrado. Prazo informado: até 24 horas. O vínculo com o cliente pode ser alterado a qualquer momento."
+      : action === "chip_cancelamento_enviado"
+      ? "Confirma que o pedido de cancelamento foi enviado à operadora? O horário atual de Brasília será registrado."
+      : action === "chip_nao_cancelado"
+        ? "Confirma que o cancelamento ainda não foi efetivado? O chip permanecerá em cancelamento e esta conferência será registrada."
+        : action === "chip_cancelado"
+          ? "Confirma que o cancelamento foi efetivado externamente? O horário atual será registrado."
+          : "Confirma que a ativação foi efetivada externamente? Esta ação não envia comandos à operadora; o histórico anterior será preservado.";
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !m.isPending) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{ACTION_LABELS[action]}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="break-all text-sm">
+          Linha: {chip.msisdn ?? "—"} · ICCID: {chip.iccid}
+        </div>
+        {m.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{m.error.message}</AlertDescription>
+          </Alert>
+        )}
+        {needsDate && (
+          <div className="space-y-2">
+            <Label htmlFor="activation-date">{action === "chip_reativado" ? "Data da reativação efetiva *" : "Data da ativação efetiva *"}</Label>
+            <Input
+              id="activation-date"
+              type="date"
+              value={date}
+              max={todayBR()}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={m.isPending}>
+            Voltar
+          </Button>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || (needsDate && !date)}>
+            {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const SNAPSHOT_FIELDS: Record<string, string> = {
+  msisdn: "Linha",
+  iccid: "ICCID",
+  imei: "IMEI",
+  supplier_id: "Fornecedor (ID)",
+  carrier_id: "Operadora (ID)",
+  purchase_date: "Compra",
+  activation_date: "Ativação",
+  activation_deadline: "Limite de ativação",
+  reactivation_requested_at: "Pedido de reativação",
+  reactivation_date: "Data de reativação",
+  cancellation_sent_at: "Envio de cancelamento",
+  cancellation_effective_at: "Cancelamento efetivado",
+  status: "Situação",
+  notes: "Observações",
+  client_id: "Cliente (ID)",
+  cliente_anterior: "Cliente anterior (ID)",
+  cliente_novo: "Cliente novo (ID)",
+  motivo: "Motivo",
+  vehicle_model: "Modelo do veículo",
+  vehicle_plate: "Placa",
+};
