@@ -1,0 +1,1 @@
+execução 009 — aguardar hidratação real do formulário antes do login E2E

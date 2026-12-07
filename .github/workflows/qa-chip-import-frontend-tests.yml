@@ -1,0 +1,202 @@
+name: QA - homologacao frontend importacao
+on:
+  push:
+    branches: [qa/bloco-b-titularidade]
+    paths:
+      - ".github/workflows/qa-chip-import-frontend-tests.yml"
+      - "src/lib/api/chip-import-preview*.ts"
+      - "src/lib/chip-import-preview.ts"
+      - "src/lib/chip-import-mapping.ts"
+      - "src/test/chip-import*.test.*"
+      - "src/components/app/ChipImport*.tsx"
+      - "src/components/app/ImportedChipList.tsx"
+      - "src/routes/_authenticated/importacao.tsx"
+      - "src/routes/_authenticated/chips.tsx"
+      - "e2e/chip-import-local.cjs"
+      - "e2e/chip-import-capacity.cjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-chip-import-frontend
+  cancel-in-progress: false
+jobs:
+  frontend:
+    if: github.ref == 'refs/heads/qa/bloco-b-titularidade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - name: Checkout QA
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configurar Node
+        id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Configurar Bun
+        id: bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.11'
+      - name: Instalar dependencias e Chromium
+        id: deps
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa/bloco-b-titularidade
+          bun install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/playwright-local" --no-save --package-lock=false playwright@1.55.0
+          node "$RUNNER_TEMP/playwright-local/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Build TanStack Start / Vite
+        id: build
+        env:
+          SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_PUBLISHABLE_KEY: qa-build-placeholder
+          VITE_SUPABASE_PUBLISHABLE_KEY: qa-build-placeholder
+        run: bun run build
+      - name: TypeScript
+        id: types
+        run: bun run tsc --noEmit
+      - name: Testes unitarios de importacao
+        id: unit
+        run: bun run test src/test/chip-import-upload.test.tsx src/test/chip-import-mapping.test.ts src/test/import-export.test.ts
+      - name: Regressao da suite completa
+        id: regression
+        run: bun run test
+      - name: Configurar Supabase CLI
+        id: cli
+        uses: supabase/setup-cli@v1
+        with:
+          version: '2.81.3'
+      - name: Criar Supabase descartavel e aplicar base
+        id: local
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          umask 077
+          test "$GITHUB_REF" = refs/heads/qa/bloco-b-titularidade
+          mkdir "$RUNNER_TEMP/carblock-import-frontend"
+          cd "$RUNNER_TEMP/carblock-import-frontend"
+          supabase init
+          mkdir -p supabase/migrations
+          for f in "$GITHUB_WORKSPACE"/supabase/migrations/*.sql; do
+            name="$(basename "$f")"
+            version="${name%%_*}"
+            if [[ "$version" < 20261202000100 ]]; then cp "$f" supabase/migrations/; fi
+          done
+          test ! -f supabase/.temp/project-ref
+          test ! -f supabase/.temp/pooler-url
+          supabase start > "$RUNNER_TEMP/import-frontend-start.log" 2>&1 || { echo "::error::Supabase local nao iniciou"; exit 1; }
+          supabase db reset --local --no-seed
+          docker inspect supabase_db_carblock-import-frontend --format '{{.State.Running}}' | grep -qx true
+      - name: Aplicar migracoes de importacao
+        id: migrations
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          cd "$RUNNER_TEMP/carblock-import-frontend"
+          test ! -f supabase/.temp/project-ref
+          for f in 20261202000100_complete_chip_import.sql 20261202000200_chip_import_rpcs.sql; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$f" supabase/migrations/
+            supabase migration up --local
+          done
+          umask 077
+          supabase status --output json > "$RUNNER_TEMP/import-frontend-status.json"
+          node "$GITHUB_WORKSPACE/src/test/local/export-env.mjs" "$RUNNER_TEMP/import-frontend-status.json"
+      - name: Seed de usuarios e catalogo ficticios
+        id: seed
+        env:
+          NODE_OPTIONS: --import=./src/test/local/guard.mjs
+        run: node src/test/local/seed.mjs
+      - name: E2E do fluxo completo e regressao de autenticacao
+        id: e2e
+        env:
+          NODE_OPTIONS: --import=./src/test/local/guard.mjs
+        run: |
+          set -euo pipefail
+          export NODE_PATH="$RUNNER_TEMP/playwright-local/node_modules"
+          node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 3000 --strictPort > "$RUNNER_TEMP/import-frontend-vite.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if curl --noproxy '*' --fail --silent --max-time 3 http://127.0.0.1:3000/auth >/dev/null; then ready=1; break; fi
+            kill -0 "$server_pid" 2>/dev/null || break
+            sleep 2
+          done
+          test "$ready" -eq 1 || { echo "::error::Servidor local nao iniciou"; exit 1; }
+          node e2e/chip-import-local.cjs
+          node e2e/auth-local.cjs
+          {
+            echo "## Capacidade do frontend (Chromium local)"
+            echo "| Registros | Lotes | Importados | Duplicados | Erros | Validacao (s) | Processamento (s) | RPC medio/lote (ms) | Fluxo medio/lote (ms) | Fluxo medio/registro (ms) | Pico heap amostrado (MiB) | Maior interacao (ms) | Status |"
+            echo "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for total in 1000 4000 8000; do
+            echo "START CAPACITY $total"
+            if ! node e2e/chip-import-capacity.cjs "$total"; then
+              echo "| $total | $((total/200)) | — | — | — | — | — | — | — | — | — | — | REPROVADO |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Cenario de capacidade $total reprovado; cenarios seguintes nao executados"
+              exit 1
+            fi
+          done
+      - name: Destruir ambiente local
+        id: cleanup
+        if: always()
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          local_dir="$RUNNER_TEMP/carblock-import-frontend"
+          if test -f "$local_dir/supabase/config.toml"; then
+            cd "$local_dir"
+            supabase stop --no-backup > "$RUNNER_TEMP/import-frontend-stop.log" 2>&1
+            if docker ps -a --format '{{.Names}}' | grep -q '_carblock-import-frontend$'; then
+              echo "::error::Containers locais remanescentes"
+              exit 1
+            fi
+          fi
+          cd "$RUNNER_TEMP"
+          rm -rf "$local_dir"
+          rm -f "$RUNNER_TEMP/import-frontend-status.json" "$RUNNER_TEMP/carblock-local-fixtures.json" "$RUNNER_TEMP/import-frontend-start.log" "$RUNNER_TEMP/import-frontend-stop.log" "$RUNNER_TEMP/import-frontend-vite.log"
+          echo "PASS limpeza do ambiente descartavel"
+      - name: Relatorio da homologacao
+        if: always()
+        env:
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          NODE: ${{ steps.node.outcome }}
+          BUN: ${{ steps.bun.outcome }}
+          DEPS: ${{ steps.deps.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          TYPES: ${{ steps.types.outcome }}
+          UNIT: ${{ steps.unit.outcome }}
+          REGRESSION: ${{ steps.regression.outcome }}
+          CLI: ${{ steps.cli.outcome }}
+          LOCAL: ${{ steps.local.outcome }}
+          MIGRATIONS: ${{ steps.migrations.outcome }}
+          SEED: ${{ steps.seed.outcome }}
+          E2E: ${{ steps.e2e.outcome }}
+          CLEANUP: ${{ steps.cleanup.outcome }}
+        run: |
+          set -eu
+          result=APROVADO
+          {
+            echo '## Homologacao frontend CarBlock'
+            echo '| Etapa | Resultado |'
+            echo '|---|---|'
+            for stage in CHECKOUT NODE BUN DEPS BUILD TYPES UNIT REGRESSION CLI LOCAL MIGRATIONS SEED E2E CLEANUP; do
+              outcome="${!stage}"
+              case "$outcome" in
+                success) label=APROVADO ;;
+                failure) label=REPROVADO; result=REPROVADO ;;
+                *) label="NAO EXECUTADO ($outcome)"; result=REPROVADO ;;
+              esac
+              echo "| $stage | $label |"
+            done
+            echo
+            echo "**Resultado geral: $result**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$result" = APROVADO

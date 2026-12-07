@@ -10,7 +10,7 @@ vi.mock("@/lib/api/chips.functions", () => ({
   chipOptionsFn: vi.fn(),
   chipHistoryFn: vi.fn(),
 }));
-vi.mock("@/lib/api/customers.functions", () => ({customersFn: vi.fn(async()=>({rows:[],total:0,pageSize:25})),assignChipFn:mocks.assign}));
+vi.mock("@/lib/api/customers.functions", () => ({ customersFn: vi.fn(async () => ({ rows: [], total: 0, pageSize: 25 })), customerIdentityFn: vi.fn(), assignChipFn: mocks.assign }));
 import { ChipFormDialog, ChipActionDialog } from "@/components/app/ChipDialogs";
 
 const chip: ChipRow = {
@@ -85,7 +85,8 @@ describe("controles de chips — confirmações e payload operacional", () => {
       imei: "000987",
     });
     expect(form).not.toHaveProperty("status");
-    expect(form).not.toHaveProperty("activation_date");
+    expect(form.activation_date).toBe(chip.activation_date);
+    expect(form.activation_deadline_override).toBeNull();
     expect(form).not.toHaveProperty("cancellation_sent_at");
     expect(form).not.toHaveProperty("cancellation_effective_at");
   });
@@ -106,13 +107,17 @@ describe("controles de chips — confirmações e payload operacional", () => {
       data: { id: chip.id, revision: 6, action: "chip_nao_cancelado" },
     });
   });
-  it("protege dados do veículo ao tentar desvincular antes da atualização do banco", async () => {
+  it("preserva os dados do veículo ao trocar de cliente (o banco já sustenta a operação)", async () => {
+    // A proteção antiga existia porque o banco apagava modelo e placa ao desvincular.
+    // A migração 20261130000200 resolveu isso: o formulário agora envia o vínculo.
     const linked = { ...chip, client_id: "55555555-5555-4555-8555-555555555555", vehicle_model: "Veículo teste", vehicle_plate: "ABC1D23" };
+    mocks.save.mockResolvedValue({ ok: true, id: chip.id });
     mount(<ChipFormDialog initial={linked} options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Desvincular linha" }));
-    await screen.findByText(/Esta linha contém dados de veículo/);
-    expect(mocks.assign).not.toHaveBeenCalled();
-    expect(mocks.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar chip" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+    const chamada = mocks.save.mock.calls[0]![0] as { data: { form: Record<string, unknown> } };
+    expect(chamada.data.form["vehicle_model"]).toBe("Veículo teste");
+    expect(chamada.data.form["vehicle_plate"]).toBe("ABC1D23");
   });
 
 });

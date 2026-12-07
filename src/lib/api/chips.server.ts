@@ -48,8 +48,8 @@ export async function chipOptions(caller: DB, userId: string) {
 }
 export async function saveChip(caller: DB, userId: string, raw: z.input<typeof chipSaveSchema>) {
   await requireActiveUser(caller, userId);
-  const { form, duplicateIds } = chipSaveSchema.parse(raw);
-  const r = await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
+  const { form, duplicateIds, holder } = chipSaveSchema.parse(raw);
+  const r = holder ? await caller.rpc("save_chip_with_holder" as never, {p_data:form,p_duplicate_ids:duplicateIds,p_expected:holder.expected,p_customer:holder.customer,p_reason:holder.reason??null} as never) : await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
   if (r.error?.code === "P0001") {
     let ids: string[] = [];
     try {
@@ -61,7 +61,7 @@ export async function saveChip(caller: DB, userId: string, raw: z.input<typeof c
     if (ids.length) return { ok: false as const, duplicateIds: ids, message: r.error.message };
   }
   if (r.error) fail(r.error);
-  return { ok: true as const, id: r.data };
+  return { ok: true as const, id: r.data as string };
 }
 export async function actOnChip(caller: DB, userId: string, raw: z.input<typeof chipActionSchema>) {
   await requireActiveUser(caller, userId);

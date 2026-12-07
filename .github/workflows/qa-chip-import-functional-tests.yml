@@ -1,0 +1,242 @@
+name: QA - testes funcionais de importacao
+on:
+  push:
+    branches: [qa/bloco-b-titularidade]
+    paths: [".github/workflows/qa-chip-import-functional-tests.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-chip-import-functional
+  cancel-in-progress: false
+jobs:
+  functional:
+    if: github.ref == 'refs/heads/qa/bloco-b-titularidade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.11'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.81.3'
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Preparar Supabase descartavel e aplicar base
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          umask 077
+          test "$GITHUB_REF" = refs/heads/qa/bloco-b-titularidade
+          mkdir "$RUNNER_TEMP/carblock-import-functional"
+          cd "$RUNNER_TEMP/carblock-import-functional"
+          supabase init
+          mkdir -p supabase/migrations
+          for f in "$GITHUB_WORKSPACE"/supabase/migrations/*.sql; do
+            name="$(basename "$f")"
+            version="${name%%_*}"
+            if [[ "$version" < 20261202000100 ]]; then cp "$f" supabase/migrations/; fi
+          done
+          test ! -f supabase/.temp/project-ref
+          test ! -f supabase/.temp/pooler-url
+          supabase start > "$RUNNER_TEMP/import-functional-start.log" 2>&1 || { echo "::error::Supabase local nao iniciou"; exit 1; }
+          supabase db reset --local --no-seed
+          docker inspect supabase_db_carblock-import-functional --format '{{.State.Running}}' | grep -qx true
+      - name: Aplicar migracoes 001 e 002 em ordem
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          cd "$RUNNER_TEMP/carblock-import-functional"
+          test ! -f supabase/.temp/project-ref
+          for f in 20261202000100_complete_chip_import.sql 20261202000200_chip_import_rpcs.sql; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$f" supabase/migrations/
+            supabase migration up --local
+            echo "PASS migracao $f"
+          done
+          docker exec supabase_db_carblock-import-functional psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "SELECT version FROM supabase_migrations.schema_migrations WHERE version IN ('20261202000100','20261202000200') ORDER BY version"
+          umask 077
+          supabase status --output json > "$RUNNER_TEMP/import-functional-status.json"
+          node "$GITHUB_WORKSPACE/src/test/local/export-env.mjs" "$RUNNER_TEMP/import-functional-status.json"
+      - name: Testar oito RPCs com usuarios autenticados e 500 registros
+        shell: bash
+        env:
+          NODE_OPTIONS: --import=./src/test/local/guard.mjs
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { randomUUID } from "node:crypto";
+          import { createClient } from "@supabase/supabase-js";
+          const url = process.env.SUPABASE_URL;
+          const opts = {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+          const admin = createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY,opts);
+          const anon = createClient(url,process.env.SUPABASE_PUBLISHABLE_KEY,opts);
+          function ok(r,label) {
+            if(r.error) throw new Error(label+": "+r.error.code+" "+r.error.message);
+            return r.data;
+          }
+          const pass = (label,data) => console.log("PASS "+label+(data===undefined?"":" "+JSON.stringify(data)));
+          async function account(suffix,role,active=true) {
+            const username="teste_import_"+suffix;
+            const email=username+"@example.com";
+            const password="T!"+randomUUID();
+            console.log("::add-mask::"+password);
+            const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true}),"Criar usuario").user;
+            ok(await admin.from("profiles").insert({id:u.id,username,email,full_name:"TESTE "+suffix,active}),"Perfil");
+            ok(await admin.from("user_roles").insert({user_id:u.id,role}),"Papel");
+            const c=createClient(url,process.env.SUPABASE_PUBLISHABLE_KEY,opts);
+            const login=ok(await c.auth.signInWithPassword({email,password}),"Login");
+            assert.equal(login.user.id,u.id);
+            console.log("::add-mask::"+login.session.access_token);
+            console.log("::add-mask::"+login.session.refresh_token);
+            return {c,id:u.id};
+          }
+          const owner=await account("owner","colaborador");
+          const other=await account("other","colaborador");
+          const manager=await account("admin","administrador");
+          const inactive=await account("inactive","colaborador",false);
+          const rpc=async (c,n,p)=>ok(await c.rpc(n,p),n);
+          async function denied(c,n,p,code,label) {
+            const r=await c.rpc(n,p);
+            assert.ok(r.error,label+": deveria falhar");
+            if(code) assert.equal(r.error.code,code,label);
+            pass(label,{code:r.error.code});
+          }
+          const carrierResult=await rpc(manager.c,"create_carrier",{p_name:"TESTE Import Operadora"});
+          const carrier=(Array.isArray(carrierResult)?carrierResult[0]:carrierResult).id;
+          const supplier=await rpc(manager.c,"save_supplier",{p_id:null,p_company_name:"TESTE Import Fornecedor",p_contact_name:"TESTE",p_phone:null,p_email:"import@example.com",p_notes:"TESTE",p_carrier_ids:[carrier]});
+          assert.match(carrier,/^[0-9a-f-]{36}$/i);
+          assert.match(supplier,/^[0-9a-f-]{36}$/i);
+          pass("Usuarios autenticados e catalogo ficticio");
+          const c=owner.c;
+          const createArgs={p_file_name:"estoque_dezembro.xlsx",p_file_format:"xlsx",p_file_hash:"a".repeat(64),p_total_rows:500,p_column_mapping:{},p_allow_duplicate_lines:false};
+          const id=await rpc(c,"create_chip_import",createArgs);
+          assert.match(id,/^[0-9a-f-]{36}$/i);
+          const ip={p_import_id:id};
+          const progress=()=>rpc(c,"get_chip_import_progress",ip);
+          const initial=await progress();
+          assert.equal(initial.status,"rascunho"); assert.equal(initial.total_rows,500); assert.equal(initial.staged_rows,0);
+          pass("Prompt 1 create",{import_id:id,status:initial.status,total:initial.total_rows});
+          const rows=Array.from({length:500},(_,i)=>({record_number:i+1,row_number:i+2,raw_data:{iccid:"899999"+String(i+1).padStart(14,"0"),msisdn:"55000"+String(i+1).padStart(6,"0"),supplier_id:supplier,carrier_id:carrier,purchase_date:"2026-01-10",plan_name:"M2M TESTE",negotiated_value:9.90,apn:"teste.example"}}));
+          // Dois casos negativos deliberados: ICCID duplicado com linha distinta e ICCID invalido.
+          rows[200].raw_data.iccid=rows[0].raw_data.iccid;
+          rows[400].raw_data.iccid="INVALIDO";
+          await denied(c,"validate_chip_import_batch",{...ip,p_batch_number:1},"22023","Validacao prematura bloqueada");
+          await denied(c,"stage_chip_import_rows",{...ip,p_rows:rows.slice(0,201)},"22023","Limite 200");
+          for(let b=1;b<=3;b++){
+            const part=rows.slice((b-1)*200,b*200);
+            const r=await rpc(c,"stage_chip_import_rows",{...ip,p_rows:part});
+            assert.equal(r.saved,part.length); assert.equal(r.errors,0);
+            if(b===1){
+              const replay=await rpc(c,"stage_chip_import_rows",{...ip,p_rows:part});
+              assert.equal(replay.saved,200); assert.equal((await progress()).staged_rows,200);
+              pass("Staging idempotente");
+              const altered=structuredClone(part[0]); altered.raw_data.notes="ALTERADO";
+              const conflict=await rpc(c,"stage_chip_import_rows",{...ip,p_rows:[altered]});
+              assert.equal(conflict.errors,1);
+            }
+            pass("Prompt 2 lote "+b,{saved:r.saved,errors:r.errors});
+          }
+          assert.equal((await progress()).staged_rows,500);
+          for(let b=1;b<=3;b++){
+            const r=await rpc(c,"validate_chip_import_batch",{...ip,p_batch_number:b});
+            assert.equal(r.valid,b===3?99:200); assert.equal(r.invalid,b===3?1:0);
+            pass("Prompt 3 lote "+b,{valid:r.valid,invalid:r.invalid});
+          }
+          const ready=await progress();
+          assert.equal(ready.status,"pronto"); assert.equal(ready.validated_rows,500); assert.equal(ready.valid_rows,499); assert.equal(ready.invalid_rows,1);
+          const preview=ok(await c.from("chip_import_rows").select("record_number,row_number,batch_number,validation_status,validation_errors,validation_warnings,normalized_data,status,processing_error,chip_id").eq("import_id",id).order("record_number"),"Previa");
+          assert.equal(preview.length,500);
+          for(const [i,r] of preview.entries()){
+            assert.equal(r.record_number,i+1); assert.equal(r.row_number,i+2); assert.equal(r.batch_number,Math.floor(i/200)+1);
+            assert.equal(r.status,"pendente"); assert.equal(r.chip_id,null);
+            assert.equal(r.validation_status,i===400?"invalido":"valido");
+            if(i!==400) assert.equal(r.normalized_data.iccid,rows[i].raw_data.iccid);
+          }
+          assert.ok(preview[200].validation_warnings.length>0); assert.ok(preview[400].validation_errors.length>0);
+          const chips=async()=>ok(await c.from("chips").select("id,iccid,record_source,import_row_number,plan_name,negotiated_value,apn").eq("import_id",id),"Chips importados");
+          assert.equal((await chips()).length,0);
+          pass("Prompt 4 previa",{rows:preview.length,valid:499,invalid:1,warnings:preview[200].validation_warnings});
+          await denied(c,"confirm_chip_import",{...ip,p_confirm:false},"22023","Confirmacao explicita");
+          const confirmed=await rpc(c,"confirm_chip_import",{...ip,p_confirm:true});
+          assert.equal(confirmed.status,"processando"); assert.ok(confirmed.confirmed_at); assert.ok(confirmed.started_at);
+          assert.deepEqual(await rpc(c,"confirm_chip_import",{...ip,p_confirm:true}),confirmed);
+          assert.equal((await chips()).length,0);
+          pass("Prompt 5 confirmacao",{status:confirmed.status});
+          await denied(c,"process_chip_import_batch",{...ip,p_batch_number:2},"22023","Ordem dos lotes");
+          await denied(c,"finish_chip_import",ip,"22023","Finalizacao prematura");
+          await denied(c,"cancel_chip_import",ip,"22023","Cancelamento apos confirmacao");
+          await denied(c,"stage_chip_import_rows",{...ip,p_rows:[rows[0]]},"22023","Previa congelada");
+          const expected=[{saved:200,duplicates:0,errors:0},{saved:199,duplicates:1,errors:0},{saved:99,duplicates:0,errors:1}];
+          for(let b=1;b<=3;b++){
+            const bp={...ip,p_batch_number:b};
+            const r=await rpc(c,"process_chip_import_batch",bp);
+            for(const [k,v] of Object.entries(expected[b-1])) assert.equal(r[k],v,"Lote "+b+" "+k);
+            pass("Prompt 6 lote "+b,expected[b-1]);
+            assert.deepEqual(await rpc(c,"process_chip_import_batch",bp),r);
+            const p=await progress();
+            assert.equal(p.processed_rows,Math.min(b*200,500)); assert.equal(p.completed_batches,b); assert.equal(p.percent,Math.min(b*40,100));
+            assert.equal(p.success_rows,expected.slice(0,b).reduce((s,x)=>s+x.saved,0));
+            assert.equal(p.error_rows,expected.slice(0,b).reduce((s,x)=>s+x.errors,0));
+            assert.equal(p.duplicate_rows,expected.slice(0,b).reduce((s,x)=>s+x.duplicates,0));
+            pass("Prompt 7 progresso "+b,{processed:p.processed_rows,percent:p.percent,success:p.success_rows,errors:p.error_rows,duplicates:p.duplicate_rows});
+          }
+          const finished=await rpc(c,"finish_chip_import",ip);
+          assert.equal(finished.status,"concluido_com_erros"); assert.ok(finished.finished_at);
+          assert.equal(finished.success_rows,498); assert.equal(finished.error_rows,1); assert.equal(finished.duplicate_rows,1);
+          assert.deepEqual(await rpc(c,"finish_chip_import",ip),finished);
+          const actual=await chips(); assert.equal(actual.length,498);
+          assert.equal(new Set(actual.map(x=>x.iccid)).size,498);
+          for(const x of actual){ assert.equal(x.record_source,"importacao"); assert.equal(x.plan_name,"M2M TESTE"); assert.equal(Number(x.negotiated_value),9.9); assert.equal(x.apn,"teste.example"); }
+          pass("Prompt 8 finalizacao",{status:finished.status,success:498,duplicates:1,errors:1});
+          const cancelId=await rpc(c,"create_chip_import",{...createArgs,p_file_name:"cancelamento.xlsx",p_file_hash:"b".repeat(64),p_total_rows:1});
+          const cp={p_import_id:cancelId};
+          const cancelled=await rpc(c,"cancel_chip_import",cp);
+          assert.equal(cancelled.status,"cancelado");
+          assert.deepEqual(await rpc(c,"cancel_chip_import",cp),cancelled);
+          await denied(c,"confirm_chip_import",{...cp,p_confirm:true},"22023","Confirmacao de cancelada");
+          await denied(c,"stage_chip_import_rows",{...cp,p_rows:[rows[0]]},"22023","Staging de cancelada");
+          pass("Cancelamento idempotente");
+          const hidden=ok(await other.c.from("chip_import_rows").select("id").eq("import_id",id),"RLS outro colaborador");
+          assert.equal(hidden.length,0);
+          assert.equal(ok(await manager.c.from("chip_import_rows").select("id").eq("import_id",id),"RLS admin").length,500);
+          for(const [name,args] of Object.entries({stage_chip_import_rows:{...ip,p_rows:[rows[0]]},validate_chip_import_batch:{...ip,p_batch_number:1},confirm_chip_import:{...ip,p_confirm:true},process_chip_import_batch:{...ip,p_batch_number:1},get_chip_import_progress:ip,finish_chip_import:ip,cancel_chip_import:ip})){
+            await denied(other.c,name,args,"42501","Outro colaborador "+name);
+            await denied(inactive.c,name,args,"42501","Inativo "+name);
+            await denied(anon,name,args,null,"Anonimo "+name);
+          }
+          await denied(inactive.c,"create_chip_import",createArgs,"42501","Criacao inativo");
+          await denied(anon,"create_chip_import",createArgs,null,"Criacao anonima");
+          await denied(manager.c,"cancel_chip_import",ip,"42501","Admin nao proprietario escrita");
+          const direct=await c.from("chip_import_rows").update({status:"erro"}).eq("import_id",id);
+          assert.ok(direct.error,"Escrita direta deveria falhar");
+          pass("RLS, permissoes e idempotencia");
+          pass("HOMOLOGACAO FUNCIONAL COMPLETA DOS CENARIOS CONFIGURADOS",{rpcs:8,total:500,importados:498,duplicados:1,erros:1});
+          JS
+      - name: Destruir Supabase local
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD DATABASE_URL PGHOST PGPORT PGSERVICE
+          local_dir="$RUNNER_TEMP/carblock-import-functional"
+          if test -f "$local_dir/supabase/config.toml"; then
+            cd "$local_dir"
+            supabase stop --no-backup > "$RUNNER_TEMP/import-functional-stop.log" 2>&1
+            if docker inspect supabase_db_carblock-import-functional >/dev/null 2>&1; then
+              echo "::error::Container local ainda existe"; exit 1
+            fi
+            cd "$RUNNER_TEMP"
+            rm -rf -- "$local_dir"
+            rm -f -- "$RUNNER_TEMP/import-functional-status.json"
+            echo "PASS ambiente local destruido"
+          fi
