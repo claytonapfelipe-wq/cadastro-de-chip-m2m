@@ -43,9 +43,20 @@ export const ACTION_LABELS: Record<string, string> = {
 };
 export const ACTIVATION_DAYS = 90;
 export const ALERT_DAYS = 7;
+
+/**
+ * Limpa um identificador (ICCID, linha, IMEI) vindo de planilha ou digitação.
+ *
+ * Alguns paineis de fornecedor — os da plataforma Arya, por exemplo — exportam
+ * o número embrulhado no truque do Excel para não arredondar dígitos. O
+ * embrulho protege o dado, mas não faz parte dele: sem remover, o ICCID não
+ * passaria na validação de "só dígitos" e a linha seria recusada.
+ */
 export function normalizeIccid(value: string): string {
   return value
     .trim()
+    .replace(/^="?/, "")
+    .replace(/"$/, "")
     .replace(/^[\s']+/, "")
     .replace(/\s/g, "");
 }
