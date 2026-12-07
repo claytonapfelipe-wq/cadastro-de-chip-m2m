@@ -9,6 +9,7 @@ export const CHIP_STATUS = [
   "cancelado",
   "reativacao_solicitada",
   "inativo",
+  "descartado",
 ] as const;
 export type ChipStatus = (typeof CHIP_STATUS)[number];
 export const CHIP_LABELS: Record<ChipStatus, string> = {
@@ -18,6 +19,7 @@ export const CHIP_LABELS: Record<ChipStatus, string> = {
   cancelado: "Cancelados",
   reativacao_solicitada: "Reativação solicitada",
   inativo: "Inativos",
+  descartado: "Descartados",
 };
 export const CHIP_ACTIONS = [
   "chip_ativado",
@@ -27,6 +29,7 @@ export const CHIP_ACTIONS = [
   "chip_reativacao_solicitada",
   "chip_reativado",
   "chip_inativado",
+  "chip_descartado",
 ] as const;
 export type ChipAction = (typeof CHIP_ACTIONS)[number];
 export const ACTION_LABELS: Record<string, string> = {
@@ -39,6 +42,7 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_reativacao_solicitada: "Solicitar reativação",
   chip_reativado: "Reativação confirmada",
   chip_inativado: "Inativar linha",
+  chip_descartado: "Dar baixa (descarte)",
   chip_conferencia_reativado: "Reativação confirmada na conferência",
 };
 export const ACTIVATION_DAYS = 90;
@@ -102,8 +106,13 @@ export function allowedActions(status: ChipStatus): ChipAction[] {
       return ["chip_reativacao_solicitada", "chip_inativado"];
     case "reativacao_solicitada":
       return ["chip_reativado", "chip_inativado"];
+    // Inativo nao volta a ativar: a baixa do chip e o descarte (decisao do
+    // dono, 07/12/2026). Do inativo ainda se corrige para cancelado.
     case "inativo":
-      return ["chip_ativado"];
+      return ["chip_descartado"];
+    // Descartado e o fim da vida do chip: nenhuma acao.
+    case "descartado":
+      return [];
   }
 }
 const localDate = z
@@ -202,5 +211,6 @@ export const chipListSchema = z.object({
     cancelado: z.number(),
     reativacao_solicitada: z.number().default(0),
     inativo: z.number().default(0),
+    descartado: z.number().default(0),
   }),
 });
