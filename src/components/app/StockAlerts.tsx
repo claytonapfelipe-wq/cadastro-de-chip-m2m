@@ -69,12 +69,6 @@ export function useAlerts() {
   };
 }
 
-/** Contador para o menu: usa o mesmo cache do sino, sem requisição extra. */
-export function useAlertCount(): number {
-  const { counts, isPending } = useAlerts();
-  return isPending ? 0 : (counts?.total ?? 0);
-}
-
 function ItemRow({
   alert: a,
   acked,
@@ -290,9 +284,7 @@ export function StockAlerts() {
           ))}
         </ul>
         {alerts.length > 5 && (
-          <p className="mt-1 text-xs opacity-80">
-            e mais {alerts.length - 5} no sino do topo.
-          </p>
+          <p className="mt-1 text-xs opacity-80">e mais {alerts.length - 5} no sino do topo.</p>
         )}
       </AlertDescription>
     </Alert>
