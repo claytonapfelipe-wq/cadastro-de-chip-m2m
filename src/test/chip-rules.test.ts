@@ -8,6 +8,8 @@ import {
   allowedActions,
   chipFormSchema,
   chipActionSchema,
+  CHIP_LABELS,
+  CHIP_STATUS,
 } from "@/lib/chip-rules";
 import { can } from "@/lib/user-rules";
 
@@ -76,7 +78,19 @@ it("pedido de reativação não exige data manual; confirmação exige data",()=
 
 it("aceita limite manual, ativação retroativa e veículo sem cliente",()=>{const f={iccid:"000123",carrier_id:crypto.randomUUID(),supplier_id:crypto.randomUUID(),purchase_date:"2026-01-01",activation_date:"2016-01-01",activation_deadline_override:"2026-01-15",vehicle_model:"Teste",vehicle_plate:"ABC1D23"};expect(chipFormSchema.parse(f)).toMatchObject(f);});
 
-it("inativação não exige data e linha inativa pode ser ativada",()=>{expect(allowedActions("ativo")).toContain("chip_inativado");expect(allowedActions("inativo")).toEqual(["chip_ativado"]);expect(chipActionSchema.safeParse({id:crypto.randomUUID(),revision:1,action:"chip_inativado"}).success).toBe(true);});
+it("inativação não exige data e o inativo só segue para descarte",()=>{
+  // Decisão do dono (07/12/2026): inativo não volta a ativar; a baixa do chip
+  // é o descarte, que é o último ciclo de vida.
+  expect(allowedActions("ativo")).toContain("chip_inativado");
+  expect(allowedActions("inativo")).toEqual(["chip_descartado"]);
+  expect(chipActionSchema.safeParse({id:crypto.randomUUID(),revision:1,action:"chip_inativado"}).success).toBe(true);
+});
+
+it("descartado é o fim: nenhuma ação depois dele",()=>{
+  expect(allowedActions("descartado")).toEqual([]);
+  expect(CHIP_LABELS.descartado).toBe("Descartados");
+  expect(CHIP_STATUS).toContain("descartado");
+});
 
 /* Exports da plataforma Arya (Rastro Alerta e Arya Hinova) embrulham os
  * identificadores no formato de proteção do Excel. O embrulho não faz parte
