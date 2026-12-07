@@ -66,6 +66,9 @@ export const supplierStockAlertSchema = z.object({
     .max(100000, "Estoque mínimo muito alto."),
 });
 
+/** Confirmar que um alerta de estoque foi resolvido (o aviso some). */
+export const stockAckSchema = z.object({ id: z.string().uuid() });
+
 export type SupplierRow = {
   id: string;
   company_name: string;
@@ -116,12 +119,17 @@ export const supplierStockSchema = z.object({
   min_stock: z.number().int(),
   stock: z.number().int(),
   below: z.boolean(),
+  acknowledged: z.boolean().default(false),
+  acknowledged_at: z.string().nullable().default(null),
+  acknowledged_by_name: z.string().nullable().default(null),
+  stock_at_ack: z.number().int().nullable().default(null),
 });
 export type SupplierStock = z.infer<typeof supplierStockSchema>;
 
 export const stockSummarySchema = z.object({
   suppliers: z.array(supplierStockSchema),
   alerts: z.array(supplierStockSchema),
+  acknowledged: z.array(supplierStockSchema).default([]),
 });
 export type StockSummary = z.infer<typeof stockSummarySchema>;
 
@@ -132,10 +140,21 @@ export function stockAlertMessage(s: SupplierStock): string {
 }
 
 /**
- * Só alerta quem ligou o aviso, está ativo e chegou ao mínimo ou abaixo dele.
- * O cálculo de verdade é feito no banco (supplier_stock_summary); esta função
- * repete a regra para a tela poder filtrar sem depender do servidor.
+ * Só alerta quem ligou o aviso, está ativo, chegou ao mínimo ou abaixo dele e
+ * ainda não foi confirmado como resolvido. O cálculo de verdade é feito no
+ * banco (supplier_stock_summary); esta função repete a regra para a tela poder
+ * filtrar sem depender do servidor.
  */
 export function shouldAlert(s: SupplierStock): boolean {
-  return s.stock_alert_enabled && s.active && s.stock <= s.min_stock;
+  return s.stock_alert_enabled && s.active && s.stock <= s.min_stock && !s.acknowledged;
+}
+
+/**
+ * Confirmação ainda vale? Se o estoque caiu abaixo do que havia quando alguém
+ * confirmou, o alerta precisa voltar a aparecer.
+ */
+export function ackStillValid(s: SupplierStock): boolean {
+  if (!s.acknowledged) return false;
+  if (s.stock_at_ack === null) return false;
+  return s.stock >= s.stock_at_ack;
 }
