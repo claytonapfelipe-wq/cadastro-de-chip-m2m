@@ -10,6 +10,14 @@ import { conferenceFilter, type ConferenceRow } from "@/lib/conference-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { can } from "@/lib/user-rules";
 import { ConferenceDialog, ConferenceHistory } from "@/components/app/ConferenceDialogs";
+import { CancellationAttemptsPanel } from "@/components/app/CancellationAttemptsPanel";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -61,7 +69,8 @@ function ConferencesPage() {
     load = useServerFn(chipOptionsFn),
     options = useQuery({ queryKey: ["chip-options"], queryFn: () => load() });
   const [selected, setSelected] = useState<ConferenceRow | null>(null),
-    [history, setHistory] = useState<ConferenceRow | null>(null);
+    [history, setHistory] = useState<ConferenceRow | null>(null),
+    [attempts, setAttempts] = useState<ConferenceRow | null>(null);
   const patch = (p: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
   const refresh = () => {
@@ -81,6 +90,14 @@ function ConferencesPage() {
         onClick={() => setHistory(c)}
       >
         <History className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        title="Tentativas de cancelamento" aria-label="Tentativas de cancelamento"
+        onClick={() => setAttempts(c)}
+      >
+        <RefreshCw className="h-4 w-4" />
       </Button>
     </div>
   );
@@ -256,6 +273,23 @@ function ConferencesPage() {
         <ConferenceDialog chip={selected} onClose={() => setSelected(null)} onSaved={refresh} />
       )}
       {history && <ConferenceHistory chip={history} onClose={() => setHistory(null)} />}
+      {attempts && (
+        <Dialog open onOpenChange={(o) => !o && setAttempts(null)}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Tentativas de cancelamento</DialogTitle>
+              <DialogDescription>
+                ICCID {attempts.iccid}. Cada reenvio reinicia o prazo de 72 horas úteis.
+              </DialogDescription>
+            </DialogHeader>
+            <CancellationAttemptsPanel
+              chipId={attempts.id}
+              revision={attempts.revision}
+              onChanged={refresh}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

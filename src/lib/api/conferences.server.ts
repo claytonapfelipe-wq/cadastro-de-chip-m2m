@@ -10,6 +10,10 @@ import {
 import { requireActiveUser } from "./suppliers.server";
 import { requireActiveAdmin } from "./core.server";
 import { operationError } from "./customers.server";
+import {
+  cancellationAttemptList,
+  resendCancellationSchema,
+} from "@/lib/cancellation-attempts";
 type DB = SupabaseClient<Database>;
 export async function conferences(c: DB, u: string, raw: z.input<typeof conferenceFilter>) {
   await requireActiveUser(c, u);
@@ -79,4 +83,26 @@ export async function conferenceHistory(c: DB, u: string, id: string, page: numb
     })),
     total: r.count ?? 0,
   };
+}
+export async function listCancellationAttempts(c: DB, u: string, chip: string) {
+  await requireActiveUser(c, u);
+  const r = await c.rpc("list_cancellation_attempts" as never, { p_chip: chip } as never);
+  if (r.error) operationError(r.error);
+  return cancellationAttemptList.parse(r.data ?? []);
+}
+
+export async function resendCancellation(
+  c: DB,
+  u: string,
+  raw: z.input<typeof resendCancellationSchema>,
+) {
+  await requireActiveUser(c, u);
+  const d = resendCancellationSchema.parse(raw);
+  const r = await c.rpc("resend_cancellation" as never, {
+    p_chip: d.chip,
+    p_revision: d.revision,
+    p_notes: d.notes,
+  } as never);
+  if (r.error) operationError(r.error);
+  return { ok: true as const, attemptNumber: r.data as number };
 }
