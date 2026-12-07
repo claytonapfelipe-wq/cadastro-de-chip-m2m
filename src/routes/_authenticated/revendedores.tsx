@@ -48,7 +48,8 @@ export const Route = createFileRoute("/_authenticated/revendedores")({
 type Form = {
   id: string | null;
   revision: number;
-  name: string;
+  legal_name: string;
+  trade_name: string;
   document: string;
   contact_name: string;
   phone: string;
@@ -63,7 +64,8 @@ type Form = {
 const vazio: Form = {
   id: null,
   revision: 0,
-  name: "",
+  legal_name: "",
+  trade_name: "",
   document: "",
   contact_name: "",
   phone: "",
@@ -79,7 +81,8 @@ function deRow(r: ResellerRow): Form {
   return {
     id: r.id,
     revision: r.revision,
-    name: r.name,
+    legal_name: r.legal_name ?? "",
+    trade_name: r.trade_name ?? "",
     document: r.document ?? "",
     contact_name: r.contact_name ?? "",
     phone: r.phone ?? "",
@@ -108,7 +111,8 @@ function RevendedoresPage() {
           id: f.id,
           revision: f.revision,
           data: {
-            name: f.name,
+            legal_name: f.legal_name,
+            trade_name: f.trade_name,
             document: f.document,
             contact_name: f.contact_name,
             phone: f.phone,
@@ -179,7 +183,10 @@ function RevendedoresPage() {
               {(q.data?.rows ?? []).map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    <div className="font-medium">{r.name}</div>
+                    <div className="font-medium">{r.trade_name ?? r.legal_name ?? r.name}</div>
+                    {r.legal_name && r.trade_name && r.legal_name !== r.trade_name && (
+                      <div className="text-xs text-muted-foreground">{r.legal_name}</div>
+                    )}
                     {r.document && (
                       <div className="text-xs text-muted-foreground">{r.document}</div>
                     )}
@@ -254,7 +261,7 @@ function ResellerForm({
       <CardContent className="space-y-5 p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">
-            {form.id ? `Editar ${form.name || "revendedor"}` : "Novo revendedor"}
+            {form.id ? `Editar ${form.trade_name || form.legal_name || "revendedor"}` : "Novo revendedor"}
           </h2>
           <Button size="sm" variant="ghost" onClick={onClose} disabled={saving}>
             Fechar
@@ -268,14 +275,29 @@ function ResellerForm({
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Label htmlFor="r-name">Nome *</Label>
+          <div className="space-y-1 sm:col-span-2">
+            <Label htmlFor="r-legal">Razão social</Label>
             <Input
-              id="r-name"
-              value={form.name}
-              maxLength={120}
-              onChange={(e) => set("name", e.target.value)}
+              id="r-legal"
+              value={form.legal_name}
+              maxLength={150}
+              placeholder="Como consta no CNPJ"
+              onChange={(e) => set("legal_name", e.target.value)}
             />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <Label htmlFor="r-trade">Nome fantasia</Label>
+            <Input
+              id="r-trade"
+              value={form.trade_name}
+              maxLength={120}
+              placeholder="O nome pelo qual a equipe conhece"
+              onChange={(e) => set("trade_name", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Informe a razão social, o nome fantasia, ou os dois. O nome fantasia é o que
+              aparece na lista.
+            </p>
           </div>
           <div className="space-y-1">
             <Label htmlFor="r-doc">CPF/CNPJ</Label>

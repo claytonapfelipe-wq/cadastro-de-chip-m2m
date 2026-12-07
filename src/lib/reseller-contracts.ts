@@ -4,7 +4,8 @@ import { bandValuesSchema, MINIMUM_CENTS } from "./reseller-calculator";
 /** Cadastro do revendedor. As seis faixas são obrigatórias para ativar. */
 export const resellerSchema = z
   .object({
-    name: z.string().trim().min(2, "Informe o nome do revendedor.").max(120),
+    legal_name: z.string().trim().max(150).default(""),
+    trade_name: z.string().trim().max(120).default(""),
     document: z.string().trim().max(30).default(""),
     contact_name: z.string().trim().max(120).default(""),
     phone: z.string().trim().max(30).default(""),
@@ -17,6 +18,19 @@ export const resellerSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (!v.legal_name && !v.trade_name) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["legal_name"],
+        message: "Informe a razão social ou o nome fantasia.",
+      });
+    }
+    if (v.legal_name && v.legal_name.length < 2) {
+      ctx.addIssue({ code: "custom", path: ["legal_name"], message: "Razão social muito curta." });
+    }
+    if (v.trade_name && v.trade_name.length < 2) {
+      ctx.addIssue({ code: "custom", path: ["trade_name"], message: "Nome fantasia muito curto." });
+    }
     if (!v.email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return;
     ctx.addIssue({ code: "custom", path: ["email"], message: "E-mail inválido." });
   });
@@ -63,6 +77,8 @@ export const resellerListSchema = z.object({
     z.object({
       id: z.string().uuid(),
       name: z.string(),
+      legal_name: z.string().nullable(),
+      trade_name: z.string().nullable(),
       document: z.string().nullable(),
       contact_name: z.string().nullable(),
       phone: z.string().nullable(),
