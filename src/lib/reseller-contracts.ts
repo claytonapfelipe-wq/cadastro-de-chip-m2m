@@ -259,3 +259,110 @@ export function computeLateCharges(
     total_cents: valor + fine + interest,
   };
 }
+
+/* ---------------------------------------------------------------------- */
+/* Faturas: ciclo de contagem (8 a 15) e vencimento (dia 25)               */
+/* ---------------------------------------------------------------------- */
+
+export const resellerCycleSchema = z.object({
+  competence: z.string(),
+  window_start: z.string(),
+  window_end: z.string(),
+  due_date: z.string(),
+});
+export type ResellerCycle = z.infer<typeof resellerCycleSchema>;
+
+export const invoiceStatusSchema = z.enum(["aberta", "paga", "cancelada"]);
+export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>;
+
+export const invoiceDetailSchema = z.object({
+  id: z.string().uuid(),
+  competence: z.string(),
+  vehicles: z.number(),
+  chip_count: z.number(),
+  vehicles_cents: z.number(),
+  services_cents: z.number(),
+  chips_cents: z.number(),
+  total_cents: z.number(),
+  minimum_applied: z.boolean(),
+  due_date: z.string(),
+  status: invoiceStatusSchema,
+  paid_at: z.string().nullable(),
+  paid_cents: z.number().nullable(),
+  notes: z.string().nullable(),
+  days_late: z.number(),
+  late: lateChargesSchema,
+});
+export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
+
+export const invoiceRowSchema = z.object({
+  id: z.string().uuid(),
+  reseller_id: z.string().uuid(),
+  competence: z.string(),
+  total_cents: z.number(),
+  due_date: z.string(),
+  status: invoiceStatusSchema,
+  paid_at: z.string().nullable(),
+  paid_cents: z.number().nullable(),
+});
+export type InvoiceRow = z.infer<typeof invoiceRowSchema>;
+
+export const generateInvoiceSchema = z
+  .object({
+    reseller: z.string().uuid(),
+    competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Competência inválida."),
+    notes: z.string().trim().max(2000).default(""),
+  })
+  .strict();
+
+export const closeCompetenceSchema = z
+  .object({ competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Competência inválida.") })
+  .strict();
+
+export const markPaidSchema = z
+  .object({
+    invoice: z.string().uuid(),
+    paid_cents: z.number().int().min(0).nullable().default(null),
+    notes: z.string().trim().max(2000).default(""),
+  })
+  .strict();
+
+/**
+ * Calcula o ciclo a partir de uma data, para a tela mostrar em que fase está.
+ * Não substitui o banco: a verdade é `reseller_cycle`.
+ */
+export function cyclePhase(
+  competence: string,
+  today = new Date(),
+): "antes" | "contagem" | "fechamento" | "vencida" | "encerrada" {
+  const [ano, mes] = competence.split("-").map(Number);
+  if (!ano || !mes) return "encerrada";
+
+  // Ler as partes evita o desvio de fuso: new Date("2026-12-08") vira
+  // meia-noite UTC e, num fuso a oeste, recua para o dia anterior.
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(today);
+  const num = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value ?? 0);
+
+  const inicio = Date.UTC(ano, mes - 1, 8);
+  const fim = Date.UTC(ano, mes - 1, 15);
+  const venc = Date.UTC(ano, mes - 1, 25);
+  const agora = Date.UTC(num("year"), num("month") - 1, num("day"));
+
+  if (agora < inicio) return "antes";
+  if (agora <= fim) return "contagem";
+  if (agora <= venc) return "fechamento";
+  return "vencida";
+}
+
+export const cyclePhaseLabel: Record<ReturnType<typeof cyclePhase>, string> = {
+  antes: "Fora do período de contagem",
+  contagem: "Contagem aberta (dia 8 a 15)",
+  fechamento: "Contagem encerrada — fatura até dia 25",
+  vencida: "Vencimento passado",
+  encerrada: "Encerrada",
+};

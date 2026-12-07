@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
+import { InvoiceCyclePanel, InvoiceListPanel, ResellerInvoiceHistory } from "@/components/app/ResellerInvoices";
 import {
   resellerDashboardFn,
   resellerDetailFn,
@@ -133,6 +134,7 @@ function RevendedoresPage() {
 
   const [form, setForm] = useState<Form | null>(null);
   const [erro, setErro] = useState("");
+  const [competence, setCompetence] = useState(currentCompetence());
 
   const recarregar = () => {
     void qc.invalidateQueries({ queryKey: ["resellers"] });
@@ -242,6 +244,25 @@ function RevendedoresPage() {
         </Card>
       </div>
 
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-lg font-semibold">Faturamento</h2>
+        <div className="space-y-1">
+          <Label htmlFor="comp-geral" className="text-xs">
+            Competência
+          </Label>
+          <Input
+            id="comp-geral"
+            type="month"
+            value={competence}
+            onChange={(e) => setCompetence(e.target.value)}
+            className="h-9 w-40"
+          />
+        </div>
+      </div>
+
+      <InvoiceCyclePanel competence={competence} />
+      <InvoiceListPanel competence={competence} />
+
       {(dash.error || q.error) && (
         <Alert variant="destructive">
           <AlertDescription>{(dash.error ?? q.error)?.message}</AlertDescription>
@@ -332,6 +353,8 @@ function RevendedoresPage() {
           saving={m.isPending}
           error={erro}
           onChanged={recarregar}
+          competence={competence}
+          competenceOnChange={setCompetence}
         />
       )}
     </div>
@@ -346,6 +369,8 @@ function ResellerForm({
   saving,
   error,
   onChanged,
+  competence,
+  competenceOnChange,
 }: {
   form: Form;
   onChange: (f: Form) => void;
@@ -354,6 +379,8 @@ function ResellerForm({
   saving: boolean;
   error: string;
   onChanged: () => void;
+  competence: string;
+  competenceOnChange: (c: string) => void;
 }) {
   const set = <K extends keyof Form>(k: K, v: Form[K]) => onChange({ ...form, [k]: v });
   const bandasOk = form.band_cents.length === 6;
@@ -622,7 +649,9 @@ function ResellerForm({
           </Button>
         </div>
 
-        {form.id && <ResellerPanels resellerId={form.id} onChanged={onChanged} />}
+        {form.id && (
+          <ResellerPanels resellerId={form.id} onChanged={onChanged} competence={competence} competenceOnChange={competenceOnChange} />
+        )}
       </CardContent>
     </Card>
   );
@@ -635,11 +664,14 @@ function ResellerForm({
 function ResellerPanels({
   resellerId,
   onChanged,
+  competence,
+  competenceOnChange,
 }: {
   resellerId: string;
   onChanged: () => void;
+  competence: string;
+  competenceOnChange: (c: string) => void;
 }) {
-  const [competence, setCompetence] = useState(currentCompetence());
   const detalhe = useServerFn(resellerDetailFn);
   const q = useQuery({
     queryKey: ["reseller-detail", resellerId, competence],
@@ -660,7 +692,7 @@ function ResellerPanels({
             id="p-comp"
             type="month"
             value={competence}
-            onChange={(e) => setCompetence(e.target.value)}
+            onChange={(e) => competenceOnChange(e.target.value)}
             className="h-9 w-40"
           />
         </div>
@@ -731,6 +763,7 @@ function ResellerPanels({
           />
           <ChipsPanel resellerId={resellerId} onChanged={onChanged} />
           <ServicesPanel resellerId={resellerId} onChanged={onChanged} />
+          <ResellerInvoiceHistory resellerId={resellerId} />
           <LatePanel detail={d} />
         </>
       ) : null}
