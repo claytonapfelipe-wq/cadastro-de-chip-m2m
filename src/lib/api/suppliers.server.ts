@@ -4,7 +4,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import { AppError } from "./core.server";
-import { carrierNameSchema, supplierActiveSchema, supplierSchema } from "@/lib/supplier-rules";
+import {
+  carrierActiveSchema,
+  carrierNameSchema,
+  carrierSaveSchema,
+  stockSummarySchema,
+  supplierActiveSchema,
+  supplierSchema,
+  supplierStockAlertSchema,
+} from "@/lib/supplier-rules";
 
 type DB = SupabaseClient<Database>;
 
@@ -26,7 +34,7 @@ export async function listSuppliers(caller: DB, userId: string) {
     caller
       .from("suppliers")
       .select(
-        "id, company_name, contact_name, phone, email, notes, active, created_at, updated_at, supplier_carriers(carrier_id)",
+        "id, company_name, contact_name, phone, email, notes, active, created_at, updated_at, stock_alert_enabled, min_stock, supplier_carriers(carrier_id)",
       )
       .order("company_name")
       .limit(1000),
@@ -85,4 +93,63 @@ export async function createCarrier(
   if (error) throw dbError(error);
   const r = data as unknown as { id: string; name: string; active: boolean };
   return { id: r.id, name: r.name, active: r.active };
+}
+
+/** Renomeia uma operadora existente. */
+export async function saveCarrier(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof carrierSaveSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = carrierSaveSchema.parse(raw);
+  const { data, error } = await caller.rpc("save_carrier", {
+    p_id: (i.id ?? null) as never,
+    p_name: i.name,
+  });
+  if (error) throw dbError(error);
+  const r = data as unknown as { id: string; name: string; active: boolean };
+  return { id: r.id, name: r.name, active: r.active };
+}
+
+/** Inativa ou reativa uma operadora. O banco recusa se houver chip usando. */
+export async function setCarrierActive(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof carrierActiveSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = carrierActiveSchema.parse(raw);
+  const { data, error } = await caller.rpc("set_carrier_active", {
+    p_id: i.id,
+    p_active: i.active,
+  });
+  if (error) throw dbError(error);
+  const r = data as unknown as { id: string; name: string; active: boolean };
+  return { id: r.id, name: r.name, active: r.active };
+}
+
+/** Liga/desliga o aviso de estoque baixo e define o mínimo deste fornecedor. */
+export async function saveSupplierStockAlert(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof supplierStockAlertSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = supplierStockAlertSchema.parse(raw);
+  const { error } = await caller.rpc("save_supplier_stock_alert", {
+    p_id: i.id,
+    p_enabled: i.enabled,
+    p_min_stock: i.min_stock,
+  });
+  if (error) throw dbError(error);
+  return { id: i.id, enabled: i.enabled, min_stock: i.min_stock };
+}
+
+/** Estoque livre por fornecedor e a lista dos que estão no aviso. */
+export async function supplierStockSummary(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("supplier_stock_summary" as never, {} as never);
+  if (error) throw dbError(error);
+  return stockSummarySchema.parse(data);
 }

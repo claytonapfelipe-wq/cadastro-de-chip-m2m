@@ -6,20 +6,21 @@ import { useMemo, useState } from "react";
 import { Loader2, Pencil, Plus, Power, PowerOff, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import {
-  createCarrierFn,
   listSuppliersFn,
   saveSupplierFn,
+  saveSupplierStockAlertFn,
   setSupplierActiveFn,
 } from "@/lib/api/suppliers.functions";
+import { CarrierPicker } from "@/components/app/CarrierPicker";
+import { StockAlertField } from "@/components/app/StockAlertField";
 import { can } from "@/lib/user-rules";
-import { filterSuppliers, normalizeName, type SupplierFilter } from "@/lib/supplier-rules";
+import { filterSuppliers, type SupplierFilter } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -93,6 +94,8 @@ type FormState = {
   email: string;
   notes: string;
   carrier_ids: string[];
+  stock_alert_enabled: boolean;
+  min_stock: number;
 };
 const EMPTY: FormState = {
   id: null,
@@ -102,6 +105,8 @@ const EMPTY: FormState = {
   email: "",
   notes: "",
   carrier_ids: [],
+  stock_alert_enabled: false,
+  min_stock: 0,
 };
 
 function FornecedoresPage() {
@@ -111,11 +116,10 @@ function FornecedoresPage() {
   const list = useServerFn(listSuppliersFn);
   const save = useServerFn(saveSupplierFn);
   const toggle = useServerFn(setSupplierActiveFn);
-  const addCarrier = useServerFn(createCarrierFn);
+  const salvarAlerta = useServerFn(saveSupplierStockAlertFn);
   const q = useQuery({ queryKey: ["fornecedores"], queryFn: () => list() });
   const [form, setForm] = useState<FormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [newCarrier, setNewCarrier] = useState("");
   const [confirm, setConfirm] = useState<Supplier | null>(null);
 
   const setSearch = (patch: Partial<SupplierFilter>) =>
@@ -129,33 +133,42 @@ function FornecedoresPage() {
     total: all.length,
     ativos: all.filter((s) => s.active).length,
     inativos: all.filter((s) => !s.active).length,
-    operadoras: carriers.length,
+    operadoras: carriers.filter((c) => c.active).length,
   };
 
   const saveM = useMutation({
-    mutationFn: (f: FormState) => save({ data: f }),
+    mutationFn: async (f: FormState) => {
+      const { stock_alert_enabled, min_stock, ...dados } = f;
+      const r = await save({ data: dados });
+      // O aviso de estoque é gravado em RPC própria; se ela falhar, o
+      // fornecedor já está salvo e a mensagem diz exatamente isso.
+      try {
+        await salvarAlerta({
+          data: { id: r.id, enabled: stock_alert_enabled, min_stock },
+        });
+      } catch (e) {
+        throw new Error(
+          `Fornecedor salvo, mas o aviso de estoque não foi gravado: ${
+            e instanceof Error ? e.message : "erro"
+          }. Abra o fornecedor de novo e salve.`,
+        );
+      }
+      return r;
+    },
     onSuccess: (_d, f) => {
       toast.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
+      qc.invalidateQueries({ queryKey: ["stock-summary"] });
     },
     onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao salvar."),
-  });
-  const carrierM = useMutation({
-    mutationFn: (name: string) => addCarrier({ data: { name } }),
-    onSuccess: (c) => {
-      toast.success(`Operadora "${c.name}" criada.`);
-      setNewCarrier("");
-      setForm((f) => (f ? { ...f, carrier_ids: [...f.carrier_ids, c.id] } : f));
-      qc.invalidateQueries({ queryKey: ["fornecedores"] });
-    },
-    onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao criar operadora."),
   });
   const statusM = useMutation({
     mutationFn: (s: Supplier) => toggle({ data: { id: s.id, active: !s.active } }),
     onSuccess: (r) => {
       toast.success(r.active ? "Fornecedor reativado." : "Fornecedor inativado.");
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
+      qc.invalidateQueries({ queryKey: ["stock-summary"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro."),
     onSettled: () => setConfirm(null),
@@ -163,7 +176,6 @@ function FornecedoresPage() {
 
   function open(f: FormState) {
     setFormError(null);
-    setNewCarrier("");
     setForm(f);
   }
   const edit = (s: Supplier) =>
@@ -175,22 +187,9 @@ function FornecedoresPage() {
       email: s.email ?? "",
       notes: s.notes ?? "",
       carrier_ids: s.carrier_ids,
+      stock_alert_enabled: s.stock_alert_enabled ?? false,
+      min_stock: s.min_stock ?? 0,
     });
-  function tryAddCarrier() {
-    if (!form) return;
-    const n = normalizeName(newCarrier);
-    if (!n) return;
-    const existing = carriers.find((c) => normalizeName(c.name) === n);
-    if (existing) {
-      if (!form.carrier_ids.includes(existing.id))
-        setForm({ ...form, carrier_ids: [...form.carrier_ids, existing.id] });
-      setNewCarrier("");
-      toast.info(`"${existing.name}" já existe e foi selecionada.`);
-      return;
-    }
-    carrierM.mutate(newCarrier);
-  }
-
   const chips = (s: Supplier) =>
     s.carrier_ids.length ? (
       <div className="flex flex-wrap gap-1">
@@ -208,10 +207,22 @@ function FornecedoresPage() {
     );
   const actions = (s: Supplier) => (
     <div className="flex gap-2">
-      <Button variant="ghost" size="icon" title="Editar fornecedor" aria-label="Editar fornecedor" onClick={() => edit(s)}>
+      <Button
+        variant="ghost"
+        size="icon"
+        title="Editar fornecedor"
+        aria-label="Editar fornecedor"
+        onClick={() => edit(s)}
+      >
         <Pencil className="h-4 w-4" />
       </Button>
-      <Button variant="outline" size="icon" title={s.active ? "Inativar fornecedor" : "Reativar fornecedor"} aria-label={s.active ? "Inativar fornecedor" : "Reativar fornecedor"} onClick={() => setConfirm(s)}>
+      <Button
+        variant="outline"
+        size="icon"
+        title={s.active ? "Inativar fornecedor" : "Reativar fornecedor"}
+        aria-label={s.active ? "Inativar fornecedor" : "Reativar fornecedor"}
+        onClick={() => setConfirm(s)}
+      >
         {s.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
       </Button>
     </div>
@@ -222,7 +233,7 @@ function FornecedoresPage() {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">Fornecedores</h1>
-<ExportDialog module="fornecedores" filter={search}/> 
+          <ExportDialog module="fornecedores" filter={search} />
           <p className="text-sm text-muted-foreground">
             Fornecedores de chips e as operadoras/MVNOs que cada um atende.
           </p>
@@ -237,7 +248,7 @@ function FornecedoresPage() {
           ["Total", stats.total],
           ["Ativos", stats.ativos],
           ["Inativos", stats.inativos],
-          ["Operadoras", stats.operadoras],
+          ["Operadoras ativas", stats.operadoras],
         ].map(([l, v]) => (
           <Card key={l}>
             <CardContent className="p-4">
@@ -286,6 +297,7 @@ function FornecedoresPage() {
             {carriers.map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.name}
+                {!c.active ? " (inativa)" : ""}
               </SelectItem>
             ))}
           </SelectContent>
@@ -358,8 +370,13 @@ function FornecedoresPage() {
                   <TableRow key={s.id} className={s.active ? "" : "opacity-70"}>
                     <TableCell>
                       <div className="font-medium">{s.company_name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        Atualizado em {formatDateTimeBR(s.updated_at)}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                        <span>Atualizado em {formatDateTimeBR(s.updated_at)}</span>
+                        {s.stock_alert_enabled && (
+                          <Badge variant="outline" className="font-normal">
+                            Aviso ≤ {s.min_stock}
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
@@ -393,6 +410,11 @@ function FornecedoresPage() {
                         {[s.contact_name, s.phone, s.email].filter(Boolean).join(" · ") ||
                           "Sem contato"}
                       </div>
+                      {s.stock_alert_enabled && (
+                        <div className="text-xs text-muted-foreground">
+                          Aviso de estoque ≤ {s.min_stock}
+                        </div>
+                      )}
                     </div>
                     <Badge variant={s.active ? "default" : "destructive"} className="shrink-0">
                       {s.active ? "Ativo" : "Inativo"}
@@ -468,57 +490,21 @@ function FornecedoresPage() {
                   />
                 </div>
               </div>
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Operadoras / MVNOs</legend>
-                <div className="grid grid-cols-2 gap-2 rounded-md border p-3 sm:grid-cols-3">
-                  {carriers.map((c) => {
-                    const checked = form.carrier_ids.includes(c.id);
-                    return (
-                      <label key={c.id} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={(v) =>
-                            setForm({
-                              ...form,
-                              carrier_ids: v
-                                ? [...form.carrier_ids, c.id]
-                                : form.carrier_ids.filter((x) => x !== c.id),
-                            })
-                          }
-                        />
-                        {c.name}
-                      </label>
-                    );
-                  })}
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    aria-label="Nova operadora"
-                    placeholder="Nova operadora (ex.: Nome MVNO)"
-                    maxLength={60}
-                    value={newCarrier}
-                    onChange={(e) => setNewCarrier(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        tryAddCarrier();
-                      }
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!newCarrier.trim() || carrierM.isPending}
-                    onClick={tryAddCarrier}
-                  >
-                    {carrierM.isPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      "Adicionar"
-                    )}
-                  </Button>
-                </div>
-              </fieldset>
+              <CarrierPicker
+                carriers={carriers}
+                selected={form.carrier_ids}
+                onChange={(ids) => setForm({ ...form, carrier_ids: ids })}
+                onError={setFormError}
+              />
+              <StockAlertField
+                value={{
+                  enabled: form.stock_alert_enabled,
+                  min_stock: form.min_stock,
+                }}
+                onChange={(v) =>
+                  setForm({ ...form, stock_alert_enabled: v.enabled, min_stock: v.min_stock })
+                }
+              />
               <div className="space-y-2">
                 <Label htmlFor="s-notes">Observações</Label>
                 <Textarea

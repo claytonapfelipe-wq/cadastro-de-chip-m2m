@@ -1,7 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { carrierNameSchema, supplierActiveSchema, supplierSchema } from "@/lib/supplier-rules";
+import {
+  carrierActiveSchema,
+  carrierNameSchema,
+  carrierSaveSchema,
+  supplierActiveSchema,
+  supplierSchema,
+  supplierStockAlertSchema,
+} from "@/lib/supplier-rules";
 
 async function run<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -51,5 +58,51 @@ export const createCarrierFn = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     run(async () =>
       (await import("./suppliers.server")).createCarrier(context.supabase, context.userId, data),
+    ),
+  );
+
+export const saveCarrierFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof carrierSaveSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).saveCarrier(context.supabase, context.userId, data),
+    ),
+  );
+
+export const setCarrierActiveFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof carrierActiveSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).setCarrierActive(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const saveSupplierStockAlertFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof supplierStockAlertSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).saveSupplierStockAlert(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const supplierStockSummaryFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).supplierStockSummary(
+        context.supabase,
+        context.userId,
+      ),
     ),
   );

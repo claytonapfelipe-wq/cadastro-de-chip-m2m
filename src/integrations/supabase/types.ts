@@ -565,8 +565,10 @@ export type Database = {
           created_by: string | null
           email: string | null
           id: string
+          min_stock: number
           notes: string | null
           phone: string | null
+          stock_alert_enabled: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -579,8 +581,10 @@ export type Database = {
           created_by?: string | null
           email?: string | null
           id?: string
+          min_stock?: number
           notes?: string | null
           phone?: string | null
+          stock_alert_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -592,8 +596,10 @@ export type Database = {
           created_by?: string | null
           email?: string | null
           id?: string
+          min_stock?: number
           notes?: string | null
           phone?: string | null
+          stock_alert_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -774,6 +780,23 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_carrier: {
+        Args: { p_id: string; p_name: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "carriers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_supplier: {
         Args: {
           p_carrier_ids: string[]
@@ -786,11 +809,33 @@ export type Database = {
         }
         Returns: string
       }
+      save_supplier_stock_alert: {
+        Args: { p_enabled: boolean; p_id: string; p_min_stock: number }
+        Returns: undefined
+      }
+      set_carrier_active: {
+        Args: { p_active: boolean; p_id: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "carriers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_supplier_active: {
         Args: { p_active: boolean; p_id: string }
         Returns: undefined
       }
       supplier_snapshot: { Args: { _id: string }; Returns: Json }
+      supplier_stock_summary: { Args: never; Returns: Json }
       valid_document: { Args: { v: string }; Returns: boolean }
     }
     Enums: {
