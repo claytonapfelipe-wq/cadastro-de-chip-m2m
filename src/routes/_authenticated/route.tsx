@@ -7,8 +7,6 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import {
   Building2,
   ClipboardCheck,
@@ -28,7 +26,6 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMeFn } from "@/lib/api/app.functions";
-import { supplierStockSummaryFn } from "@/lib/api/suppliers.functions";
 import { can, type Permission } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
@@ -80,33 +77,13 @@ const NAV: NavItem[] = [
   { label: "Histórico", group: "Administração", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
 ];
 
-/**
- * Contador de avisos de estoque, para o item do menu.
- *
- * Usa a mesma chave de cache do sino: uma requisição só serve os dois. O
- * contador mostra apenas avisos ainda não confirmados como resolvidos.
- */
-function useStockAlertCount(): number {
-  const resumo = useServerFn(supplierStockSummaryFn);
-  const q = useQuery({
-    queryKey: ["stock-summary"],
-    queryFn: () => resumo(),
-    refetchOnMount: "always",
-    refetchInterval: 120000,
-    staleTime: 30000,
-  });
-  return q.data?.alerts.length ?? 0;
-}
-
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { me } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const stockAlerts = useStockAlertCount();
   return (
     <nav className="space-y-5" aria-label="Menu principal">
       {["Operação","Cadastros","Administração"].map(group => { const items = NAV.filter(n => n.group === group && (!n.perm || can(me.role,n.perm))); return items.length ? <section key={group} className="space-y-1"><p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>{items.map((n) => {
         const Icon = n.icon;
-        const badge = n.to === "/fornecedores" && stockAlerts > 0 ? stockAlerts : 0;
         if (!n.to)
           return (
             <div
@@ -136,14 +113,6 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Icon className="h-4 w-4" />
             <span className="flex-1">{n.label}</span>
-            {badge > 0 && (
-              <span
-                className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white"
-                title={`${badge} fornecedor(es) com estoque baixo`}
-              >
-                {badge}
-              </span>
-            )}
             {n.comingSoon && <span className="text-[10px] opacity-75">Em breve</span>}
           </Link>
         );
