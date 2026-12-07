@@ -25,7 +25,7 @@ export function dateCell(cell:ImportCell|undefined,withTime=false):string {
 }
 export type ImportOptions={carriers:{id:string;name:string;active:boolean}[];suppliers:{id:string;company_name:string;active:boolean;carrier_ids:string[]}[]};
 export type PreviewRow={record:number;data:ImportRow|null;errors:string[];lineWarning:boolean;duplicate:boolean};
-export function buildPreview(grid:ImportCell[][],headerRow:number,mapping:ImportMapping,options:ImportOptions,defaults:{carrier:string;supplier:string;purchase:string}):PreviewRow[]{
+export function buildPreview(grid:ImportCell[][],headerRow:number,mapping:ImportMapping,options:ImportOptions,defaults:{carrier:string;supplier:string;purchase:string}):PreviewRow[] {
  const header=grid[headerRow-1];if(!header?.some(c=>c.value!=null&&String(c.value).trim()))throw new Error('Selecione uma linha de cabeçalho válida.');
  for(const i of Object.values(mapping))if(i===undefined||i<0||!Number.isInteger(i)||i>=header.length)throw new Error('Mapeamento de coluna inválido.');
  const seen=new Set<string>(),lines=new Set<string>();
@@ -40,7 +40,10 @@ export function buildPreview(grid:ImportCell[][],headerRow:number,mapping:Import
    const supplier=supplierName?options.suppliers.find(s=>s.active&&normalizeName(s.company_name)===normalizeName(supplierName)):options.suppliers.find(s=>s.id===defaults.supplier&&s.active);
    if(!supplier||!carrier||!supplier.carrier_ids.includes(carrier.id))throw new Error('Fornecedor/operadora não encontrado ou combinação sem vínculo válido.');
    const activation=dateCell(cell('activation_date')),last=dateCell(cell('last_connection_at'),true);
-   const r=importRowSchema.safeParse({record,iccid:identifierCell(cell('iccid')),msisdn:identifierCell(cell('msisdn')),imei:identifierCell(cell('imei')),supplier_id:supplier.id,carrier_id:carrier.id,purchase_date:dateCell(cell('purchase_date'))||defaults.purchase,...(activation?{activation_date:activation}:{}),...(last?{last_connection_at:last}:{}),... (textCell(cell('customer'))?{customer:textCell(cell('customer'))}:{}),notes:textCell(cell('notes'))});if(!r.success)errors.push(...r.error.issues.map(e=>e.message));else data=r.data;
+   // Data da compra opcional: sem coluna, sem valor ou sem padrão, a linha entra
+   // com a compra desconhecida em vez de ser recusada.
+   const purchase=dateCell(cell('purchase_date'))||defaults.purchase;
+   const r=importRowSchema.safeParse({record,iccid:identifierCell(cell('iccid')),msisdn:identifierCell(cell('msisdn')),imei:identifierCell(cell('imei')),supplier_id:supplier.id,carrier_id:carrier.id,...(purchase?{purchase_date:purchase}:{}),...(activation?{activation_date:activation}:{}),...(last?{last_connection_at:last}:{}),... (textCell(cell('customer'))?{customer:textCell(cell('customer'))}:{}),notes:textCell(cell('notes'))});if(!r.success)errors.push(...r.error.issues.map(e=>e.message));else data=r.data;
   }catch(e){errors.push(e instanceof Error?e.message:'Linha inválida.');}
   const duplicate=!!data&&seen.has(data.iccid),lineWarning=!!data?.msisdn&&lines.has(data.msisdn);if(data){seen.add(data.iccid);if(data.msisdn)lines.add(data.msisdn);}
   return [{record,data,errors,lineWarning,duplicate}];
