@@ -1,7 +1,7 @@
 # Etapa 3 — Chips M2M
 
 ## Escopo e retorno
-- Projeto Supabase existente: `nixzalsoybgnnasddwyw`; nenhum outro projeto foi alterado.
+- Projeto Supabase usado na execução original: `nixzalsoybgnnasddwyw`. **Atualização de conexão em 07/12/2026:** o proprietário confirmou `zebkdaihkkcjikndaduo` como banco correto; as 20 migrations da primeira versão foram confirmadas nesse projeto.
 - HEAD inicial confirmado: `59e2e67`, posterior a `b98806b`; ambos permanecem no histórico. Ponto de retorno de código: `59e2e67`.
 - Não houve publicação. Etapas 1 e 2 mantidas; apenas navegação/painel, permissão operacional e rótulos da auditoria receberam a integração dos chips.
 - O retorno de código não desfaz migrations do banco. Não remover tabelas/histórico automaticamente, sobretudo após cadastros reais; qualquer reversão de banco deve ser avaliada separadamente.

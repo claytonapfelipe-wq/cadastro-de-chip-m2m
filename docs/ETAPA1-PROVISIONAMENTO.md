@@ -2,7 +2,7 @@
 
 Não existe credencial padrão, cadastro público nem endpoint de bootstrap/promoção.
 O primeiro administrador é criado manualmente por quem tem acesso ao painel do Supabase
-(projeto `nixzalsoybgnnasddwyw`). **Nunca envie senhas por chat, e-mail ou commit.**
+(projeto `zebkdaihkkcjikndaduo`). **Nunca envie senhas por chat, e-mail ou commit.**
 
 ## 1. Bloquear cadastro público (ação manual obrigatória)
 Supabase → Authentication → Sign In / Providers → desmarque **Allow new users to sign up**.

@@ -58,3 +58,7 @@ export const chipHistoryFn = createServerFn({ method: "GET" })
       ),
     ),
   );
+
+export const stockSummaryFn=createServerFn({method:"GET"})
+ .middleware([requireSupabaseAuth])
+ .handler(({context})=>run(async()=>(await import("./chips.server")).stockSummary(context.supabase,context.userId)));

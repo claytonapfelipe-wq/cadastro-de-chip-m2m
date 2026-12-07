@@ -6,7 +6,7 @@ import type {ChipColumnMapping} from "@/lib/chip-import-mapping";
 
 // The generated database types predate the new migrations; validate the RPC results at runtime.
 const db=supabase as unknown as SupabaseClient;
-const rowSchema=z.object({record_number:z.number().int(),row_number:z.number().int(),batch_number:z.number().int(),validation_status:z.enum(["valido","invalido","pendente"]),validation_errors:z.array(z.string()),validation_warnings:z.array(z.string()),normalized_data:z.record(z.unknown()).nullable()});
+const rowSchema=z.object({record_number:z.number().int(),row_number:z.number().int(),batch_number:z.number().int(),validation_status:z.enum(["valido","invalido","pendente"]),validation_errors:z.array(z.string()),validation_warnings:z.array(z.string()),normalized_data:z.record(z.string(),z.unknown()).nullable()});
 const progressSchema=z.object({status:z.string(),total_rows:z.number(),staged_rows:z.number(),validated_rows:z.number()});
 async function rpc(name:string,args:Record<string,unknown>){
  const {data,error}=await db.rpc(name,args);

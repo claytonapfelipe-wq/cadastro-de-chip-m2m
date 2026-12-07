@@ -14,7 +14,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { listChipsFn, chipOptionsFn } from "@/lib/api/chips.functions";
+import { listChipsFn, chipOptionsFn, stockSummaryFn } from "@/lib/api/chips.functions";
 import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
@@ -112,6 +112,8 @@ function ChipsPage() {
   const qc = useQueryClient();
   const q = useSuspenseQuery(chipsQuery(filter));
   const getOptions = useServerFn(chipOptionsFn);
+  const getStock=useServerFn(stockSummaryFn);
+  const stock=useQuery({queryKey:["chips","stock-summary"],queryFn:()=>getStock(),refetchInterval:15000});
   const options = useQuery({ queryKey: ["chip-options"], queryFn: () => getOptions() });
   const [form, setForm] = useState<{ initial: ChipRow | null } | null>(null);
   const [action, setAction] = useState<{ chip: ChipRow; action: ChipAction } | null>(null);
@@ -143,6 +145,9 @@ function ChipsPage() {
         {CHIP_LABELS[chip.status]}
       </Badge>
     );
+  }
+  function clientName(chip: ChipRow & { client_name?: string | null }) {
+    return chip.client_id ? <div className="max-w-52 break-words text-xs font-medium">{chip.client_name ?? "Cliente não identificado"}</div> : null;
   }
   function grace(chip: ChipRow) {
     if (chip.status !== "aguardando_ativacao")
@@ -264,6 +269,14 @@ function ChipsPage() {
           </Card>
         ))}
       </div>
+      <section className="space-y-2" aria-label="Distribuição do estoque">
+        <h2 className="font-semibold">Distribuição das linhas</h2>
+        <p className="text-xs text-muted-foreground">Totais gerais por situação e vínculo com clientes. Atualização automática a cada 15 segundos.</p>
+        {stock.error ? <Alert variant="destructive"><AlertDescription>{stock.error.message}</AlertDescription></Alert>:
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
+        </div>}
+      </section>
       <Tabs
         value={filter.status}
         onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}
@@ -387,7 +400,7 @@ function ChipsPage() {
                         {c.supplier_name}
                       </div>
                     </TableCell>
-                    <TableCell>{status(c)}</TableCell>
+                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}</TableCell>
                     <TableCell>{grace(c)}</TableCell>
                     <TableCell>
                       <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
@@ -412,6 +425,7 @@ function ChipsPage() {
                     </div>
                     {status(c)}
                   </div>
+                  {clientName(c)}
                   <div className="text-sm">
                     {c.carrier_name} · {c.supplier_name}
                   </div>

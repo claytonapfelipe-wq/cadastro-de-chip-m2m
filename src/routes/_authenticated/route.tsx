@@ -20,6 +20,7 @@ import {
   Search,
   ScrollText,
   Truck,
+  Store,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -58,14 +59,16 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores";
   perm?: Permission;
+  comingSoon?: boolean;
 };
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
+  { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores", comingSoon: true },
   { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
   { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
@@ -108,7 +111,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             }`}
           >
             <Icon className="h-4 w-4" />
-            {n.label}
+            <span className="flex-1">{n.label}</span>
+            {n.comingSoon && <span className="text-[10px] opacity-75">Em breve</span>}
           </Link>
         );
       })}</section> : null; })}
@@ -124,7 +128,7 @@ function Shell() {
   const [now, setNow] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const path = useRouterState({ select: s => s.location.pathname });
-  useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),30000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),1000); return () => window.clearInterval(timer); }, []);
   function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
   const matches = NAV.filter(n => n.to && (!n.perm || can(me.role,n.perm)) && n.label.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR").trim()));
   const title = NAV.find(n => n.to === path)?.label ?? "Cadastro de Chips M2M";
@@ -159,7 +163,7 @@ function Shell() {
         </Sheet>
         <span className="truncate text-sm font-semibold sm:text-base">{title}</span>
         <div className="relative ml-auto hidden w-48 lg:block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input aria-label="Buscar módulos" placeholder="Buscar módulos..." className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm" value={search} onChange={e=>setSearch(e.target.value)}/>{search.trim() && <div className="absolute top-full mt-1 w-full rounded-lg border bg-card p-2 shadow-lg">{matches.length ? matches.map(n=> <Link key={n.label} to={n.to!} onClick={()=>setSearch("")} className="block rounded p-2 text-sm hover:bg-accent">{n.label}</Link>) : <p className="p-2 text-xs text-muted-foreground">Nenhum módulo encontrado.</p>}</div>}</div>
-        <span className="ml-auto hidden text-xs tabular-nums text-muted-foreground md:block">{formatDateTimeBR(now)}</span>
+        <span className="ml-auto hidden text-xs tabular-nums text-muted-foreground md:block">{formatDateTimeBR(now)}:{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",second:"2-digit"}).format(now).padStart(2,"0")}</span>
         <div className="hidden text-right sm:block lg:hidden">
           <div className="text-sm font-semibold leading-tight">{me.full_name}</div>
           <div className="text-xs text-muted-foreground">@{me.username}</div>

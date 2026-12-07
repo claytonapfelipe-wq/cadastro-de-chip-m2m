@@ -22,7 +22,17 @@ export async function listChips(caller: DB, userId: string, raw: z.input<typeof 
   const filter = chipFilterSchema.parse(raw);
   const r = await caller.rpc("list_chips", { p_filter: filter });
   if (r.error) fail(r.error);
-  return chipListSchema.parse(r.data);
+  const result = chipListSchema.parse(r.data);
+  const ids = [...new Set(result.rows.flatMap(row => row.client_id ? [row.client_id] : []))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const customers = await caller.from("customers").select("id,name").in("id", ids);
+    if (customers.error) fail(customers.error);
+    for (const customer of customers.data ?? []) names.set(customer.id, customer.name);
+  }
+  return { ...result, rows: result.rows.map(row => ({
+    ...row, client_name: row.client_id ? names.get(row.client_id) ?? null : null,
+  })) };
 }
 export async function chipOptions(caller: DB, userId: string) {
   const { suppliers, carriers } = await listSuppliers(caller, userId);
@@ -76,4 +86,19 @@ export async function chipHistory(caller: DB, userId: string, id: string, page: 
     .range(page * 25, page * 25 + 24);
   if (r.error) fail(r.error);
   return { entries: r.data ?? [], total: r.count ?? 0, pageSize: 25 };
+}
+
+/** Totais globais, sem depender da página atual; respeita a política de leitura existente. */
+export async function stockSummary(caller: DB, userId: string) {
+  await requireActiveUser(caller,userId);
+  const results=await Promise.all([
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","aguardando_ativacao").is("client_id",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","aguardando_ativacao").not("client_id","is",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","ativo").not("client_id","is",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","ativo").is("client_id",null),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","em_cancelamento"),
+    caller.from("chips").select("id",{count:"exact",head:true}).eq("status","cancelado"),
+  ]);
+  for(const r of results) if(r.error) fail(r.error);
+  return {available:results[0]!.count??0,reserved:results[1]!.count??0,linked:results[2]!.count??0,unlinked:results[3]!.count??0,canceling:results[4]!.count??0,canceled:results[5]!.count??0};
 }
