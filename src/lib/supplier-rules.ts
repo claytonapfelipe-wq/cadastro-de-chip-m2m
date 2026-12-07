@@ -66,7 +66,7 @@ export const supplierStockAlertSchema = z.object({
     .max(100000, "Estoque mínimo muito alto."),
 });
 
-/** Confirmar que um alerta de estoque foi resolvido (o aviso some). */
+/** Confirmar que um alerta foi resolvido (o aviso some do sino). */
 export const stockAckSchema = z.object({ id: z.string().uuid() });
 
 export type SupplierRow = {
@@ -108,7 +108,7 @@ export function filterSuppliers<T extends SupplierRow>(rows: T[], f: SupplierFil
 }
 
 /* ---------------------------------------------------------------------- */
-/* Aviso de estoque                                                       */
+/* Aviso de estoque (tela do fornecedor)                                  */
 /* ---------------------------------------------------------------------- */
 
 export const supplierStockSchema = z.object({
@@ -141,9 +141,7 @@ export function stockAlertMessage(s: SupplierStock): string {
 
 /**
  * Só alerta quem ligou o aviso, está ativo, chegou ao mínimo ou abaixo dele e
- * ainda não foi confirmado como resolvido. O cálculo de verdade é feito no
- * banco (supplier_stock_summary); esta função repete a regra para a tela poder
- * filtrar sem depender do servidor.
+ * ainda não foi confirmado como resolvido.
  */
 export function shouldAlert(s: SupplierStock): boolean {
   return s.stock_alert_enabled && s.active && s.stock <= s.min_stock && !s.acknowledged;
@@ -157,4 +155,70 @@ export function ackStillValid(s: SupplierStock): boolean {
   if (!s.acknowledged) return false;
   if (s.stock_at_ack === null) return false;
   return s.stock >= s.stock_at_ack;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Central de alertas — o sino do topo                                    */
+/* ---------------------------------------------------------------------- */
+
+export const alertKindSchema = z.enum(["estoque", "conferencia", "ativacao", "reativacao"]);
+export type AlertKind = z.infer<typeof alertKindSchema>;
+
+export const appAlertSchema = z.object({
+  key: z.string().min(3),
+  kind: alertKindSchema,
+  severity: z.enum(["critico", "atencao"]),
+  title: z.string(),
+  detail: z.string().nullable().optional(),
+  href: z.string(),
+  when: z.string().nullable().optional(),
+  stock: z.number().int().nullable().optional(),
+  min_stock: z.number().int().nullable().optional(),
+  acknowledged: z.boolean(),
+  acknowledged_at: z.string().nullable().optional(),
+  acknowledged_by_name: z.string().nullable().optional(),
+  context: z.record(z.string(), z.unknown()).optional(),
+});
+export type AppAlert = z.infer<typeof appAlertSchema>;
+
+export const alertsFeedSchema = z.object({
+  alerts: z.array(appAlertSchema),
+  acknowledged: z.array(appAlertSchema),
+  counts: z.object({
+    total: z.number().int(),
+    critico: z.number().int(),
+    estoque: z.number().int(),
+    conferencia: z.number().int(),
+    ativacao: z.number().int(),
+    reativacao: z.number().int(),
+  }),
+});
+export type AlertsFeed = z.infer<typeof alertsFeedSchema>;
+
+export const alertKeySchema = z.object({ key: z.string().min(3).max(200) });
+
+export const ALERT_KIND_LABEL: Record<AlertKind, string> = {
+  estoque: "Estoque",
+  conferencia: "Conferência",
+  ativacao: "Ativação",
+  reativacao: "Reativação",
+};
+
+/** Sino do topo: texto do contador, com singular e plural certos. */
+export function alertCountLabel(total: number): string {
+  if (total === 0) return "Nenhum alerta";
+  return total === 1 ? "1 alerta pendente" : `${total} alertas pendentes`;
+}
+
+/** Título curto por tipo, para agrupar a lista do sino. */
+export function alertGroupTitle(kind: AlertKind, count: number): string {
+  return `${ALERT_KIND_LABEL[kind]} (${count})`;
+}
+
+/** Agrupa a lista por tipo, mantendo a ordem de chegada de cada grupo. */
+export function groupAlerts(alerts: AppAlert[]): Array<{ kind: AlertKind; items: AppAlert[] }> {
+  const ordem: AlertKind[] = ["estoque", "conferencia", "ativacao", "reativacao"];
+  return ordem
+    .map((kind) => ({ kind, items: alerts.filter((a) => a.kind === kind) }))
+    .filter((g) => g.items.length > 0);
 }
