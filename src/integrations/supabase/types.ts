@@ -26,6 +26,7 @@ export type Database = {
           id: number
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -59,6 +60,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -90,7 +92,7 @@ export type Database = {
           action: string
           actor_id: string
           actor_name: string
-          after_data: Json
+          after_data: NonNullable<Json>
           before_data: Json | null
           chip_id: string
           created_at: string
@@ -98,11 +100,12 @@ export type Database = {
           new_status: Database["public"]["Enums"]["chip_status"]
           previous_status: Database["public"]["Enums"]["chip_status"] | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
           actor_name: string
-          after_data: Json
+          after_data: NonNullable<Json>
           before_data?: Json | null
           chip_id: string
           created_at?: string
@@ -114,7 +117,7 @@ export type Database = {
           action?: string
           actor_id?: string
           actor_name?: string
-          after_data?: Json
+          after_data?: NonNullable<Json>
           before_data?: Json | null
           chip_id?: string
           created_at?: string
@@ -157,9 +160,10 @@ export type Database = {
           vehicle_model: string | null
           vehicle_plate: string | null
         }
+        ComputedFields: never
         Insert: {
           activation_date?: string | null
-          activation_deadline?: string | null
+          activation_deadline?: never
           cancellation_effective_at?: string | null
           cancellation_sent_at?: string | null
           carrier_id: string
@@ -183,7 +187,7 @@ export type Database = {
         }
         Update: {
           activation_date?: string | null
-          activation_deadline?: string | null
+          activation_deadline?: never
           cancellation_effective_at?: string | null
           cancellation_sent_at?: string | null
           carrier_id?: string
@@ -233,8 +237,8 @@ export type Database = {
         Row: {
           actor_id: string
           actor_name: string
-          after_data: Json
-          before_data: Json
+          after_data: NonNullable<Json>
+          before_data: NonNullable<Json>
           calendar_revision: number
           chip_id: string
           chip_revision: number
@@ -246,11 +250,12 @@ export type Database = {
           previous_status: Database["public"]["Enums"]["chip_status"]
           result: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           actor_name: string
-          after_data: Json
-          before_data: Json
+          after_data: NonNullable<Json>
+          before_data: NonNullable<Json>
           calendar_revision: number
           chip_id: string
           chip_revision: number
@@ -265,8 +270,8 @@ export type Database = {
         Update: {
           actor_id?: string
           actor_name?: string
-          after_data?: Json
-          before_data?: Json
+          after_data?: NonNullable<Json>
+          before_data?: NonNullable<Json>
           calendar_revision?: number
           chip_id?: string
           chip_revision?: number
@@ -300,6 +305,7 @@ export type Database = {
           customer_id: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
@@ -353,6 +359,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -387,6 +394,7 @@ export type Database = {
           revision: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id: number
           revision?: number
@@ -406,15 +414,16 @@ export type Database = {
           file_name: string
           id: string
           request_hash: string
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           created_at?: string
           file_name: string
           id: string
           request_hash?: string
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           actor_id?: string
@@ -422,7 +431,7 @@ export type Database = {
           file_name?: string
           id?: string
           request_hash?: string
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -433,6 +442,7 @@ export type Database = {
           key_hash: string
           success: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
@@ -457,6 +467,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -488,6 +499,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -516,6 +528,7 @@ export type Database = {
           created_at: string
           supplier_id: string
         }
+        ComputedFields: never
         Insert: {
           carrier_id: string
           created_at?: string
@@ -557,6 +570,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           company_name: string
@@ -607,6 +621,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
