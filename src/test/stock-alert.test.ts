@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  ackStillValid,
   shouldAlert,
   stockAlertMessage,
+  stockAckSchema,
   stockSummarySchema,
   supplierStockAlertSchema,
   carrierSaveSchema,
@@ -16,6 +18,10 @@ const base: SupplierStock = {
   min_stock: 10,
   stock: 10,
   below: true,
+  acknowledged: false,
+  acknowledged_at: null,
+  acknowledged_by_name: null,
+  stock_at_ack: null,
 };
 
 describe("aviso de estoque baixo", () => {
@@ -54,7 +60,11 @@ describe("aviso de estoque baixo", () => {
   });
 
   it("valida o resumo devolvido pelo banco", () => {
-    const d = stockSummarySchema.safeParse({ suppliers: [base], alerts: [base] });
+    const d = stockSummarySchema.safeParse({
+      suppliers: [base],
+      alerts: [base],
+      acknowledged: [],
+    });
     expect(d.success).toBe(true);
   });
 
@@ -62,6 +72,7 @@ describe("aviso de estoque baixo", () => {
     const d = stockSummarySchema.safeParse({
       suppliers: [{ ...base, stock: "dez" }],
       alerts: [],
+      acknowledged: [],
     });
     expect(d.success).toBe(false);
   });
@@ -77,6 +88,34 @@ describe("aviso de estoque baixo", () => {
     expect(supplierStockAlertSchema.safeParse({ id, enabled: true, min_stock: 0 }).success).toBe(
       true,
     );
+  });
+});
+
+describe("confirmação de alerta resolvido", () => {
+  it("alerta confirmado sai da lista ativa", () => {
+    expect(shouldAlert({ ...base, acknowledged: true, stock_at_ack: 10 })).toBe(false);
+  });
+
+  it("continua fora do alerta enquanto o estoque não cair", () => {
+    expect(ackStillValid({ ...base, acknowledged: true, stock_at_ack: 5, stock: 5 })).toBe(true);
+    expect(ackStillValid({ ...base, acknowledged: true, stock_at_ack: 5, stock: 8 })).toBe(true);
+  });
+
+  it("a confirmação deixa de valer quando o estoque cai abaixo do confirmado", () => {
+    expect(ackStillValid({ ...base, acknowledged: true, stock_at_ack: 5, stock: 4 })).toBe(false);
+  });
+
+  it("sem confirmação nada está valendo", () => {
+    expect(ackStillValid({ ...base, acknowledged: false, stock_at_ack: 5 })).toBe(false);
+  });
+
+  it("confirmação sem o estoque da época não vale", () => {
+    expect(ackStillValid({ ...base, acknowledged: true, stock_at_ack: null })).toBe(false);
+  });
+
+  it("exige um id válido para confirmar", () => {
+    expect(stockAckSchema.safeParse({ id: "nao-e-uuid" }).success).toBe(false);
+    expect(stockAckSchema.safeParse({ id: base.id }).success).toBe(true);
   });
 });
 
