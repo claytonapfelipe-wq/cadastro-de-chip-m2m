@@ -5,6 +5,8 @@ import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import { AppError } from "./core.server";
 import {
+  alertKeySchema,
+  alertsFeedSchema,
   carrierActiveSchema,
   carrierNameSchema,
   carrierSaveSchema,
@@ -157,8 +159,8 @@ export async function supplierStockSummary(caller: DB, userId: string) {
 
 /**
  * Confirma que o alerta de estoque daquele fornecedor foi resolvido: o aviso
- * some até a situação piorar. Guarda o estoque do momento para o alerta poder
- * voltar sozinho se cair de novo.
+ * some até a situação piorar. Versão antiga, da tela do fornecedor — o sino
+ * usa ackAlert (chave do feed).
  */
 export async function ackStockAlert(
   caller: DB,
@@ -172,7 +174,7 @@ export async function ackStockAlert(
   return { id: i.id, acknowledged: true };
 }
 
-/** Desfaz a confirmação: o aviso volta a aparecer na hora. */
+/** Desfaz a confirmação do alerta de estoque. */
 export async function unackStockAlert(
   caller: DB,
   userId: string,
@@ -186,4 +188,34 @@ export async function unackStockAlert(
   );
   if (error) throw dbError(error);
   return { id: i.id, acknowledged: false };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Central de alertas — o sino do topo                                    */
+/* ---------------------------------------------------------------------- */
+
+/** Todo alerta do sistema num lugar só: estoque, conferência, ativação, reativação. */
+export async function alertsFeed(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("alerts_feed" as never, {} as never);
+  if (error) throw dbError(error);
+  return alertsFeedSchema.parse(data);
+}
+
+/** Confirma que o alerta foi resolvido: ele some do sino até a situação piorar. */
+export async function ackAlert(caller: DB, userId: string, raw: z.input<typeof alertKeySchema>) {
+  await requireActiveUser(caller, userId);
+  const i = alertKeySchema.parse(raw);
+  const { error } = await caller.rpc("ack_alert" as never, { p_key: i.key } as never);
+  if (error) throw dbError(error);
+  return { key: i.key, acknowledged: true };
+}
+
+/** Desfaz a confirmação: o alerta volta ao sino na hora. */
+export async function unackAlert(caller: DB, userId: string, raw: z.input<typeof alertKeySchema>) {
+  await requireActiveUser(caller, userId);
+  const i = alertKeySchema.parse(raw);
+  const { error } = await caller.rpc("unack_alert" as never, { p_key: i.key } as never);
+  if (error) throw dbError(error);
+  return { key: i.key, acknowledged: false };
 }
