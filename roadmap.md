@@ -7,5 +7,9 @@
 - [ ] Conferir visualmente a tela autenticada de chips desktop/mobile: bloqueado pela indisponibilidade da sessão no Supabase externo; não solicitar credenciais.
 - [x] Etapa 4: clientes, CPF/CNPJ, veículos por vínculo, transferências e histórico; 29 testes locais e SQL ETAPA4_OK com rollback (retorno c1747e0).
 - [x] Etapa 5: conferências, 72 horas em dias úteis, feriados anuais editáveis por admin; 35 testes locais e SQL ETAPA5_OK com rollback (retorno 3c78ffe).
-- [ ] Etapa 6: importação mapeada XLSX/XLS/CSV, preview e exportações XLSX/DOCX/TXT; testar e commit.
-- [ ] Verificar advisors, regressões e dados preservados; relatar primeira versão sem publicar.
+- [x] Etapa 6: implementação recuperada no commit ef793bd; 58 testes locais, typecheck/build e proteção de rota desktop/mobile aprovados.
+- [x] Atualizar dependências apontadas pelo scanner; nova verificação sem vulnerabilidades conhecidas.
+- [ ] Repetir o teste SQL ETAPA6_OK, consultar advisors do banco e remover eventual fixture etapa3sql_%: bloqueado pela ausência de acesso administrativo ao banco externo nesta sessão.
+- [ ] Verificar visualmente importação/exportação autenticadas: bloqueado pela indisponibilidade de sessão; não solicitar credenciais.
+- [ ] Confirmar se a solicitação automática de Lovable Cloud deve ser ignorada para preservar o banco externo, ou se o usuário deseja migração; nenhum banco novo criado.
+- [x] Relatar primeira versão e limitações sem publicar.
