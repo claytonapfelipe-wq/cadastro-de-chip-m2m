@@ -9,7 +9,7 @@
 - [x] Etapa 5: conferências, 72 horas em dias úteis, feriados anuais editáveis por admin; 35 testes locais e SQL ETAPA5_OK com rollback (retorno 3c78ffe).
 - [x] Etapa 6: implementação recuperada no commit ef793bd; 58 testes locais, typecheck/build e proteção de rota desktop/mobile aprovados.
 - [x] Atualizar dependências apontadas pelo scanner; nova verificação sem vulnerabilidades conhecidas.
-- [ ] Repetir o teste SQL ETAPA6_OK, consultar advisors do banco e remover eventual fixture etapa3sql_%: bloqueado pela ausência de acesso administrativo ao banco externo nesta sessão.
+- [x] Repetir ETAPA6_OK no banco correto com rollback, consultar advisors e remover a fixture etapa3sql_%; administrador ativo preservado e nenhum dado temporário restante.
 - [ ] Verificar visualmente importação/exportação autenticadas: bloqueado pela indisponibilidade de sessão; não solicitar credenciais.
-- [ ] Confirmar se a solicitação automática de Lovable Cloud deve ser ignorada para preservar o banco externo, ou se o usuário deseja migração; nenhum banco novo criado.
+- [x] Banco correto confirmado pelo proprietário: `zebkdaihkkcjikndaduo`; conexão e 20 migrations originais verificadas, sem criar outro banco. Migração 21 revoga chamada pública da rotina interna de RLS.
 - [x] Relatar primeira versão e limitações sem publicar.
