@@ -683,11 +683,6 @@ export type Database = {
         }
         Returns: string
       }
-      chip_binding_overview: { Args: never; Returns: Json }
-      chip_holder_label: {
-        Args: { p_client: string; p_reseller: string }
-        Returns: string
-      }
       conference_check: {
         Args: {
           p_activation?: string
@@ -770,6 +765,21 @@ export type Database = {
       normalize_iccid: { Args: { p: string }; Returns: string }
       normalize_name: { Args: { t: string }; Returns: string }
       preview_import_rows: { Args: { p_rows: Json }; Returns: Json }
+      save_chip: {
+        Args: { p_data: Json; p_duplicate_ids?: string[] }
+        Returns: string
+      }
+      save_customer: { Args: { p_data: Json }; Returns: string }
+      save_holiday: {
+        Args: {
+          p_active: boolean
+          p_calendar_revision: number
+          p_day: string
+          p_name: string
+          p_revision: number
+        }
+        Returns: undefined
+      }
       save_carrier: {
         Args: { p_id: string; p_name: string }
         Returns: {
@@ -786,21 +796,6 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
-      }
-      save_chip: {
-        Args: { p_data: Json; p_duplicate_ids?: string[] }
-        Returns: string
-      }
-      save_customer: { Args: { p_data: Json }; Returns: string }
-      save_holiday: {
-        Args: {
-          p_active: boolean
-          p_calendar_revision: number
-          p_day: string
-          p_name: string
-          p_revision: number
-        }
-        Returns: undefined
       }
       save_supplier: {
         Args: {
@@ -938,7 +933,8 @@ export type TablesUpdate<
     ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
         Update: infer U
       }
-    ? U
+      ? U
+      : never
     : never
 
 export type Enums<
@@ -970,16 +966,9 @@ export type CompositeTypes<
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
-  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName] extends {
-      Row: infer R
-    }
-    ? R
-    : never
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
-    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions] extends {
-        Row: infer R
-      }
-    ? R
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never
 
 export const Constants = {
