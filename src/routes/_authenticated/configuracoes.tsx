@@ -44,7 +44,6 @@ import {
   type EstadoNotificacao,
 } from "@/lib/notifications";
 import { toast } from "sonner";
-import { pushConfigPublicaFn } from "@/lib/api/settings.functions";
 import type { Settings } from "@/lib/api/settings.server";
 import { can } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -633,11 +632,8 @@ function CartaoAparelho() {
                   setEstado(await estadoAtual());
                   toast.success("Chaves carregadas neste aparelho. Agora dá para ativar.");
                 } else {
-                  const r = await pushConfigPublicaFn().catch(() => null);
                   toast.error(
-                    r && "motivo" in r && r.motivo
-                      ? r.motivo
-                      : "O sistema não encontrou as chaves. Confira em Configurações › Aplicativo.",
+                    "O sistema não encontrou as chaves. Confira em Configurações › Aplicativo se estão salvas e clique em Salvar chaves do aplicativo.",
                   );
                 }
               }}

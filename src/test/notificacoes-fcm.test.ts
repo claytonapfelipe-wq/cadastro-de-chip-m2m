@@ -18,6 +18,10 @@ vi.mock("firebase/app", () => ({
   initializeApp: () => ({}),
   getApps: () => [],
 }));
+// Sem rede no teste: a busca direta no banco é simulada.
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { rpc: async () => ({ data: null, error: null }) },
+}));
 
 beforeEach(() => {
   store.clear();

@@ -69,16 +69,34 @@ export function configNotificacao(): ConfigPush | null {
 export async function carregarConfigSeFaltar(): Promise<boolean> {
   if (typeof window === "undefined") return false;
   if (configNotificacao()) return true;
+  const cfg = await buscarConfigAparte();
+  if (!cfg) return false;
+  const w = window as unknown as { __CARBLOCK_PUSH__?: { firebase?: ConfigPush } };
+  w.__CARBLOCK_PUSH__ = { ...(w.__CARBLOCK_PUSH__ ?? {}), firebase: cfg };
+  return !!configNotificacao();
+}
+
+/**
+ * Pede as chaves públicas direto ao banco, do próprio navegador.
+ *
+ * É o caminho mais curto possível: o navegador já fala com o banco para tudo
+ * (o endereço e a chave pública estão embutidos no app), e a chave do Firebase
+ * web é pública por natureza — a mesma que qualquer site entrega no HTML.
+ * Assim não dependemos de o servidor conseguir montá-la no pacote inicial.
+ */
+export async function buscarConfigAparte(): Promise<
+  (ConfigPush & { motivo?: undefined }) | null
+> {
   try {
-    const { pushConfigPublicaFn } = await import("@/lib/api/settings.functions");
-    const r = await pushConfigPublicaFn();
-    if (!r?.data) return false;
-    const w = window as unknown as { __CARBLOCK_PUSH__?: { firebase?: ConfigPush } };
-    w.__CARBLOCK_PUSH__ = { ...(w.__CARBLOCK_PUSH__ ?? {}), firebase: r.data as ConfigPush };
-    return !!configNotificacao();
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data, error } = await supabase.rpc("firebase_web_config" as never);
+    if (error) throw new Error(error.message);
+    const j = data as unknown as ConfigPush | null;
+    if (!j?.apiKey || !j.vapidKey) return null;
+    return j;
   } catch (e) {
     console.error("[push] não foi possível buscar as chaves agora:", e);
-    return false;
+    return null;
   }
 }
 
@@ -143,18 +161,14 @@ export async function ativarNotificacoes(): Promise<{
   }
   let cfg = configNotificacao();
   if (!cfg) {
-    const { pushConfigPublicaFn } = await import("@/lib/api/settings.functions");
-    const r = await pushConfigPublicaFn().catch(() => null);
-    if (r?.data) {
-      await carregarConfigSeFaltar();
-      cfg = configNotificacao();
-    }
-    if (!cfg) {
-      throw new Error(
-        "Não foi possível ativar: " +
-          (r && "motivo" in r && r.motivo ? r.motivo : diagnostico()),
-      );
-    }
+    await carregarConfigSeFaltar();
+    cfg = configNotificacao();
+  }
+  if (!cfg) {
+    throw new Error(
+      "Não foi possível ativar: o sistema não encontrou as chaves do Firebase. " +
+        "Confira em Configurações › Aplicativo se estão salvas.",
+    );
   }
   if (!(await isSupported())) {
     throw new Error("Este navegador não suporta as notificações do Firebase.");
