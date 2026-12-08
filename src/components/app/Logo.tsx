@@ -1,12 +1,13 @@
 /**
  * Marca da CarBlock usada no cabeçalho e no menu.
- * A imagem é a logo oficial da empresa (`/carblock-logo.png`, em public/).
+ * Usa o símbolo da logo (`/carblock-simbolo.png`): em 36px o nome
+dentro da peça quadrada ficaria ilegível, e o nome aparece ao lado.
  */
 export function Logo({ inverted = false }: { inverted?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <img
-        src="/carblock-logo.png"
+        src="/carblock-simbolo.png"
         alt=""
         width={36}
         height={36}

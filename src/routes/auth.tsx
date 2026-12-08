@@ -117,7 +117,7 @@ function AuthPage() {
           <div className="w-full rounded-2xl border border-white/25 bg-white/70 px-6 py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-8">
             <div className="w-full">
           <div className="mb-6 flex items-center gap-2.5">
-            <img src="/carblock-logo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-lg" />
+            <img src="/carblock-simbolo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-lg" />
             <div className="leading-tight">
               <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
