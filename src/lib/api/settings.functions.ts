@@ -268,3 +268,12 @@ export const saveFirebaseWebConfigFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).saveFirebaseWebConfig(context.supabase, data),
     ),
   );
+
+/**
+ * Segunda porta para a configuração do Firebase: a própria página busca as
+ * chaves quando o pacote inicial do HTML veio vazio. São chaves públicas do
+ * app web, e a função do banco não exige login.
+ */
+export const pushConfigPublicaFn = createServerFn({ method: "GET" }).handler(() =>
+  safeOperation(async () => (await import("./settings.server")).lerConfigPublica()),
+);

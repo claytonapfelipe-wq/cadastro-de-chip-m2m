@@ -21,7 +21,7 @@ export function diagnostico(): string {
   if (!w.__CARBLOCK_PUSH__) {
     return (
       "O servidor não entregou a configuração do Firebase nesta página. " +
-      "Costuma ser cache: recarregue com Ctrl+Shift+R (ou aba anônima)."
+      "O sistema vai buscá-la de novo ao ativar as notificações."
     );
   }
   const f = w.__CARBLOCK_PUSH__.firebase;
@@ -59,6 +59,29 @@ export function configNotificacao(): ConfigPush | null {
   return c;
 }
 
+/**
+ * Busca as chaves direto do sistema quando o HTML veio sem elas.
+ *
+ * O pacote inicial pode chegar vazio (é o que acontecia em produção: o
+ * servidor mandava `null`). Em vez de mandar a pessoa recarregar, a página
+ * pede as chaves de novo e guarda. São chaves públicas: não há segredo aqui.
+ */
+export async function carregarConfigSeFaltar(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (configNotificacao()) return true;
+  try {
+    const { pushConfigPublicaFn } = await import("@/lib/api/settings.functions");
+    const r = await pushConfigPublicaFn();
+    if (!r?.data) return false;
+    const w = window as unknown as { __CARBLOCK_PUSH__?: { firebase?: ConfigPush } };
+    w.__CARBLOCK_PUSH__ = { ...(w.__CARBLOCK_PUSH__ ?? {}), firebase: r.data as ConfigPush };
+    return !!configNotificacao();
+  } catch (e) {
+    console.error("[push] não foi possível buscar as chaves agora:", e);
+    return false;
+  }
+}
+
 export function suportaNotificacao(): boolean {
   if (typeof window === "undefined") return false;
   return "serviceWorker" in navigator && "Notification" in window;
@@ -92,6 +115,7 @@ export function tokenGuardado(): string | null {
 
 export async function estadoAtual(): Promise<EstadoNotificacao> {
   if (!suportaNotificacao()) return "indisponivel";
+  if (!configNotificacao()) await carregarConfigSeFaltar();
   if (!configNotificacao()) return "nao_configurado";
   if (typeof Notification !== "undefined" && Notification.permission === "denied") return "bloqueado";
 
@@ -117,9 +141,20 @@ export async function ativarNotificacoes(): Promise<{
       "Este navegador não permite notificações. No iPhone, instale o app na Tela de Início primeiro.",
     );
   }
-  const cfg = configNotificacao();
+  let cfg = configNotificacao();
   if (!cfg) {
-    throw new Error("Não foi possível ativar: " + diagnostico());
+    const { pushConfigPublicaFn } = await import("@/lib/api/settings.functions");
+    const r = await pushConfigPublicaFn().catch(() => null);
+    if (r?.data) {
+      await carregarConfigSeFaltar();
+      cfg = configNotificacao();
+    }
+    if (!cfg) {
+      throw new Error(
+        "Não foi possível ativar: " +
+          (r && "motivo" in r && r.motivo ? r.motivo : diagnostico()),
+      );
+    }
   }
   if (!(await isSupported())) {
     throw new Error("Este navegador não suporta as notificações do Firebase.");

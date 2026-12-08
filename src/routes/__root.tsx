@@ -116,8 +116,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   // público por natureza (apiKey do app web, projeto, senderId, vapidKey);
   // nenhuma chave privada de servidor passa por aqui.
   loader: async () => {
-    const { pushConfig } = await import("@/lib/api/settings.server");
-    return { push: await pushConfig() };
+    try {
+      const { pushConfig } = await import("@/lib/api/settings.server");
+      return { push: await pushConfig() };
+    } catch (e) {
+      // Nunca derruba a página por causa do push: a própria tela de
+      // configurações busca as chaves de novo quando precisar.
+      console.error("[push] pacote inicial falhou:", e instanceof Error ? e.message : e);
+      return { push: null };
+    }
   },
   shellComponent: RootShell,
   component: RootComponent,

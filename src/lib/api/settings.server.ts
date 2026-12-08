@@ -133,26 +133,54 @@ export async function pushConfig() {
   }
 
   // 2) configuração salva no banco pela tela do sistema.
-  //    A Lovable não oferece variáveis de ambiente nesta conta; o endereço e
-  //    a chave pública do projeto já vêm embutidos no próprio cliente, então
-  //    não dependemos de nada externo aqui. São chaves públicas do app web.
+  //
+  // Antes esta leitura usava createClient + rpc. Em produção ela voltava vazia
+  // mesmo com o banco certo (o site servia __CARBLOCK_PUSH__=null), e o botão
+  // de ativar notificações ficava travado. Agora fala direto com a API REST,
+  // que é o mesmo caminho que qualquer navegador usa — se um dia falhar, o
+  // loader do HTML não derruba a página.
+  const { data } = await lerConfigPublica();
+  if (!data) return null;
+  return { firebase: data };
+}
+
+/**
+ * Lê a configuração pública do Firebase direto da API REST do banco.
+ * Nunca lança: quando não consegue, devolve o motivo.
+ */
+export async function lerConfigPublica(): Promise<{
+  data: Record<string, string> | null;
+  motivo?: string;
+}> {
+  const { url, chave } = await conexao();
   try {
-    const { createClient } = await import("@supabase/supabase-js");
-    const { url, chave } = await conexao();
-    const sb = createClient(url, chave, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { apikey: chave } },
+    const r = await fetch(`${url}/rest/v1/rpc/firebase_web_config`, {
+      method: "POST",
+      headers: {
+        apikey: chave,
+        Authorization: `Bearer ${chave}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(8000),
     });
-    const { data, error } = await sb.rpc("firebase_web_public");
-    if (error) {
-      console.error("[push] leitura da configuração falhou:", error.message);
-      return null;
+    if (!r.ok) {
+      const txt = await r.text().catch(() => "");
+      console.error("[push] leitura falhou:", r.status, txt.slice(0, 200));
+      return { data: null, motivo: `O banco respondeu ${r.status} ao pedir as chaves.` };
     }
-    if (!data) return null;
-    return { firebase: data as Record<string, string> };
+    const j = (await r.json()) as Record<string, string> | null;
+    if (!j || !j["apiKey"]) {
+      return {
+        data: null,
+        motivo: "Nenhuma chave salva. Preencha as chaves do aplicativo e clique em Salvar.",
+      };
+    }
+    return { data: j };
   } catch (e) {
-    console.error("[push] erro ao ler configuração:", e instanceof Error ? e.message : e);
-    return null;
+    const motivo = e instanceof Error ? e.message : "falha de rede";
+    console.error("[push] leitura falhou:", motivo);
+    return { data: null, motivo: `O servidor não alcançou o banco: ${motivo}` };
   }
 }
 

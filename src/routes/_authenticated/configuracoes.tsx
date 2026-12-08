@@ -40,8 +40,11 @@ import {
   estadoAtual,
   suportaNotificacao,
   diagnostico,
+  carregarConfigSeFaltar,
   type EstadoNotificacao,
 } from "@/lib/notifications";
+import { toast } from "sonner";
+import { pushConfigPublicaFn } from "@/lib/api/settings.functions";
 import type { Settings } from "@/lib/api/settings.server";
 import { can } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -589,6 +592,8 @@ function CartaoAparelho() {
     ligado: "Este aparelho recebe os avisos do sistema.",
   };
 
+  const [buscando, setBuscando] = useState(false);
+
   const ehIOS = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
   const instalado =
     typeof window !== "undefined" &&
@@ -614,8 +619,31 @@ function CartaoAparelho() {
           </div>
         )}
         {estado === "nao_configurado" && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-            {diagnostico()}
+          <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            <p>{diagnostico()}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={buscando}
+              onClick={async () => {
+                setBuscando(true);
+                const achou = await carregarConfigSeFaltar();
+                setBuscando(false);
+                if (achou) {
+                  setEstado(await estadoAtual());
+                  toast.success("Chaves carregadas neste aparelho. Agora dá para ativar.");
+                } else {
+                  const r = await pushConfigPublicaFn().catch(() => null);
+                  toast.error(
+                    r && "motivo" in r && r.motivo
+                      ? r.motivo
+                      : "O sistema não encontrou as chaves. Confira em Configurações › Aplicativo.",
+                  );
+                }
+              }}
+            >
+              {buscando ? "Buscando…" : "Buscar as chaves de novo"}
+            </Button>
           </div>
         )}
         <div className="flex gap-2">
