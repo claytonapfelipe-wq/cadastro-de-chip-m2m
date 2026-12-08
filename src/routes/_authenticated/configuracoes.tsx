@@ -463,8 +463,9 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
             onChange={(e) => s.set({ projeto: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">
-            Só o nome. As chaves do aplicativo (apiKey, senderId, vapidKey) vão nas variáveis do
-            servidor, nunca no banco.
+            Só o nome do projeto. As chaves do aplicativo (apiKey, senderId, chave VAPID) ficam
+            guardadas no próprio sistema, no cadastro acima — elas são públicas e o navegador
+            precisa delas para receber os avisos.
           </p>
         </div>
         <Linha
