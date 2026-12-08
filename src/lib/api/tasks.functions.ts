@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { safeOperation } from "./customers.functions";
 
 export const taskFilterSchema = z.object({
-  situacao: z.enum(["abertas", "concluidas", "todas"]).default("abertas"),
+  situacao: z.enum(["abertas", "concluidas", "todas", "minhas"]).default("abertas"),
 });
 
 export const myTasksFn = createServerFn({ method: "GET" })
@@ -24,7 +24,8 @@ export const saveTaskSchema = z.object({
     .enum(["conferir_cancelamento", "conferir_ativacao", "conferir_reativacao", "manual"])
     .default("manual"),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data.").optional(),
-  assigned_to: z.string().uuid("Escolha o responsável."),
+  // Opcional: no modelo de equipe a tarefa não tem dono fixo.
+  assigned_to: z.string().uuid().optional(),
   chip_id: z.string().uuid().optional(),
 });
 
@@ -91,4 +92,25 @@ export const teamFn = createServerFn({ method: "GET" })
         role: ((p.user_roles as unknown as { role: string }[])?.[0]?.role ?? "colaborador") as string,
       })) as TeamMember[];
     }),
+  );
+
+
+export const taskIdSchema = z.object({ id: z.string().uuid() });
+
+export const claimTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskIdSchema>) => taskIdSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).claimTask(context.supabase, context.userId, data.id),
+    ),
+  );
+
+export const releaseTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskIdSchema>) => taskIdSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).releaseTask(context.supabase, context.userId, data.id),
+    ),
   );

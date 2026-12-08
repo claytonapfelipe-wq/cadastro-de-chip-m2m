@@ -12,9 +12,19 @@ import {
   RotateCcw,
   ListChecks,
   Plus,
+  Hand,
+  Users,
+  Undo2,
 } from "lucide-react";
-import { myTasksFn, setTaskStatusFn, syncTasksFn, saveTaskFn, taskFilterSchema } from "@/lib/api/tasks.functions";
-import { teamFn } from "@/lib/api/tasks.functions";
+import {
+  myTasksFn,
+  setTaskStatusFn,
+  syncTasksFn,
+  saveTaskFn,
+  claimTaskFn,
+  releaseTaskFn,
+  taskFilterSchema,
+} from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,18 +70,24 @@ const TIPO: Record<string, { label: string; Icon: typeof PhoneCall; cor: string 
 };
 
 export function Tarefas() {
-  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const qc = useQueryClient();
   const myTasks = useServerFn(myTasksFn);
   const setStatus = useServerFn(setTaskStatusFn);
   const sync = useServerFn(syncTasksFn);
   const saveTask = useServerFn(saveTaskFn);
+  const claim = useServerFn(claimTaskFn);
+  const release = useServerFn(releaseTaskFn);
 
-  const [situacao, setSituacao] = useState<"abertas" | "concluidas" | "todas">("abertas");
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+  const [situacao, setSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas">(
+    "abertas",
+  );
   const [concluir, setConcluir] = useState<{ id: string; title: string } | null>(null);
   const [nota, setNota] = useState("");
   const [nova, setNova] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: ["tarefas", situacao],
@@ -79,29 +95,52 @@ export function Tarefas() {
     refetchInterval: 60_000,
   });
 
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["tarefas"] });
+    qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
+  };
+
   const mStatus = useMutation({
     mutationFn: (v: { id: string; status: "concluida" | "pendente"; note?: string }) =>
       setStatus({ data: v }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tarefas"] });
-      qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
+      recarregar();
       setConcluir(null);
       setNota("");
+      setErro(null);
     },
+    onError: (e: Error) => setErro(e.message),
+  });
+
+  const mClaim = useMutation({
+    mutationFn: (id: string) => claim({ data: { id } }),
+    onSuccess: (r) => {
+      recarregar();
+      setErro(null);
+      if (r?.anterior) {
+        setAviso(`${r.anterior} estava com esta pendência. Agora está com você — o sistema registrou a troca.`);
+      }
+    },
+    onError: (e: Error) => setErro(e.message),
+  });
+
+  const mRelease = useMutation({
+    mutationFn: (id: string) => release({ data: { id } }),
+    onSuccess: () => recarregar(),
     onError: (e: Error) => setErro(e.message),
   });
 
   const mSync = useMutation({
     mutationFn: () => sync({}),
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["tarefas"] });
-      qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
-      if (!r.criadas) setErro(null);
+    onSuccess: () => {
+      recarregar();
+      setErro(null);
     },
     onError: (e: Error) => setErro(e.message),
   });
 
   const c = q.data?.counts;
+  const n = (k: string) => (c as unknown as Record<string, number>)?.[k] ?? 0;
 
   return (
     <div className="space-y-6">
@@ -112,7 +151,7 @@ export function Tarefas() {
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">Tarefas do dia</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            O que precisa ser conferido hoje: cancelamentos, ativações e reativações.
+            O quadro é da equipe: qualquer um pode assumir e concluir. O sistema registra quem fez.
           </p>
         </div>
         <div className="flex gap-2">
@@ -128,17 +167,32 @@ export function Tarefas() {
       </div>
 
       {erro && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
           {erro}
+        </div>
+      )}
+
+      {aviso && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-lg border bg-accent/40 p-3 text-sm"
+        >
+          <span>{aviso}</span>
+          <button className="text-xs text-muted-foreground underline" onClick={() => setAviso(null)}>
+            fechar
+          </button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { k: "pendentes", label: "Pendentes", Icon: ClipboardList, cls: "" },
-          { k: "hoje", label: "Para hoje", Icon: Clock, cls: "text-primary" },
+          { k: "pendentes", label: "Na equipe", Icon: Users, cls: "" },
+          { k: "sem_dono", label: "Sem dono ainda", Icon: Hand, cls: "text-primary" },
+          { k: "comigo", label: "Comigo", Icon: ClipboardList, cls: "" },
           { k: "atrasadas", label: "Atrasadas", Icon: AlertTriangle, cls: "text-destructive" },
-          { k: "concluidas_hoje", label: "Concluídas hoje", Icon: CheckCircle2, cls: "text-green-600" },
         ].map(({ k, label, Icon, cls }) => (
           <Card key={k}>
             <CardContent className="p-4">
@@ -147,25 +201,32 @@ export function Tarefas() {
                 <Icon className={"h-4 w-4 " + (cls || "text-muted-foreground")} />
               </div>
               <div className="mt-2 text-3xl font-bold tabular-nums">
-                {q.isPending ? "—" : ((c as never as Record<string, number>)?.[k] ?? 0)}
+                {q.isPending ? "—" : n(k)}
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Label className="text-sm text-muted-foreground">Mostrar</Label>
         <Select value={situacao} onValueChange={(v) => setSituacao(v as never)}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger className="w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="abertas">Abertas</SelectItem>
+            <SelectItem value="abertas">Todas abertas (equipe)</SelectItem>
+            <SelectItem value="minhas">Só comigo</SelectItem>
             <SelectItem value="concluidas">Concluídas</SelectItem>
-            <SelectItem value="todas">Todas</SelectItem>
+            <SelectItem value="todas">Tudo</SelectItem>
           </SelectContent>
         </Select>
+        {!q.isPending && n("concluidas_hoje") > 0 && (
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4 text-green-600" />
+            {n("concluidas_hoje")} concluída(s) hoje pela equipe
+          </span>
+        )}
       </div>
 
       {q.isPending ? (
@@ -181,7 +242,9 @@ export function Tarefas() {
         <Card>
           <CardContent className="py-14 text-center">
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-green-600" />
-            <p className="font-semibold">Nenhuma tarefa {situacao === "abertas" ? "aberta" : "aqui"}</p>
+            <p className="font-semibold">
+              {situacao === "abertas" ? "Nenhuma tarefa em aberto" : "Nada aqui"}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {situacao === "abertas"
                 ? "Use “Gerar tarefas de hoje” para trazer as linhas que precisam de conferência."
@@ -210,6 +273,9 @@ export function Tarefas() {
                           Concluída
                         </Badge>
                       )}
+                      {t.claimed_by_me && t.status === "pendente" && (
+                        <Badge className="bg-primary">Com você</Badge>
+                      )}
                     </div>
                     {t.detail && (
                       <p className="mt-0.5 text-sm text-muted-foreground">{t.detail}</p>
@@ -217,24 +283,60 @@ export function Tarefas() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t.carrier_name ? t.carrier_name + " · " : ""}
                       vence {formatLocalDate(t.due_date)}
-                      {t.assigned_name ? " · " + t.assigned_name : ""}
+                      {t.claimed_name && t.status === "pendente"
+                        ? " · com " + t.claimed_name
+                        : ""}
+                      {t.status === "concluida" && t.done_by_name
+                        ? " · concluída por " + t.done_by_name
+                        : ""}
                       {t.done_note ? " · “" + t.done_note + "”" : ""}
                     </p>
                   </div>
-                  {t.status === "pendente" ? (
-                    <Button size="sm" onClick={() => setConcluir({ id: t.id, title: t.title })}>
-                      <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => mStatus.mutate({ id: t.id, status: "pendente" })}
-                      disabled={mStatus.isPending}
-                    >
-                      Reabrir
-                    </Button>
-                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    {t.status === "pendente" ? (
+                      <>
+                        {t.claimed_by_me ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => mRelease.mutate(t.id)}
+                            disabled={mRelease.isPending}
+                            title="Deixar para a equipe"
+                          >
+                            <Undo2 className="mr-1.5 h-4 w-4" /> Devolver
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => mClaim.mutate(t.id)}
+                            disabled={mClaim.isPending}
+                            title={
+                              t.claimed_by && !t.claimed_by_me
+                                ? `Está com ${t.claimed_name}. Assumir mesmo assim.`
+                                : "Assumir esta pendência"
+                            }
+                          >
+                            <Hand className="mr-1.5 h-4 w-4" />
+                            {t.claimed_by && !t.claimed_by_me ? "Assumir de " + (t.claimed_name ?? "") : "Assumir"}
+                          </Button>
+                        )}
+                        <Button size="sm" onClick={() => setConcluir({ id: t.id, title: t.title })}>
+                          <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => mStatus.mutate({ id: t.id, status: "pendente" })}
+                        disabled={mStatus.isPending}
+                      >
+                        Reabrir
+                      </Button>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -242,7 +344,6 @@ export function Tarefas() {
         </div>
       )}
 
-      {/* concluir com observação */}
       <Dialog open={!!concluir} onOpenChange={(o) => !o && setConcluir(null)}>
         <DialogContent>
           <DialogHeader>
@@ -258,6 +359,9 @@ export function Tarefas() {
               placeholder="Ex.: confirmado com a operadora, linha cancelada."
               onChange={(e) => setNota(e.target.value)}
             />
+            <p className="text-xs text-muted-foreground">
+              O sistema registra seu nome como quem concluiu.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConcluir(null)}>
@@ -275,14 +379,22 @@ export function Tarefas() {
         </DialogContent>
       </Dialog>
 
-      {q.data?.is_admin && <NovaTarefa open={nova} onOpenChange={setNova} onSaved={() => {
-        qc.invalidateQueries({ queryKey: ["tarefas"] });
-        setNova(false);
-      }} saveTask={saveTask} />}
+      {q.data?.is_admin && (
+        <NovaTarefa
+          open={nova}
+          onOpenChange={setNova}
+          onSaved={() => {
+            recarregar();
+            setNova(false);
+          }}
+          saveTask={saveTask}
+        />
+      )}
     </div>
   );
 }
 
+/** Tarefa manual: entra no quadro da equipe, sem dono fixo. */
 export function NovaTarefa({
   open,
   onOpenChange,
@@ -296,22 +408,14 @@ export function NovaTarefa({
 }) {
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
-  const [responsavel, setResponsavel] = useState("");
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  const equipe = useServerFn(teamFn);
-  const t = useQuery({ queryKey: ["equipe"], queryFn: () => equipe({}), enabled: open });
 
   const m = useMutation({
     mutationFn: () =>
       saveTask({
-        data: {
-          title,
-          detail: detail || undefined,
-          kind: "manual",
-          assigned_to: responsavel,
-          due_date: hoje,
-        },
+        data: { title, detail: detail || undefined, kind: "manual", due_date: hoje },
       }),
     onSuccess: () => {
       setTitle("");
@@ -326,8 +430,10 @@ export function NovaTarefa({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nova tarefa</DialogTitle>
-          <DialogDescription>Ela aparece no painel de quem for responsável.</DialogDescription>
+          <DialogTitle>Nova tarefa da equipe</DialogTitle>
+          <DialogDescription>
+            Aparece no quadro de todos. Qualquer colaborador pode assumir e concluir.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -340,21 +446,6 @@ export function NovaTarefa({
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Responsável</Label>
-            <Select value={responsavel} onValueChange={setResponsavel}>
-              <SelectTrigger>
-                <SelectValue placeholder="Escolha quem vai fazer" />
-              </SelectTrigger>
-              <SelectContent>
-                {(t.data ?? []).map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.full_name} @{p.username}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
             <Label htmlFor="t-detail">Detalhe (opcional)</Label>
             <Input id="t-detail" value={detail} onChange={(e) => setDetail(e.target.value)} />
           </div>
@@ -364,7 +455,7 @@ export function NovaTarefa({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={() => m.mutate()} disabled={m.isPending || title.trim().length < 3 || !responsavel}>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || title.trim().length < 3}>
             {m.isPending ? "Salvando…" : "Criar"}
           </Button>
         </DialogFooter>

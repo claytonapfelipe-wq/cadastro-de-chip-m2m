@@ -214,8 +214,13 @@ export function StockAlertBell() {
               <ListChecks className="h-4 w-4 shrink-0 text-primary" />
               <span className="flex-1">
                 <span className="font-medium">
-                  {tarefas.data?.pendentes} tarefa(s) do dia em aberto
+                  {tarefas.data?.pendentes} tarefa(s) da equipe em aberto
                 </span>
+                {(tarefas.data?.sem_dono ?? 0) > 0 && (
+                  <span className="block text-xs text-primary">
+                    {tarefas.data?.sem_dono} ainda sem dono — qualquer um pode assumir
+                  </span>
+                )}
                 {(tarefas.data?.atrasadas ?? 0) > 0 && (
                   <span className="block text-xs text-destructive">
                     {tarefas.data?.atrasadas} atrasada(s)

@@ -16,11 +16,14 @@ describe("central de tarefas", () => {
     expect(() => taskFilterSchema.parse({ situacao: "arquivadas" })).toThrow();
   });
 
-  it("exige título com pelo menos 3 letras e responsável", () => {
-    expect(() =>
-      saveTaskSchema.parse({ title: "ab", assigned_to: "00000000-0000-0000-0000-000000000000" }),
-    ).toThrow();
-    expect(() => saveTaskSchema.parse({ title: "Ligar para a Meta" })).toThrow();
+  it("exige título com pelo menos 3 letras", () => {
+    expect(() => saveTaskSchema.parse({ title: "ab" })).toThrow();
+  });
+
+  it("não exige responsável: a tarefa é da equipe", () => {
+    // Decisão do dono (08/12/2026): qualquer colaborador assume a pendência.
+    const t = saveTaskSchema.parse({ title: "Ligar para a Meta" });
+    expect(t.assigned_to).toBeUndefined();
   });
 
   it("aceita tarefa manual completa", () => {
@@ -42,7 +45,6 @@ describe("central de tarefas", () => {
       const t = saveTaskSchema.parse({
         title: "Conferir linha",
         kind,
-        assigned_to: "11111111-1111-4111-8111-111111111111",
       });
       expect(t.kind).toBe(kind);
     }
@@ -52,7 +54,6 @@ describe("central de tarefas", () => {
     expect(() =>
       saveTaskSchema.parse({
         title: "Conferir",
-        assigned_to: "11111111-1111-4111-8111-111111111111",
         due_date: "08/12/2026",
       }),
     ).toThrow();

@@ -26,11 +26,24 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
       done_note: string | null;
       assigned_name: string | null;
       assigned_to: string | null;
+      claimed_by: string | null;
+      claimed_name: string | null;
+      claimed_by_me: boolean;
+      done_by: string | null;
+      done_by_name: string | null;
+      done_at: string | null;
       iccid: string | null;
       msisdn: string | null;
       carrier_name: string | null;
     }[];
-    counts: { pendentes: number; atrasadas: number; hoje: number; concluidas_hoje: number };
+    counts: {
+      pendentes: number;
+      atrasadas: number;
+      hoje: number;
+      comigo: number;
+      sem_dono: number;
+      concluidas_hoje: number;
+    };
     is_admin: boolean;
   };
 }
@@ -73,6 +86,27 @@ export async function taskBadge(caller: DB) {
     p_filter: { situacao: "abertas" },
   } as never);
   if (error) fail(error);
-  const r = data as unknown as { counts: { pendentes: number; atrasadas: number } };
+  const r = data as unknown as {
+    counts: { pendentes: number; atrasadas: number; sem_dono: number; comigo: number };
+  };
   return r.counts;
+}
+
+
+/** Assume a pendência para si (sem concluir). Qualquer colaborador pode. */
+export async function claimTask(caller: DB, userId: string, id: string) {
+  const { data, error } = await caller.rpc("claim_task" as never, {
+    p_id: id,
+    p_actor: userId,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { anterior: string | null };
+}
+
+export async function releaseTask(caller: DB, userId: string, id: string) {
+  const { error } = await caller.rpc("release_task" as never, {
+    p_id: id,
+    p_actor: userId,
+  } as never);
+  if (error) fail(error);
 }

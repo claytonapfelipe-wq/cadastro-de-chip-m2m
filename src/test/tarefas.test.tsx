@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   setStatus: vi.fn(),
   sync: vi.fn(),
   save: vi.fn(),
-  team: vi.fn(),
+  claim: vi.fn(),
+  release: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
@@ -20,10 +21,9 @@ vi.mock("@/lib/api/tasks.functions", () => ({
   setTaskStatusFn: mocks.setStatus,
   syncTasksFn: mocks.sync,
   saveTaskFn: mocks.save,
-  teamFn: mocks.team,
-  taskFilterSchema: {
-    parse: (v: { situacao?: string }) => ({ situacao: v.situacao ?? "abertas" }),
-  },
+  claimTaskFn: mocks.claim,
+  releaseTaskFn: mocks.release,
+  taskFilterSchema: { parse: (v: { situacao?: string }) => ({ situacao: v.situacao ?? "abertas" }) },
 }));
 
 import { Tarefas } from "@/routes/_authenticated/tarefas";
@@ -44,62 +44,81 @@ const tarefa = (over: Record<string, unknown> = {}) => ({
   due_date: "2026-12-08",
   chip_id: null,
   done_note: null,
-  assigned_name: "Clayton",
+  assigned_name: null,
   assigned_to: null,
+  claimed_by: null,
+  claimed_name: null,
+  claimed_by_me: false,
+  done_by: null,
+  done_by_name: null,
+  done_at: null,
   iccid: null,
   msisdn: null,
   carrier_name: "Vivo",
   ...over,
 });
 
-describe("central de tarefas", () => {
-  it("mostra as tarefas abertas com o tipo e a operadora", async () => {
+describe("tarefas da equipe", () => {
+  it("mostra a tarefa a todos, sem dono fixo, com botão de assumir", async () => {
     mocks.myTasks.mockResolvedValue({
       rows: [tarefa()],
-      counts: { pendentes: 1, atrasadas: 0, hoje: 1, concluidas_hoje: 3 },
+      counts: { pendentes: 1, atrasadas: 0, hoje: 1, comigo: 0, sem_dono: 1, concluidas_hoje: 3 },
       is_admin: false,
     });
 
     montar(<Tarefas />);
 
     expect(await screen.findByText(/Conferir cancelamento: 5511999990000/)).toBeTruthy();
-    expect(screen.getByText("Cancelamento")).toBeTruthy();
-    expect(screen.getByText("Vivo", { exact: false })).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("Assumir")).toBeTruthy();
+    expect(screen.getByText("Concluir")).toBeTruthy();
   });
 
-  it("quando não há tarefa, explica como gerar", async () => {
+  it("mostra com quem está a pendência quando já foi assumida", async () => {
     mocks.myTasks.mockResolvedValue({
-      rows: [],
-      counts: { pendentes: 0, atrasadas: 0, hoje: 0, concluidas_hoje: 0 },
+      rows: [tarefa({ claimed_by: "x", claimed_name: "Suellyn Alves" })],
+      counts: { pendentes: 1, atrasadas: 0, hoje: 1, comigo: 0, sem_dono: 0, concluidas_hoje: 0 },
       is_admin: false,
     });
 
     montar(<Tarefas />);
-
-    expect(await screen.findByText(/Nenhuma tarefa aberta/)).toBeTruthy();
-    expect(screen.getAllByText(/Gerar tarefas de hoje/).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/com Suellyn Alves/)).toBeTruthy();
   });
 
-  it("mostra o botão de criar apenas para administrador", async () => {
+  it("quando é minha, oferece devolver e não assumir", async () => {
     mocks.myTasks.mockResolvedValue({
-      rows: [],
-      counts: { pendentes: 0, atrasadas: 0, hoje: 0, concluidas_hoje: 0 },
-      is_admin: true,
-    });
-
-    montar(<Tarefas />);
-    expect(await screen.findByText("Nova tarefa")).toBeTruthy();
-  });
-
-  it("marca a tarefa atrasada", async () => {
-    mocks.myTasks.mockResolvedValue({
-      rows: [tarefa({ due_date: "2020-01-01" })],
-      counts: { pendentes: 1, atrasadas: 1, hoje: 0, concluidas_hoje: 0 },
+      rows: [tarefa({ claimed_by_me: true, claimed_by: "eu", claimed_name: "Eu" })],
+      counts: { pendentes: 1, atrasadas: 0, hoje: 1, comigo: 1, sem_dono: 0, concluidas_hoje: 0 },
       is_admin: false,
     });
 
     montar(<Tarefas />);
-    expect(await screen.findByText("Atrasada")).toBeTruthy();
+    expect(await screen.findByText("Devolver")).toBeTruthy();
+    expect(screen.queryByText("Assumir")).toBeNull();
+    expect(screen.getByText("Com você")).toBeTruthy();
+  });
+
+  it("registra quem concluiu", async () => {
+    mocks.myTasks.mockResolvedValue({
+      rows: [
+        tarefa({ status: "concluida", done_by_name: "Arthur Rodrigues Felipe", claimed_name: null }),
+      ],
+      counts: { pendentes: 0, atrasadas: 0, hoje: 0, comigo: 0, sem_dono: 0, concluidas_hoje: 1 },
+      is_admin: false,
+    });
+
+    montar(<Tarefas />);
+    expect(await screen.findByText(/concluída por Arthur Rodrigues Felipe/)).toBeTruthy();
+  });
+
+  it("colaborador vê o quadro da equipe, sem botão de criar", async () => {
+    mocks.myTasks.mockResolvedValue({
+      rows: [],
+      counts: { pendentes: 0, atrasadas: 0, hoje: 0, comigo: 0, sem_dono: 0, concluidas_hoje: 0 },
+      is_admin: false,
+    });
+
+    montar(<Tarefas />);
+    expect(await screen.findByText(/Nenhuma tarefa em aberto/)).toBeTruthy();
+    expect(screen.queryByText("Nova tarefa")).toBeNull();
   });
 });
