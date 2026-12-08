@@ -47,6 +47,7 @@ export async function checkEmailSetup(caller: DB) {
     ok: boolean;
     remetente: string | null;
     envio_instalado: boolean;
+    chave_configurada: boolean;
     avisos: string[];
   };
 }
@@ -108,5 +109,33 @@ export async function pushConfig() {
       appId: appId ?? "",
       vapidKey,
     },
+  };
+}
+
+
+/** Guarda a chave do serviço de e-mail no cofre do banco (nunca em tabela). */
+export async function setEmailSecret(caller: DB, secret: string) {
+  const { error } = await caller.rpc("set_email_provider_secret" as never, {
+    p_secret: secret,
+  } as never);
+  if (error) fail(error);
+}
+
+export async function emailReach(caller: DB) {
+  const { data, error } = await caller.rpc("notification_reach" as never);
+  if (error) fail(error);
+  return data as unknown as { colaboradores: number; com_email: number; com_aparelho: number };
+}
+
+/** Dispara o resumo do dia para todos os colaboradores ativos. */
+export async function sendDailyDigest(caller: DB, userId: string) {
+  const { data, error } = await caller.rpc("daily_digest" as never, {
+    p_actor: userId,
+  } as never);
+  if (error) fail(error);
+  const fila = await caller.rpc("dispatch_email_queue" as never, { p_limit: 50 } as never);
+  return {
+    ...(data as unknown as { enviadas: number; motivo?: string }),
+    disparo: fila.data,
   };
 }

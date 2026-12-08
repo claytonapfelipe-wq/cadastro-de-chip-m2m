@@ -71,3 +71,31 @@ export const listDevicesFn = createServerFn({ method: "GET" })
   .handler(({ context }) =>
     safeOperation(async () => (await import("./settings.server")).listDevices(context.supabase)),
   );
+
+
+export const setEmailSecretFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { secret: string }) => {
+    const secret = String(i?.secret ?? "").trim();
+    if (secret.length < 10) throw new Error("A chave parece curta demais. Confira e cole de novo.");
+    return { secret };
+  })
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).setEmailSecret(context.supabase, data.secret),
+    ),
+  );
+
+export const emailReachFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./settings.server")).emailReach(context.supabase)),
+  );
+
+export const sendDigestFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).sendDailyDigest(context.supabase, context.userId),
+    ),
+  );

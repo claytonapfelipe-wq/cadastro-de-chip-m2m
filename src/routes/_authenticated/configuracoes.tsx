@@ -17,6 +17,9 @@ import {
   saveSettingsFn,
   checkEmailFn,
   listDevicesFn,
+  emailReachFn,
+  setEmailSecretFn,
+  sendDigestFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -264,10 +267,66 @@ function AbaNotificacoes({ value }: { value: Settings["notificacoes"] }) {
 function AbaEmail({ value }: { value: Settings["email"] }) {
   const s = useSalvar("email", value);
   const check = useServerFn(checkEmailFn);
+  const reachFn = useServerFn(emailReachFn);
+  const setSecret = useServerFn(setEmailSecretFn);
+  const sendDigest = useServerFn(sendDigestFn);
+  const qc = useQueryClient();
+  const [chave, setChave] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
   const q = useQuery({ queryKey: ["email-check"], queryFn: () => check({}) });
+  const alcance = useQuery({ queryKey: ["email-reach"], queryFn: () => reachFn({}) });
+
+  const mChave = useMutation({
+    mutationFn: () => setSecret({ data: { secret: chave } }),
+    onSuccess: () => {
+      setChave("");
+      setMsg("Chave guardada no cofre do banco. Ela não volta a ser exibida.");
+      qc.invalidateQueries({ queryKey: ["email-check"] });
+    },
+    onError: (e: Error) => setMsg(e.message),
+  });
+
+  const mDigest = useMutation({
+    mutationFn: () => sendDigest({}),
+    onSuccess: (r) =>
+      setMsg(
+        r.enviadas
+          ? `Resumo do dia enviado para ${r.enviadas} colaborador(es).`
+          : r.motivo ?? "Nada a enviar agora.",
+      ),
+    onError: (e: Error) => setMsg(e.message),
+  });
 
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Quem recebe</CardTitle>
+          <CardDescription>
+            Todo aviso do sistema vai para todos os colaboradores com acesso liberado.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {alcance.isPending ? (
+            <Spinner label="Contando…" />
+          ) : (
+            <div className="grid grid-cols-3 gap-3 text-center">
+              {[
+                { n: alcance.data?.colaboradores ?? 0, l: "colaboradores ativos" },
+                { n: alcance.data?.com_email ?? 0, l: "com e-mail cadastrado" },
+                { n: alcance.data?.com_aparelho ?? 0, l: "com aparelho autorizado" },
+              ].map(({ n, l }) => (
+                <div key={l} className="rounded-lg border p-3">
+                  <div className="text-2xl font-bold tabular-nums">{n}</div>
+                  <div className="text-xs text-muted-foreground">{l}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <Secao
         titulo="E-mail da CarBlock"
         descricao="Como o sistema se apresenta quando envia e-mail aos colaboradores."
@@ -286,8 +345,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
             onChange={(e) => s.set({ remetente: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">
-            Precisa ser um endereço que a CarBlock controla. O serviço de envio confirma que ele
-            existe antes de mandar.
+            Precisa ser um endereço que a CarBlock controla, já verificado no serviço de envio.
           </p>
         </div>
         <div className="space-y-1.5">
@@ -310,16 +368,48 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Situação do envio</CardTitle>
-          <CardDescription>Confere se as peças do envio estão no lugar.</CardDescription>
+          <CardTitle className="text-base">Chave do serviço de e-mail</CardTitle>
+          <CardDescription>
+            Fica guardada no cofre do banco. Depois de colada, não é exibida de novo.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="chave">Chave da API</Label>
+            <Input
+              id="chave"
+              type="password"
+              autoComplete="off"
+              placeholder="cole aqui a chave"
+              value={chave}
+              onChange={(e) => setChave(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => mChave.mutate()} disabled={mChave.isPending || chave.length < 10}>
+              {mChave.isPending ? "Guardando…" : "Guardar chave"}
+            </Button>
+            {q.data?.chave_configurada ? (
+              <Badge className="bg-green-600">Chave já guardada</Badge>
+            ) : (
+              <Badge variant="secondary">Sem chave</Badge>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Situação do envio</CardTitle>
+          <CardDescription>Confere se as peças estão no lugar antes de disparar.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
           {q.isPending ? (
             <Spinner label="Verificando…" />
           ) : q.isError ? (
             <p className="text-sm text-destructive">{(q.error as Error).message}</p>
           ) : (
-            <div className="space-y-2">
+            <>
               <div className="flex items-center gap-2">
                 {q.data.ok ? (
                   <Badge className="bg-green-600">Pronto para enviar</Badge>
@@ -334,11 +424,19 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
                   • {a}
                 </p>
               ))}
-              <p className="pt-2 text-xs text-muted-foreground">
-                O disparo automático diário roda no servidor. Enquanto a chave do serviço de envio
-                não estiver configurada, o sistema não manda e-mail — e diz isso aqui, em vez de
-                falhar em silêncio.
-              </p>
+              <Button
+                variant="outline"
+                onClick={() => mDigest.mutate()}
+                disabled={mDigest.isPending || !q.data.ok}
+              >
+                <Send className="mr-1.5 h-4 w-4" />
+                {mDigest.isPending ? "Enviando…" : "Enviar resumo de hoje agora"}
+              </Button>
+            </>
+          )}
+          {msg && (
+            <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
+              {msg}
             </div>
           )}
         </CardContent>
