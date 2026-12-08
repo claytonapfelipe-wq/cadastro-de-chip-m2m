@@ -249,23 +249,28 @@ export async function updateUser(
   if (input.password) authPatch.password = input.password;
   if (Object.keys(authPatch).length) {
     const { error } = await admin.auth.admin.updateUserById(input.id, authPatch);
-    if (error) throw new AppError("Não foi possível atualizar as credenciais da conta.");
+    if (error) throw new AppError(`Não foi possível atualizar as credenciais da conta: ${error.message}`);
   }
   const { error: pe } = await admin
     .from("profiles")
     .update({ username: input.username, full_name: input.full_name, email: input.email })
     .eq("id", input.id);
-  if (pe) throw new AppError("Não foi possível atualizar o perfil.");
+  if (pe) throw new AppError(`Não foi possível atualizar o perfil: ${pe.message}`);
   if (input.cpf && input.cpf !== ((before as { cpf?: string | null }).cpf ?? "")) {
     const { error: ce } = await admin.rpc("set_user_cpf" as never, { p_user_id: input.id, p_cpf: input.cpf } as never);
-    if (ce) throw new AppError("Não foi possível salvar o CPF.");
+    if (ce) {
+      // A causa real do banco vai para a tela. Antes virava sempre
+      // "Nao foi possivel salvar o CPF" e o motivo se perdia.
+      console.error("[usuarios] cpf:", ce.code, ce.message, ce.details);
+      throw new AppError(`Não foi possível salvar o CPF: ${ce.message || "erro desconhecido no banco."}`);
+    }
   }
   if (input.role !== before.role) {
     const { error: re } = await admin
       .from("user_roles")
       .update({ role: input.role })
       .eq("user_id", input.id);
-    if (re) throw new AppError("Não foi possível atualizar o perfil de acesso.");
+    if (re) throw new AppError(`Não foi possível atualizar o perfil de acesso: ${re.message}`);
   }
   const after = await snapshot(admin, input.id);
   await audit(admin, {
