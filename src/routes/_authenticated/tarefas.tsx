@@ -15,6 +15,7 @@ import {
   Hand,
   Users,
   Undo2,
+  CalendarClock,
 } from "lucide-react";
 import {
   myTasksFn,
@@ -47,6 +48,8 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { formatLocalDate } from "@/lib/chip-rules";
+import { jornadaHojeFn } from "@/lib/api/tasks.functions";
+import { Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/tarefas")({
   head: () => ({
@@ -88,6 +91,9 @@ export function Tarefas() {
   const [nova, setNova] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+
+  const jornadaFn = useServerFn(jornadaHojeFn);
+  const jornada = useQuery({ queryKey: ["jornada"], queryFn: () => jornadaFn({}), refetchInterval: 300000 });
 
   const q = useQuery({
     queryKey: ["tarefas", situacao],
@@ -158,6 +164,11 @@ export function Tarefas() {
           <Button variant="outline" onClick={() => mSync.mutate()} disabled={mSync.isPending}>
             {mSync.isPending ? "Gerando…" : "Gerar tarefas de hoje"}
           </Button>
+          <Button variant="outline" asChild>
+            <Link to="/agenda">
+              <CalendarClock className="mr-1.5 h-4 w-4" /> Minha agenda
+            </Link>
+          </Button>
           {q.data?.is_admin && (
             <Button onClick={() => setNova(true)}>
               <Plus className="mr-1.5 h-4 w-4" /> Nova tarefa
@@ -165,6 +176,27 @@ export function Tarefas() {
           )}
         </div>
       </div>
+
+      {jornada.data && !jornada.data.pode_gerar_tarefa && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <strong>
+            {jornada.data.feriado
+              ? "Hoje é feriado: " + jornada.data.feriado + "."
+              : jornada.data.dia_util
+                ? "Fora do horário de geração (9h às 17h)."
+                : "Hoje é " + (jornada.data.dia_util ? "dia útil" : "fim de semana") + "."}
+          </strong>{" "}
+          As tarefas automáticas nascem no próximo dia útil às 9h. Sua agenda pessoal continua
+          funcionando normalmente.
+        </div>
+      )}
+
+      {jornada.data?.pode_gerar_tarefa && (
+        <p className="text-xs text-muted-foreground">
+          Expediente: 9h às 13h e 14h às 18h · tarefas geradas até as 17h, para dar tempo de
+          resolver no mesmo dia.
+        </p>
+      )}
 
       {erro && (
         <div

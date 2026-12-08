@@ -110,3 +110,79 @@ export async function releaseTask(caller: DB, userId: string, id: string) {
   } as never);
   if (error) fail(error);
 }
+
+/* ---------------------------------------------------------------------
+ * Tarefas pessoais: lembretes e rotinas de cada colaborador
+ * ------------------------------------------------------------------- */
+
+export async function myPersonalTasks(caller: DB, incluirConcluidas = false) {
+  const { data, error } = await caller.rpc("my_personal_tasks" as never, {
+    p_incluir_concluidas: incluirConcluidas,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as {
+    id: string;
+    title: string;
+    detail: string | null;
+    due_date: string;
+    status: string;
+    repeat_kind: "uma_vez" | "semanal" | "mensal" | null;
+    repeat_weekday: number | null;
+    repeat_day: number | null;
+    done_note: string | null;
+    atrasada: boolean;
+  }[];
+}
+
+export async function createPersonalTask(
+  caller: DB,
+  payload: {
+    title: string;
+    detail?: string | undefined;
+    due_date?: string | undefined;
+    repeat?: "uma_vez" | "semanal" | "mensal" | undefined;
+    weekday?: number | undefined;
+    month_day?: number | undefined;
+  },
+) {
+  const { data, error } = await caller.rpc("create_personal_task" as never, {
+    p_payload: payload,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as string;
+}
+
+export async function updatePersonalTask(
+  caller: DB,
+  id: string,
+  payload: { title?: string | undefined; detail?: string | undefined; due_date?: string | undefined },
+) {
+  const { error } = await caller.rpc("update_personal_task" as never, {
+    p_id: id,
+    p_payload: payload,
+  } as never);
+  if (error) fail(error);
+}
+
+export async function deletePersonalTask(caller: DB, id: string) {
+  const { error } = await caller.rpc("delete_personal_task" as never, {
+    p_id: id,
+  } as never);
+  if (error) fail(error);
+}
+
+/** Como está o dia de hoje: expediente, feriado, se pode gerar tarefa. */
+export async function jornadaHoje(caller: DB) {
+  const { data, error } = await caller.rpc("jornada_hoje" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    agora: string;
+    dia: string;
+    dia_util: boolean;
+    feriado: string | null;
+    expediente: string;
+    pode_gerar_tarefa: boolean;
+    proxima_janela: string;
+    config: Record<string, string | number | boolean | null>;
+  };
+}

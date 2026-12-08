@@ -114,3 +114,62 @@ export const releaseTaskFn = createServerFn({ method: "POST" })
       (await import("./tasks.server")).releaseTask(context.supabase, context.userId, data.id),
     ),
   );
+
+export const personalFilterSchema = z.object({
+  incluirConcluidas: z.boolean().default(false),
+});
+
+export const myPersonalTasksFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof personalFilterSchema>) => personalFilterSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).myPersonalTasks(context.supabase, data.incluirConcluidas),
+    ),
+  );
+
+export const personalTaskSchema = z.object({
+  title: z.string().trim().min(3, "Descreva a tarefa em pelo menos 3 caracteres.").max(160),
+  detail: z.string().trim().max(600).optional(),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  repeat: z.enum(["uma_vez", "semanal", "mensal"]).default("uma_vez"),
+  weekday: z.coerce.number().int().min(0).max(6).optional(),
+  month_day: z.coerce.number().int().min(1).max(28).optional(),
+});
+
+export const createPersonalTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof personalTaskSchema>) => personalTaskSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).createPersonalTask(context.supabase, data),
+    ),
+  );
+
+export const updatePersonalTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; title?: string; detail?: string; due_date?: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).updatePersonalTask(context.supabase, data.id, {
+        title: data.title,
+        detail: data.detail,
+        due_date: data.due_date,
+      }),
+    ),
+  );
+
+export const deletePersonalTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).deletePersonalTask(context.supabase, data.id),
+    ),
+  );
+
+export const jornadaHojeFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./tasks.server")).jornadaHoje(context.supabase)),
+  );

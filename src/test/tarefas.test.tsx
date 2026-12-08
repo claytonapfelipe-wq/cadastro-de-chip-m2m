@@ -23,6 +23,7 @@ vi.mock("@/lib/api/tasks.functions", () => ({
   saveTaskFn: mocks.save,
   claimTaskFn: mocks.claim,
   releaseTaskFn: mocks.release,
+  jornadaHojeFn: vi.fn(async () => ({ pode_gerar_tarefa: true, dia_util: true, feriado: null })),
   taskFilterSchema: { parse: (v: { situacao?: string }) => ({ situacao: v.situacao ?? "abertas" }) },
 }));
 
