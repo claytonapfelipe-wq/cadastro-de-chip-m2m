@@ -217,3 +217,26 @@ export const smtpTestResultFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).smtpTestResult(context.supabase, data.request),
     ),
   );
+
+
+export const firebaseAccountStatusFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).firebaseAccountStatus(context.supabase),
+    ),
+  );
+
+export const setFirebaseAccountFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { json: string }) => {
+    const json = String(i?.json ?? "").trim();
+    if (json.length < 50) throw new Error("O conteúdo parece vazio. Cole o arquivo JSON inteiro.");
+    if (!json.startsWith("{")) throw new Error("Cole o arquivo inteiro, começando com { e terminando com }.");
+    return { json };
+  })
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).setFirebaseAccount(context.supabase, data.json),
+    ),
+  );

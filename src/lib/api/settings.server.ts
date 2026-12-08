@@ -276,3 +276,26 @@ export async function smtpTestResult(caller: DB, request: number) {
   if (error) fail(error);
   return data as unknown as { estado: string; codigo?: number; resposta?: string };
 }
+
+
+/** Estado da conta de serviço do Firebase (nunca devolve a chave). */
+export async function firebaseAccountStatus(caller: DB) {
+  const { data, error } = await caller.rpc("firebase_account_status" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    guardada: boolean;
+    projeto: string;
+    conta: string;
+    app_web_configurado: boolean;
+    projeto_app: string;
+  };
+}
+
+/** Recebe o JSON da conta de serviço e guarda cifrado no cofre. */
+export async function setFirebaseAccount(caller: DB, json: string) {
+  const { data, error } = await caller.rpc("set_firebase_service_account" as never, {
+    p_json: json,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { ok: boolean; projeto: string; conta: string };
+}

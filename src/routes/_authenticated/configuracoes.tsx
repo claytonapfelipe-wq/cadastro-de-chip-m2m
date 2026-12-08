@@ -24,6 +24,8 @@ import {
   smtpStatusFn,
   setSmtpPasswordFn,
   sendTestEmailFn,
+  firebaseAccountStatusFn,
+  setFirebaseAccountFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -450,6 +452,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
   return (
     <div className="space-y-4">
       <CartaoAparelho />
+      <CartaoContaServico />
       <CartaoTestePush />
       <Secao
         titulo="Aplicativo instalável"
@@ -797,6 +800,94 @@ function CartaoSmtp() {
                 <Badge variant="secondary">Sem senha</Badge>
               )}
             </div>
+            {msg && (
+              <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
+                {msg}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+
+/** Onde o dono cola a conta de serviço do Firebase, sem passar pelo chat. */
+function CartaoContaServico() {
+  const statusFn = useServerFn(firebaseAccountStatusFn);
+  const salvarConta = useServerFn(setFirebaseAccountFn);
+  const qc = useQueryClient();
+  const [json, setJson] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const q = useQuery({ queryKey: ["firebase-conta"], queryFn: () => statusFn({}) });
+
+  const m = useMutation({
+    mutationFn: () => salvarConta({ data: { json } }),
+    onSuccess: (r) => {
+      setJson("");
+      setMsg(`Conta de serviço guardada no cofre (projeto ${r.projeto}).`);
+      qc.invalidateQueries({ queryKey: ["firebase-conta"] });
+      qc.invalidateQueries({ queryKey: ["push-setup"] });
+    },
+    onError: (e: Error) => setMsg(e.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Conta de serviço do Firebase</CardTitle>
+        <CardDescription>
+          É a credencial que o servidor usa para enviar as notificações. Fica cifrada no cofre e
+          nunca é exibida de volta.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {q.isPending ? (
+          <Spinner label="Verificando…" />
+        ) : q.isError ? (
+          <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {q.data.guardada ? (
+                <Badge className="bg-green-600">Conta guardada</Badge>
+              ) : (
+                <Badge variant="secondary">Sem conta de serviço</Badge>
+              )}
+              {q.data.projeto && (
+                <span className="text-xs text-muted-foreground">projeto {q.data.projeto}</span>
+              )}
+            </div>
+            {q.data.conta && (
+              <p className="text-xs text-muted-foreground">{q.data.conta}</p>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="conta-json">
+                {q.data.guardada ? "Substituir a conta (opcional)" : "Conteúdo do arquivo JSON"}
+              </Label>
+              <textarea
+                id="conta-json"
+                value={json}
+                onChange={(e) => setJson(e.target.value)}
+                rows={4}
+                spellCheck={false}
+                placeholder='Cole aqui o conteúdo inteiro do arquivo que o Firebase baixou, começando com {"type": "service_account" ...'
+                className="w-full rounded-lg border bg-background p-2 font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                Abra o arquivo `.json` baixado no Bloco de Notas, copie tudo (Ctrl+A, Ctrl+C) e cole
+                aqui. Este conteúdo <strong>não vai para a conversa</strong> — vai direto para o
+                cofre do banco.
+              </p>
+            </div>
+
+            <Button onClick={() => m.mutate()} disabled={m.isPending || json.trim().length < 50}>
+              {m.isPending ? "Guardando…" : "Guardar conta de serviço"}
+            </Button>
+
             {msg && (
               <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
                 {msg}
