@@ -11,11 +11,29 @@ import { requireActiveUser, listSuppliers } from "./suppliers.server";
 import { AppError } from "./core.server";
 type DB = SupabaseClient<Database>;
 
-function fail(e: { code: string; message: string }): never {
-  if (e.code === "42501") throw new AppError("Acesso restrito a usuários ativos.");
-  if (["22023", "23505", "40001", "P0002"].includes(e.code)) throw new AppError(e.message);
-  console.error("[chips]", e.code);
-  throw new AppError("Não foi possível concluir a operação de chip.");
+/**
+ * Traduz o erro do banco para uma mensagem em portugues que diz o que
+ * aconteceu. Antes, tudo que nao fosse um codigo conhecido virava
+ * "Nao foi possivel concluir a operacao" — e a causa real se perdia. Foi
+ * exatamente assim que "Acesso negado" do CPF chegou ao dono sem explicacao.
+ */
+export function fail(e: { code: string; message: string; details?: string | null }): never {
+  console.error("[banco]", e.code, e.message?.slice(0, 300));
+  // O banco ja responde em portugues nos casos tratados: repassa como esta.
+  if (["22023", "23505", "23514", "23503", "40001", "P0002", "42501"].includes(e.code)) {
+    if (e.code === "42501") throw new AppError("Acesso negado: seu usuário não tem permissão para esta ação.");
+    if (e.code === "40001") throw new AppError(e.message || "Registro alterado por outro usuário. Atualize e tente novamente.");
+    if (e.code === "23514") throw new AppError(e.message || "Os dados não respeitam uma regra do sistema.");
+    if (e.code === "23503") throw new AppError("Este registro está em uso por outro cadastro e não pode ser alterado agora.");
+    throw new AppError(e.message || "Não foi possível concluir a operação.");
+  }
+  if (e.code === "23505") throw new AppError("Este valor já está cadastrado.");
+  if (e.code === "42P01" || e.code === "42703") throw new AppError("O sistema está desatualizado com o banco. Avise o suporte.");
+  if (e.code === "53300" || e.code === "57P03") throw new AppError("O banco está sobrecarregado. Tente novamente em instantes.");
+  if (e.code?.startsWith("08")) throw new AppError("Sem conexão com o banco de dados. Tente novamente.");
+  throw new AppError(e.message
+    ? `Erro no banco (${e.code}): ${e.message}`
+    : "Não foi possível concluir a operação.");
 }
 export async function listChips(caller: DB, userId: string, raw: z.input<typeof chipFilterSchema>) {
   await requireActiveUser(caller, userId);

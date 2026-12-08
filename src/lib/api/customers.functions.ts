@@ -9,7 +9,12 @@ export async function safeOperation<T>(fn: () => Promise<T>): Promise<T> {
     const { AppError } = await import("./core.server");
     if (e instanceof AppError) throw new Error(e.message);
     if (e instanceof z.ZodError) throw new Error(e.issues[0]?.message ?? "Dados inválidos.");
-    throw new Error("Não foi possível concluir a operação.");
+    console.error("[clientes]", e instanceof Error ? e.message : "erro");
+    throw new Error(
+      e instanceof Error && e.message
+        ? `Não foi possível concluir: ${e.message}`
+        : "Não foi possível concluir a operação.",
+    );
   }
 }
 export const customersFn = createServerFn({ method: "GET" })

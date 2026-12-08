@@ -12,13 +12,12 @@ import {
 import { chipListSchema, chipRowSchema } from "@/lib/chip-rules";
 import { z as zod } from "zod";
 import { requireActiveUser } from "./suppliers.server";
+import { fail } from "./chips.server";
 import { AppError } from "./core.server";
 type DB = SupabaseClient<Database>;
-export function operationError(e: { code: string; message: string }): never {
-  if (["22023", "23505", "40001", "P0002"].includes(e.code)) throw new AppError(e.message);
-  throw new AppError(
-    e.code === "42501" ? "Acesso negado." : "Não foi possível concluir a operação.",
-  );
+export function operationError(e: { code: string; message: string; details?: string | null }): never {
+  // Mesmo tradutor dos chips: a mensagem do banco vai para a tela, em portugues.
+  return fail(e);
 }
 export async function customers(c: DB, u: string, raw: z.input<typeof customerFilter>) {
   await requireActiveUser(c, u);

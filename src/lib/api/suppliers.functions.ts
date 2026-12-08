@@ -20,7 +20,11 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof AppError) throw new Error(e.message);
     if (e instanceof z.ZodError) throw new Error(e.issues[0]?.message ?? "Dados inválidos.");
     console.error("[fornecedores]", e instanceof Error ? e.message : "erro");
-    throw new Error("Ocorreu um erro inesperado. Tente novamente.");
+    throw new Error(
+      e instanceof Error && e.message
+        ? `Não foi possível concluir: ${e.message}`
+        : "Ocorreu um erro inesperado. Tente novamente.",
+    );
   }
 }
 

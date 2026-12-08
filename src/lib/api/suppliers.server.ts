@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import { AppError } from "./core.server";
+import { fail } from "./chips.server";
 import {
   alertKeySchema,
   alertsFeedSchema,
@@ -19,10 +20,18 @@ import {
 
 type DB = SupabaseClient<Database>;
 
+/**
+ * Traduz o erro do banco em portugues, dizendo o que aconteceu. Antes o
+ * motivo real se perdia atras de "Nao foi possivel concluir a operacao".
+ * O tradutor de chips e a fonte unica: aqui so se preserva a assinatura.
+ */
 function dbError(e: { code?: string; message: string }): AppError {
-  if (e.code === "42501") return new AppError("Acesso negado.");
-  if (e.code === "22023" || e.code === "23505" || e.code === "P0002") return new AppError(e.message);
-  console.error("[fornecedores]", e.code);
+  try {
+    fail({ code: e.code ?? "XXXXX", message: e.message });
+  } catch (traduzido) {
+    if (traduzido instanceof AppError) return traduzido;
+    throw traduzido;
+  }
   return new AppError("Não foi possível concluir a operação.");
 }
 
