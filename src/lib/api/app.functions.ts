@@ -146,7 +146,12 @@ export const acceptInviteFn = createServerFn({ method: "POST" })
         p_cpf: data.cpf ?? null,
       } as never);
       if (error) throw new Error(error.message);
-      return r as unknown as { ok: boolean; username: string };
+      return r as unknown as {
+        ok: boolean;
+        username: string;
+        email_confirmacao?: { enviado: boolean; motivo?: string };
+        email_aviso_admin?: { enviado: boolean; motivo?: string };
+      };
     }),
   );
 

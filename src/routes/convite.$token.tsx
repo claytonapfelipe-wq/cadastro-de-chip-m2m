@@ -40,6 +40,8 @@ export function Convite() {
   });
   const [erro, setErro] = useState<string | null>(null);
   const [pronto, setPronto] = useState(false);
+  const [emailEnviado, setEmailEnviado] = useState(false);
+  const [motivoEmail, setMotivoEmail] = useState<string | null>(null);
 
   const m = useMutation({
     mutationFn: () =>
@@ -54,6 +56,11 @@ export function Convite() {
         },
       }),
     onSuccess: async (r) => {
+      const envio = (r as unknown as {
+        email_confirmacao?: { enviado: boolean; motivo?: string };
+      }).email_confirmacao;
+      setEmailEnviado(envio?.enviado ?? false);
+      setMotivoEmail(envio?.motivo ?? null);
       setPronto(true);
       // entra direto no sistema com a conta recém-criada
       const { error } = await supabase.auth.signInWithPassword({
@@ -114,6 +121,17 @@ export function Convite() {
             <p className="text-sm text-muted-foreground">
               Sua conta foi criada. Abrindo o sistema…
             </p>
+            {emailEnviado ? (
+              <p className="text-sm text-green-700">
+                Enviamos um e-mail de confirmação para {f.email}. Confira também o spam.
+              </p>
+            ) : (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-900">
+                <strong>A conta foi criada</strong>, mas o e-mail de confirmação não saiu
+                {motivoEmail ? ": " + motivoEmail : "."} Guarde seu usuário e entre com a senha que
+                você criou.
+              </div>
+            )}
             <Button onClick={() => navigate({ to: "/painel" })}>Entrar agora</Button>
           </CardContent>
         </Card>

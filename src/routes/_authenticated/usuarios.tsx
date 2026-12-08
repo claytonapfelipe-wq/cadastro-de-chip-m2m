@@ -505,7 +505,8 @@ function PainelConvite() {
         <CardTitle className="text-base">Link de cadastro de colaborador</CardTitle>
         <CardDescription>
           Gere um link, envie para a pessoa. Ela preenche os próprios dados, cria a senha e já entra
-          no sistema como colaborador — com os avisos ligados.
+          no sistema como colaborador — com os avisos ligados. No fim, ela recebe um e-mail de
+          confirmação com os dados de acesso, e você recebe um aviso de que ela entrou.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
