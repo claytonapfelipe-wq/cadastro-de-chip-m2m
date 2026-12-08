@@ -26,6 +26,8 @@ import {
   sendTestEmailFn,
   firebaseAccountStatusFn,
   setFirebaseAccountFn,
+  firebaseWebConfigFn,
+  saveFirebaseWebConfigFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -452,6 +454,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
   return (
     <div className="space-y-4">
       <CartaoAparelho />
+      <CartaoFirebaseWeb />
       <CartaoContaServico />
       <CartaoTestePush />
       <Secao
@@ -886,6 +889,142 @@ function CartaoContaServico() {
 
             <Button onClick={() => m.mutate()} disabled={m.isPending || json.trim().length < 50}>
               {m.isPending ? "Guardando…" : "Guardar conta de serviço"}
+            </Button>
+
+            {msg && (
+              <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
+                {msg}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+
+/** Chaves públicas do app web do Firebase, coláveis pela própria tela. */
+function CartaoFirebaseWeb() {
+  const lerFn = useServerFn(firebaseWebConfigFn);
+  const gravarFn = useServerFn(saveFirebaseWebConfigFn);
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const q = useQuery({ queryKey: ["firebase-web"], queryFn: () => lerFn({}) });
+
+  const [f, setF] = useState({
+    apiKey: "",
+    projectId: "",
+    messagingSenderId: "",
+    appId: "",
+    vapidKey: "",
+  });
+
+  useEffect(() => {
+    if (!q.data) return;
+    setF({
+      apiKey: q.data.apiKey || "",
+      projectId: q.data.projectId || "",
+      messagingSenderId: q.data.messagingSenderId || "",
+      appId: q.data.appId || "",
+      vapidKey: q.data.vapidKey || "",
+    });
+  }, [q.data]);
+
+  const m = useMutation({
+    mutationFn: () => gravarFn({ data: f }),
+    onSuccess: (r) => {
+      setMsg(`Chaves guardadas (projeto ${r.projeto}). Ative as notificações neste aparelho abaixo.`);
+      qc.invalidateQueries({ queryKey: ["firebase-web"] });
+      qc.invalidateQueries({ queryKey: ["push-setup"] });
+    },
+    onError: (e: Error) => setMsg(e.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Chaves do aplicativo (Firebase web)</CardTitle>
+        <CardDescription>
+          O que o navegador precisa para receber as notificações. São chaves públicas — ficam
+          visíveis no site de qualquer forma.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {q.isPending ? (
+          <Spinner label="Verificando…" />
+        ) : q.isError ? (
+          <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {q.data.ativo && q.data.vapidKey ? (
+                <Badge className="bg-green-600">Configurado</Badge>
+              ) : (
+                <Badge variant="secondary">
+                  <AlertTriangle className="mr-1 h-3 w-3" /> Falta configurar
+                </Badge>
+              )}
+              {q.data.projectId && (
+                <span className="text-xs text-muted-foreground">projeto {q.data.projectId}</span>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="fb-api">apiKey</Label>
+                <Input
+                  id="fb-api"
+                  value={f.apiKey}
+                  placeholder="AIzaSy..."
+                  onChange={(e) => setF({ ...f, apiKey: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="fb-proj">projectId</Label>
+                <Input
+                  id="fb-proj"
+                  value={f.projectId}
+                  placeholder="chipm2mcarblock"
+                  onChange={(e) => setF({ ...f, projectId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="fb-sender">messagingSenderId</Label>
+                <Input
+                  id="fb-sender"
+                  value={f.messagingSenderId}
+                  placeholder="990244253419"
+                  onChange={(e) => setF({ ...f, messagingSenderId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="fb-appid">appId</Label>
+                <Input
+                  id="fb-appid"
+                  value={f.appId}
+                  placeholder="1:990244253419:web:..."
+                  onChange={(e) => setF({ ...f, appId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="fb-vapid">Chave VAPID</Label>
+                <Input
+                  id="fb-vapid"
+                  value={f.vapidKey}
+                  placeholder="BInIrGhy..."
+                  onChange={(e) => setF({ ...f, vapidKey: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Firebase → Configurações do projeto → Cloud Messaging → Certificados push da Web.
+                  Cerca de 88 caracteres.
+                </p>
+              </div>
+            </div>
+
+            <Button onClick={() => m.mutate()} disabled={m.isPending}>
+              {m.isPending ? "Salvando…" : "Salvar chaves do aplicativo"}
             </Button>
 
             {msg && (

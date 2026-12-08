@@ -102,25 +102,46 @@ export async function listDevices(caller: DB) {
  * Devolve null enquanto o administrador não preencher.
  */
 export async function pushConfig() {
+  // 1) variáveis de ambiente, se existirem (deploy com controle total)
   const apiKey = process.env["FIREBASE_API_KEY"];
   const projectId = process.env["FIREBASE_PROJECT_ID"];
   const senderId = process.env["FIREBASE_SENDER_ID"];
   const appId = process.env["FIREBASE_APP_ID"];
   const vapidKey = process.env["FIREBASE_VAPID_KEY"];
 
-  if (!apiKey || !projectId || !senderId || !appId || !vapidKey) return null;
+  if (apiKey && projectId && senderId && appId && vapidKey) {
+    return {
+      firebase: {
+        apiKey,
+        authDomain: `${projectId}.firebaseapp.com`,
+        projectId,
+        storageBucket: `${projectId}.firebasestorage.app`,
+        messagingSenderId: senderId,
+        appId,
+        vapidKey,
+      },
+    };
+  }
 
-  return {
-    firebase: {
-      apiKey,
-      authDomain: `${projectId}.firebaseapp.com`,
-      projectId,
-      storageBucket: `${projectId}.firebasestorage.app`,
-      messagingSenderId: senderId,
-      appId,
-      vapidKey,
-    },
-  };
+  // 2) configuração salva no banco pela tela do sistema.
+  //    A Lovable não oferece campos de variável de ambiente nesta conta, então
+  //    é daqui que a chave vem. São chaves públicas do app web.
+  try {
+    const { createClient } = await import("@supabase/supabase-js");
+    const url = process.env["SUPABASE_URL"];
+    const chavePub = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    if (!url || !chavePub) return null;
+
+    const sb = createClient(url, chavePub, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { apikey: chavePub } },
+    });
+    const { data, error } = await sb.rpc("firebase_web_public");
+    if (error || !data) return null;
+    return { firebase: data as Record<string, string> };
+  } catch {
+    return null;
+  }
 }
 
 /** Guarda a chave do serviço de e-mail no cofre do banco (nunca em tabela). */
@@ -153,12 +174,12 @@ export async function sendDailyDigest(caller: DB, userId: string) {
 
 /** Situação do disparo de notificações, para a tela dizer a verdade. */
 export async function pushSetup(caller: DB, userId: string) {
-  const { pushEnvioConfigurado, lerCredencial } = await import("./push.server");
+  const { pushEnvioConfigurado, pushProjeto } = await import("./push.server");
   const { data } = await caller.rpc("push_active_tokens" as never, {} as never);
   const aparelhos = (data ?? []) as { user_id: string }[];
   return {
-    envio_pronto: pushEnvioConfigurado(),
-    projeto: lerCredencial()?.project_id ?? null,
+    envio_pronto: await pushEnvioConfigurado(),
+    projeto: await pushProjeto(),
     aparelhos: aparelhos.length,
     meus_aparelhos: aparelhos.filter((a) => a.user_id === userId).length,
   };
@@ -298,4 +319,40 @@ export async function setFirebaseAccount(caller: DB, json: string) {
   } as never);
   if (error) fail(error);
   return data as unknown as { ok: boolean; projeto: string; conta: string };
+}
+
+
+/** Configuração do app web do Firebase (chaves públicas). */
+export async function firebaseWebConfig(caller: DB) {
+  const { data, error } = await caller.rpc("firebase_web_config" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    apiKey: string;
+    projectId: string;
+    messagingSenderId: string;
+    appId: string;
+    vapidKey: string;
+    authDomain: string;
+    storageBucket: string;
+    ativo: boolean;
+  };
+}
+
+export async function saveFirebaseWebConfig(
+  caller: DB,
+  value: {
+    apiKey: string;
+    projectId: string;
+    messagingSenderId: string;
+    appId: string;
+    vapidKey: string;
+    authDomain?: string | undefined;
+    storageBucket?: string | undefined;
+  },
+) {
+  const { data, error } = await caller.rpc("save_firebase_web_config" as never, {
+    p_value: value,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { ok: boolean; projeto: string };
 }

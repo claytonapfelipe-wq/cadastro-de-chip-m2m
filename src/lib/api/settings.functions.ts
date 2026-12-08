@@ -112,13 +112,13 @@ export const pushStatusFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(({ context }) =>
     safeOperation(async () => {
-      const { pushEnvioConfigurado, lerCredencial } = await import("./push.server");
-      const cred = lerCredencial();
+      const { pushEnvioConfigurado, pushProjeto } = await import("./push.server");
+      const projeto = await pushProjeto();
       const { data } = await context.supabase.rpc("push_active_tokens" as never, {} as never);
       const aparelhos = (data ?? []) as unknown[];
       return {
-        envio_pronto: pushEnvioConfigurado(),
-        projeto: cred?.project_id ?? null,
+        envio_pronto: await pushEnvioConfigurado(),
+        projeto,
         aparelhos: aparelhos.length,
       };
     }),
@@ -238,5 +238,33 @@ export const setFirebaseAccountFn = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     safeOperation(async () =>
       (await import("./settings.server")).setFirebaseAccount(context.supabase, data.json),
+    ),
+  );
+
+
+export const firebaseWebConfigFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).firebaseWebConfig(context.supabase),
+    ),
+  );
+
+export const firebaseWebSchema = z.object({
+  apiKey: z.string().trim().min(20, "Informe a apiKey.").max(300),
+  projectId: z.string().trim().min(3, "Informe o projectId.").max(120),
+  messagingSenderId: z.string().trim().min(3, "Informe o messagingSenderId.").max(60),
+  appId: z.string().trim().min(10, "Informe o appId.").max(200),
+  vapidKey: z.string().trim().min(60, "A chave VAPID parece incompleta (cerca de 88 caracteres).").max(200),
+  authDomain: z.string().trim().max(200).optional(),
+  storageBucket: z.string().trim().max(200).optional(),
+});
+
+export const saveFirebaseWebConfigFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof firebaseWebSchema>) => firebaseWebSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).saveFirebaseWebConfig(context.supabase, data),
     ),
   );

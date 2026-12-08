@@ -17,10 +17,7 @@ type Credencial = {
   private_key: string;
 };
 
-/** Lê a conta de serviço do ambiente. Devolve null quando não configurada. */
-export function lerCredencial(): Credencial | null {
-  const base64 = process.env["FIREBASE_SERVICE_ACCOUNT_B64"];
-  if (!base64) return null;
+function daBase64(base64: string): Credencial | null {
   try {
     const json = JSON.parse(
       Buffer.from(base64, "base64").toString("utf8"),
@@ -33,7 +30,43 @@ export function lerCredencial(): Credencial | null {
       private_key: json.private_key.replace(/\\n/g, "\n"),
     };
   } catch {
-    console.error("[push] FIREBASE_SERVICE_ACCOUNT_B64 inválida");
+    console.error("[push] conta de serviço inválida");
+    return null;
+  }
+}
+
+/** Lê a conta de serviço do ambiente (quando existir). */
+export function lerCredencial(): Credencial | null {
+  const base64 = process.env["FIREBASE_SERVICE_ACCOUNT_B64"];
+  return base64 ? daBase64(base64) : null;
+}
+
+let cacheBanco: { valor: Credencial | null; quando: number } | null = null;
+
+/**
+ * Conta de serviço: ambiente primeiro; se não houver, vem do cofre do banco
+ * (é onde a tela do sistema grava). Guarda por 60s para não ir ao banco a
+ * cada notificação.
+ */
+async function credencialDoBanco(): Promise<Credencial | null> {
+  const agora = Date.now();
+  if (cacheBanco && agora - cacheBanco.quando < 60_000) return cacheBanco.valor;
+
+  const url = process.env["SUPABASE_URL"];
+  const chave =
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !chave) return null;
+
+  try {
+    const { createClient } = await import("@supabase/supabase-js");
+    const sb = createClient(url, chave, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await sb.rpc("firebase_service_account");
+    const valor = !error && typeof data === "string" ? daBase64(data) : null;
+    cacheBanco = { valor, quando: agora };
+    return valor;
+  } catch {
     return null;
   }
 }
@@ -42,7 +75,7 @@ type AppFirebase = Awaited<ReturnType<typeof import('firebase-admin/app').initia
 let cache: { app: AppFirebase; projeto: string } | null = null;
 
 async function app(): Promise<AppFirebase> {
-  const cred = lerCredencial();
+  const cred = lerCredencial() ?? (await credencialDoBanco());
   if (!cred) {
     throw new AppError(
       "O envio de notificações ainda não está instalado: falta a conta de serviço do Firebase nas variáveis do servidor.",
@@ -66,8 +99,14 @@ async function app(): Promise<AppFirebase> {
 }
 
 /** Diz se o disparo está pronto, para a tela mostrar a verdade. */
-export function pushEnvioConfigurado(): boolean {
-  return lerCredencial() !== null;
+export async function pushEnvioConfigurado(): Promise<boolean> {
+  return (lerCredencial() ?? (await credencialDoBanco())) !== null;
+}
+
+/** Projeto configurado, para a tela exibir. */
+export async function pushProjeto(): Promise<string | null> {
+  const c = lerCredencial() ?? (await credencialDoBanco());
+  return c?.project_id ?? null;
 }
 
 export type ResultadoEnvio = {
