@@ -18,10 +18,12 @@ import {
   checkEmailFn,
   listDevicesFn,
   emailReachFn,
-  setEmailSecretFn,
   sendDigestFn,
   pushSetupFn,
   testPushFn,
+  smtpStatusFn,
+  setSmtpPasswordFn,
+  sendTestEmailFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -270,22 +272,22 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
   const s = useSalvar("email", value);
   const check = useServerFn(checkEmailFn);
   const reachFn = useServerFn(emailReachFn);
-  const setSecret = useServerFn(setEmailSecretFn);
   const sendDigest = useServerFn(sendDigestFn);
+  const enviarTeste = useServerFn(sendTestEmailFn);
   const qc = useQueryClient();
-  const [chave, setChave] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
   const q = useQuery({ queryKey: ["email-check"], queryFn: () => check({}) });
   const alcance = useQuery({ queryKey: ["email-reach"], queryFn: () => reachFn({}) });
 
-  const mChave = useMutation({
-    mutationFn: () => setSecret({ data: { secret: chave } }),
-    onSuccess: () => {
-      setChave("");
-      setMsg("Chave guardada no cofre do banco. Ela não volta a ser exibida.");
-      qc.invalidateQueries({ queryKey: ["email-check"] });
-    },
+  const mTeste = useMutation({
+    mutationFn: () => enviarTeste({}),
+    onSuccess: (r) =>
+      setMsg(
+        r.enviados
+          ? `E-mail de teste enviado para ${r.destino}. Confira a caixa de entrada (e o spam).`
+          : r.motivo ?? "O envio não saiu.",
+      ),
     onError: (e: Error) => setMsg(e.message),
   });
 
@@ -368,38 +370,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
         </div>
       </Secao>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Chave do serviço de e-mail</CardTitle>
-          <CardDescription>
-            Fica guardada no cofre do banco. Depois de colada, não é exibida de novo.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="chave">Chave da API</Label>
-            <Input
-              id="chave"
-              type="password"
-              autoComplete="off"
-              placeholder="cole aqui a chave"
-              value={chave}
-              onChange={(e) => setChave(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => mChave.mutate()} disabled={mChave.isPending || chave.length < 10}>
-              {mChave.isPending ? "Guardando…" : "Guardar chave"}
-            </Button>
-            {q.data?.chave_configurada ? (
-              <Badge className="bg-green-600">Chave já guardada</Badge>
-            ) : (
-              <Badge variant="secondary">Sem chave</Badge>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
+      <CartaoSmtp />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Situação do envio</CardTitle>
@@ -426,14 +397,23 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
                   • {a}
                 </p>
               ))}
-              <Button
-                variant="outline"
-                onClick={() => mDigest.mutate()}
-                disabled={mDigest.isPending || !q.data.ok}
-              >
-                <Send className="mr-1.5 h-4 w-4" />
-                {mDigest.isPending ? "Enviando…" : "Enviar resumo de hoje agora"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => mTeste.mutate()}
+                  disabled={mTeste.isPending || !q.data.ok}
+                >
+                  <Send className="mr-1.5 h-4 w-4" />
+                  {mTeste.isPending ? "Enviando…" : "Enviar e-mail de teste para mim"}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => mDigest.mutate()}
+                  disabled={mDigest.isPending || !q.data.ok}
+                >
+                  {mDigest.isPending ? "Enviando…" : "Enviar resumo de hoje para todos"}
+                </Button>
+              </div>
             </>
           )}
           {msg && (
@@ -715,6 +695,93 @@ function CartaoTestePush() {
                 Ative as notificações no cartão acima para poder testar.
               </p>
             )}
+            {msg && (
+              <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
+                {msg}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+
+/** SMTP da Hostinger: mostra o que está configurado e recebe a senha. */
+function CartaoSmtp() {
+  const statusFn = useServerFn(smtpStatusFn);
+  const salvarSenha = useServerFn(setSmtpPasswordFn);
+  const qc = useQueryClient();
+  const [senha, setSenha] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const q = useQuery({ queryKey: ["smtp-status"], queryFn: () => statusFn({}) });
+
+  const m = useMutation({
+    mutationFn: () => salvarSenha({ data: { senha } }),
+    onSuccess: () => {
+      setSenha("");
+      setMsg("Senha guardada no cofre do banco. Ela não volta a ser exibida.");
+      qc.invalidateQueries({ queryKey: ["smtp-status"] });
+      qc.invalidateQueries({ queryKey: ["email-check"] });
+    },
+    onError: (e: Error) => setMsg(e.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Servidor de e-mail (SMTP)</CardTitle>
+        <CardDescription>
+          A caixa da CarBlock na Hostinger. A senha fica no cofre do banco.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {q.isPending ? (
+          <Spinner label="Verificando…" />
+        ) : q.isError ? (
+          <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span className="text-muted-foreground">Servidor</span>
+                <div className="font-medium">{q.data.host ?? "—"}</div>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Porta</span>
+                <div className="font-medium">
+                  {q.data.porta ?? "—"} {q.data.segura ? "(SSL/TLS)" : ""}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <span className="text-muted-foreground">Caixa</span>
+                <div className="font-medium">{q.data.usuario ?? "—"}</div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="senha-smtp">Senha da caixa de e-mail</Label>
+              <Input
+                id="senha-smtp"
+                type="password"
+                autoComplete="off"
+                placeholder="cole aqui a senha do e-mail"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={() => m.mutate()} disabled={m.isPending || senha.length < 4}>
+                {m.isPending ? "Guardando…" : "Guardar senha"}
+              </Button>
+              {q.data.senha_guardada ? (
+                <Badge className="bg-green-600">Senha já guardada</Badge>
+              ) : (
+                <Badge variant="secondary">Sem senha</Badge>
+              )}
+            </div>
             {msg && (
               <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
                 {msg}

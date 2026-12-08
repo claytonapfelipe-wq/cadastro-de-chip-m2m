@@ -140,3 +140,31 @@ export const testPushFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).testPush(context.supabase, context.userId),
     ),
   );
+
+
+export const setSmtpPasswordFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { senha: string }) => {
+    const senha = String(i?.senha ?? "");
+    if (senha.length < 4) throw new Error("A senha parece curta demais. Confira e cole de novo.");
+    return { senha };
+  })
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).setSmtpPassword(context.supabase, data.senha),
+    ),
+  );
+
+export const smtpStatusFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./settings.server")).smtpStatus(context.supabase)),
+  );
+
+export const sendTestEmailFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).sendTestEmail(context.supabase, context.userId),
+    ),
+  );

@@ -9,6 +9,14 @@ function fail(e: { code?: string; message?: string }): never {
   throw new AppError(e.message || "Não foi possível concluir a operação.");
 }
 
+export type SmtpConfig = {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  bridge_url: string;
+};
+
 export type Settings = {
   notificacoes: {
     push_ativo: boolean;
@@ -20,6 +28,7 @@ export type Settings = {
   email: { remetente: string; nome_remetente: string; assunto_resumo: string };
   firebase: { projeto: string; ativo: boolean };
   tarefas: { gerar_automatico: boolean; avisar_colaborador: boolean };
+  smtp: Partial<SmtpConfig>;
 };
 
 export async function getSettings(caller: DB) {
@@ -159,4 +168,55 @@ export async function pushSetup(caller: DB, userId: string) {
 export async function testPush(caller: DB, userId: string) {
   const { enviarTeste } = await import("./push.server");
   return enviarTeste(caller, userId);
+}
+
+
+/** Guarda a senha da caixa de e-mail no cofre (nunca em tabela). */
+export async function setSmtpPassword(caller: DB, senha: string) {
+  const { error } = await caller.rpc("set_smtp_password" as never, {
+    p_senha: senha,
+  } as never);
+  if (error) fail(error);
+}
+
+export async function smtpStatus(caller: DB) {
+  const { data, error } = await caller.rpc("smtp_status" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    configurado: boolean;
+    host: string | null;
+    porta: number | null;
+    usuario: string | null;
+    segura: boolean;
+    senha_guardada: boolean;
+    ponte: string;
+  };
+}
+
+/** Envia um e-mail de teste para o próprio administrador. */
+export async function sendTestEmail(caller: DB, userId: string) {
+  const { data: perfil } = await caller
+    .from("profiles")
+    .select("email")
+    .eq("id", userId)
+    .maybeSingle();
+  const destino = (perfil as { email?: string } | null)?.email;
+  if (!destino) throw new AppError("Seu usuário não tem e-mail cadastrado.");
+
+  const { data, error } = await caller.rpc("queue_notification" as never, {
+    p_channel: "email",
+    p_title: "CarBlock — teste de e-mail",
+    p_body:
+      "Se você está lendo isto, o envio de e-mail da CarBlock está funcionando.\n\nEquipe CarBlock Rastreadores.",
+    p_data: { url: "/tarefas", tipo: "teste" },
+  } as never);
+  if (error) fail(error);
+  if (!data) throw new AppError("Nenhum destinatário ativo para receber o teste.");
+
+  const { data: fila, error: erroFila } = await caller.rpc(
+    "dispatch_email_queue" as never,
+    { p_limit: 5 } as never,
+  );
+  if (erroFila) fail(erroFila);
+  return { destino, ...(fila as unknown as { enviados: number; motivo?: string }) };
 }
