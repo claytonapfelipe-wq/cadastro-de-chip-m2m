@@ -5,7 +5,7 @@ import { customersFn, customerIdentityFn } from "@/lib/api/customers.functions";
 import { normalizeDocument } from "@/lib/customer-rules";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn } from "@/lib/api/chips.functions";
+import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn, myProfileFn } from "@/lib/api/chips.functions";
 import {
   ACTION_LABELS,
   CHIP_LABELS,
@@ -531,9 +531,12 @@ export function ChipHistoryDialog({ chip, onClose }: { chip: ChipRow; onClose: (
 }
 
 /**
- * Descarte: a última fase do chip. Exige motivo e não tem volta — por isso o
- * botão só libera com motivo escolhido (e descrição, se "outro") e com a
- * palavra DESCARTAR digitada.
+ * Descarte: a última fase do chip.
+ *
+ * São três passos, de propósito, para não acontecer por acidente:
+ *   1. a pergunta "realmente deseja descartar" com SIM / NÃO;
+ *   2. o motivo, podendo criar um motivo próprio na hora;
+ *   3. o CPF de quem está descartando, conferido no banco.
  */
 export function ChipDiscardDialog({
   chip,
@@ -546,22 +549,50 @@ export function ChipDiscardDialog({
 }) {
   const act = useServerFn(discardChipFn);
   const getReasons = useServerFn(disposalReasonsFn);
+  const getMe = useServerFn(myProfileFn);
+  const addReason = useServerFn(addDisposalReasonFn);
   const reasons = useQuery({ queryKey: ["disposal-reasons"], queryFn: () => getReasons() });
+  const me = useQuery({ queryKey: ["meu-perfil"], queryFn: () => getMe() });
+  const [step, setStep] = useState<1 | 2>(1);
   const [reason, setReason] = useState("");
+  const [novoMotivo, setNovoMotivo] = useState("");
+  const [criando, setCriando] = useState(false);
   const [note, setNote] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const [cpf, setCpf] = useState("");
   const m = useMutation({
     mutationFn: () =>
-      act({ data: { id: chip.id, revision: chip.revision, reason, note: note.trim() || undefined } }),
+      act({
+        data: {
+          id: chip.id,
+          revision: chip.revision,
+          reason,
+          note: note.trim() || undefined,
+          cpf: cpf.replace(/[^0-9]/g, ""),
+        },
+      }),
     onSuccess: () => {
       toast.success("Chip descartado");
       onSaved();
       onClose();
     },
   });
+  const criar = useMutation({
+    mutationFn: () => addReason({ data: { label: novoMotivo.trim() } }),
+    onSuccess: (code) => {
+      toast.success("Motivo criado");
+      setReason(code);
+      setNovoMotivo("");
+      setCriando(false);
+      reasons.refetch();
+    },
+  });
   const precisaNota = reason === "outro";
+  const semCpf = me.data && !me.data.cpf;
   const podeEnviar =
-    !!reason && (!precisaNota || note.trim().length > 0) && confirm.trim().toUpperCase() === "DESCARTAR";
+    !!reason &&
+    (!precisaNota || note.trim().length > 0) &&
+    cpf.replace(/[^0-9]/g, "").length === 11 &&
+    !semCpf;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !m.isPending) onClose(); }}>
@@ -570,55 +601,109 @@ export function ChipDiscardDialog({
           <DialogTitle>Dar baixa definitiva (descarte)</DialogTitle>
           <DialogDescription>
             O chip sai do estoque e das cobranças e <strong>não pode mais ser reativado</strong>.
-            Use quando o chip queimou, estragou, foi extraviado, perdido ou roubado.
           </DialogDescription>
         </DialogHeader>
         <div className="break-all text-sm">
           Linha: {chip.msisdn ?? "—"} · ICCID: {chip.iccid}
         </div>
-        <div className="space-y-2">
-          <Label>Motivo do descarte *</Label>
-          <select
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          >
-            <option value="">Selecione o motivo</option>
-            {(reasons.data ?? []).map((r) => (
-              <option key={r.code} value={r.code}>{r.label}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="discard-note">
-            {precisaNota ? "Descreva o motivo *" : "Observação (opcional)"}
-          </Label>
-          <Textarea
-            id="discard-note"
-            maxLength={500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={precisaNota ? "Ex.: chip queimado na troca do veículo" : "Detalhe que ajude no histórico"}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="discard-confirm">Para confirmar, digite DESCARTAR</Label>
-          <Input
-            id="discard-confirm"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            autoComplete="off"
-          />
-        </div>
-        {m.error && (
-          <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
+
+        {step === 1 && (
+          <>
+            <Alert variant="destructive">
+              <AlertDescription>
+                Realmente deseja descartar esta linha? Esta ação é definitiva e não tem volta.
+              </AlertDescription>
+            </Alert>
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button variant="outline" onClick={onClose} className="flex-1">NÃO</Button>
+              <Button variant="destructive" onClick={() => setStep(2)} className="flex-1">SIM</Button>
+            </DialogFooter>
+          </>
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
-          <Button variant="destructive" onClick={() => m.mutate()} disabled={m.isPending || !podeEnviar}>
-            {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Descartar chip
-          </Button>
-        </DialogFooter>
+
+        {step === 2 && (
+          <>
+            <div className="space-y-2">
+              <Label>Motivo do descarte *</Label>
+              {!criando ? (
+                <div className="flex gap-2">
+                  <select
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  >
+                    <option value="">Selecione o motivo</option>
+                    {(reasons.data ?? []).map((r) => (
+                      <option key={r.code} value={r.code}>{r.label}</option>
+                    ))}
+                  </select>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setCriando(true)}>
+                    + Novo
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Descreva o novo motivo"
+                    maxLength={80}
+                    value={novoMotivo}
+                    onChange={(e) => setNovoMotivo(e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={novoMotivo.trim().length < 3 || criar.isPending}
+                    onClick={() => criar.mutate()}
+                  >
+                    {criar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Criar"}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setCriando(false)}>
+                    Cancelar
+                  </Button>
+                </div>
+              )}
+              {criar.error && <p className="text-sm text-destructive">{criar.error.message}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="discard-note">
+                {precisaNota ? "Descreva o motivo *" : "Observação (opcional)"}
+              </Label>
+              <Textarea
+                id="discard-note"
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={precisaNota ? "Ex.: chip queimado na troca do veículo" : "Detalhe que ajude no histórico"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="discard-cpf">Seu CPF, para confirmar *</Label>
+              <Input
+                id="discard-cpf"
+                inputMode="numeric"
+                maxLength={14}
+                placeholder="000.000.000-00"
+                value={cpf}
+                onChange={(e) => setCpf(e.target.value)}
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                {semCpf
+                  ? "Seu cadastro não tem CPF. Peça ao administrador para incluir antes de descartar."
+                  : "Confirma que é você quem está dando a baixa."}
+              </p>
+            </div>
+            {m.error && (
+              <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setStep(1)} disabled={m.isPending}>Voltar</Button>
+              <Button variant="destructive" onClick={() => m.mutate()} disabled={m.isPending || !podeEnviar}>
+                {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Concluir descarte
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -636,8 +721,9 @@ export function ChipRevertDialog({
 }) {
   const act = useServerFn(revertInactiveChipFn);
   const [effective, setEffective] = useState("");
+  const [cpf, setCpf] = useState("");
   const m = useMutation({
-    mutationFn: () => act({ data: { id: chip.id, effective } }),
+    mutationFn: () => act({ data: { id: chip.id, effective, cpf: cpf.replace(/[^0-9]/g, "") } }),
     onSuccess: () => {
       toast.success("Chip movido para cancelados");
       onSaved();
@@ -667,12 +753,17 @@ export function ChipRevertDialog({
             onChange={(e) => setEffective(e.target.value)}
           />
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="revert-cpf">Seu CPF, para confirmar *</Label>
+          <Input id="revert-cpf" inputMode="numeric" maxLength={14} placeholder="000.000.000-00"
+            value={cpf} onChange={(e) => setCpf(e.target.value)} autoComplete="off" />
+        </div>
         {m.error && (
           <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
-          <Button onClick={() => m.mutate()} disabled={m.isPending || !effective}>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || !effective || cpf.replace(/[^0-9]/g, "").length !== 11}>
             {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
           </Button>
         </DialogFooter>

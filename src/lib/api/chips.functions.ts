@@ -66,6 +66,19 @@ export const disposalReasonsFn = createServerFn({ method: "GET" })
       (await import("./chips.server")).disposalReasons(context.supabase, context.userId),
     ),
   );
+export const addDisposalReasonFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./chips.server")).addDisposalReason(context.supabase, context.userId, data),
+    ),
+  );
+export const myProfileFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () => (await import("./chips.server")).myProfile(context.supabase, context.userId)),
+  );
 export const chipHistoryFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: { id: string; page: number }) =>

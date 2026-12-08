@@ -126,10 +126,12 @@ export async function discardChip(caller: DB, userId: string, raw: unknown) {
     revision: z.number().int().positive(),
     reason: z.string().min(1),
     note: z.string().max(500).optional(),
+    cpf: z.string().regex(/^[0-9]{11}$/, "Informe seu CPF para concluir o descarte."),
   }).strict().parse(raw);
-  requireAdmin(await currentRole(caller, userId));
+  // Quem descarta e identificado pelo CPF do proprio cadastro, conferido no
+  // banco. Nao e mais exclusivo do administrador: o colaborador tambem faz.
   const r = await caller.rpc("discard_chip" as never, {
-    p_id: d.id, p_revision: d.revision, p_reason: d.reason, p_note: d.note ?? null,
+    p_id: d.id, p_revision: d.revision, p_reason: d.reason, p_note: d.note ?? null, p_cpf: d.cpf,
   } as never);
   if (r.error) fail(r.error);
   return { id: r.data as unknown as string };
@@ -140,13 +142,29 @@ export async function revertInactiveChip(caller: DB, userId: string, raw: unknow
   const d = z.object({
     id: z.string().uuid(),
     effective: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    cpf: z.string().regex(/^[0-9]{11}$/, "Informe seu CPF para concluir."),
   }).strict().parse(raw);
-  requireAdmin(await currentRole(caller, userId));
   const r = await caller.rpc("revert_inactive_to_canceled" as never, {
-    p_id: d.id, p_effective: d.effective,
+    p_id: d.id, p_effective: d.effective, p_cpf: d.cpf,
   } as never);
   if (r.error) fail(r.error);
   return { id: r.data as unknown as string };
+}
+
+export async function addDisposalReason(caller: DB, userId: string, raw: unknown) {
+  await requireActiveUser(caller,userId);
+  const d = z.object({ label: z.string().trim().min(3).max(80) }).strict().parse(raw);
+  const r = await caller.rpc("add_disposal_reason" as never, { p_label: d.label } as never);
+  if (r.error) fail(r.error);
+  return r.data as unknown as string;
+}
+
+/** CPF do proprio usuario logado, para a tela conferir antes do descarte. */
+export async function myProfile(caller: DB, userId: string) {
+  await requireActiveUser(caller,userId);
+  const r = await caller.rpc("my_profile" as never, {} as never);
+  if (r.error) fail(r.error);
+  return r.data as unknown as { id: string; cpf: string | null; full_name: string; role: string };
 }
 
 export async function disposalReasons(caller: DB, userId: string) {

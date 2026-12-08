@@ -143,14 +143,19 @@ async function snapshot(admin: DB, id: string) {
     .maybeSingle();
   if (!p) throw new AppError("Usuário não encontrado.");
   const { data: r } = await admin.from("user_roles").select("role").eq("user_id", id).maybeSingle();
-  return { ...p, role: (r?.role ?? "colaborador") as AppRole };
+  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: [id] } as never);
+  const cpf = Array.isArray(cpfs) && cpfs[0] ? (cpfs[0] as { cpf: string | null }).cpf : null;
+  return { ...p, cpf, role: (r?.role ?? "colaborador") as AppRole };
 }
 
-async function isTaken(admin: DB, username: string, email: string, exceptId: string | null) {
-  for (const [col, val] of [
+async function isTaken(admin: DB, username: string, email: string, exceptId: string | null, cpf?: string | null) {
+  const campos: [string, string][] = [
     ["username", username],
     ["email", email],
-  ] as const) {
+  ];
+  // CPF nao pode repetir entre usuarios: ele e a conferencia do descarte.
+  if (cpf) campos.push(["cpf", cpf]);
+  for (const [col, val] of campos) {
     let q = admin.from("profiles").select("id").eq(col, val);
     if (exceptId) q = q.neq("id", exceptId);
     const { data } = await q.limit(1);
@@ -170,7 +175,9 @@ export async function listUsers(caller: DB, admin: DB, actorId: string) {
   if (error) throw new AppError("Falha ao listar usuários.");
   const { data: roles } = await admin.from("user_roles").select("user_id, role").limit(1000);
   const map = new Map((roles ?? []).map((r) => [r.user_id, r.role]));
-  return (data ?? []).map((u) => ({ ...u, role: (map.get(u.id) ?? null) as AppRole | null }));
+  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: (data ?? []).map((u) => u.id) } as never);
+  const cpfMap = new Map((Array.isArray(cpfs) ? cpfs : []).map((x: { id: string; cpf: string | null }) => [x.id, x.cpf]));
+  return (data ?? []).map((u) => ({ ...u, cpf: cpfMap.get(u.id) ?? null, role: (map.get(u.id) ?? null) as AppRole | null }));
 }
 
 export async function createUser(
@@ -181,7 +188,7 @@ export async function createUser(
 ) {
   await requireActiveAdmin(caller, actorId);
   const input = createUserSchema.parse(raw);
-  if (await isTaken(admin, input.username, input.email, null))
+  if (await isTaken(admin, input.username, input.email, null, input.cpf))
     throw new AppError("Já existe um usuário com este nome de usuário ou e-mail.");
   const { data: created, error } = await admin.auth.admin.createUser({
     email: input.email,
@@ -201,6 +208,7 @@ export async function createUser(
       created_by: actorId,
     });
   const r = p.error ? p : await admin.from("user_roles").insert({ user_id: id, role: input.role });
+  if (!p.error && input.cpf) await admin.rpc("set_user_cpf" as never, { p_user_id: id, p_cpf: input.cpf } as never);
   if (p.error || r.error) {
     await admin.auth.admin.deleteUser(id);
     throw new AppError("Não foi possível salvar o perfil do usuário.");
@@ -233,7 +241,7 @@ export async function updateUser(
     nextRole: input.role,
   });
   if (msg) throw new AppError(msg);
-  if (await isTaken(admin, input.username, input.email, input.id))
+  if (await isTaken(admin, input.username, input.email, input.id, input.cpf))
     throw new AppError("Já existe outro usuário com este nome de usuário ou e-mail.");
   const authPatch: { email?: string; password?: string; email_confirm?: boolean } = {};
   if (input.email !== before.email)
@@ -248,6 +256,10 @@ export async function updateUser(
     .update({ username: input.username, full_name: input.full_name, email: input.email })
     .eq("id", input.id);
   if (pe) throw new AppError("Não foi possível atualizar o perfil.");
+  if (input.cpf && input.cpf !== ((before as { cpf?: string | null }).cpf ?? "")) {
+    const { error: ce } = await admin.rpc("set_user_cpf" as never, { p_user_id: input.id, p_cpf: input.cpf } as never);
+    if (ce) throw new AppError("Não foi possível salvar o CPF.");
+  }
   if (input.role !== before.role) {
     const { error: re } = await admin
       .from("user_roles")

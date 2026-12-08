@@ -66,6 +66,7 @@ type FormState = {
   email: string;
   role: AppRole;
   password: string;
+  cpf: string;
 };
 const EMPTY: FormState = {
   username: "",
@@ -73,6 +74,7 @@ const EMPTY: FormState = {
   email: "",
   role: "colaborador",
   password: "",
+  cpf: "",
 };
 
 function UsuariosPage() {
@@ -90,7 +92,13 @@ function UsuariosPage() {
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
-      const base = { username: f.username, full_name: f.full_name, email: f.email, role: f.role };
+      const base = {
+        username: f.username,
+        full_name: f.full_name,
+        email: f.email,
+        role: f.role,
+        cpf: f.cpf.replace(/[^0-9]/g, ""),
+      };
       if (f.id)
         return update({
           data: { ...base, id: f.id, ...(f.password ? { password: f.password } : {}) },
@@ -177,6 +185,7 @@ function UsuariosPage() {
                       id: u.id,
                       username: u.username,
                       full_name: u.full_name,
+                      cpf: (u as { cpf?: string | null }).cpf ?? "",
                       email: u.email,
                       role: u.role ?? "colaborador",
                       password: "",
@@ -231,6 +240,20 @@ function UsuariosPage() {
                   value={form.full_name}
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="f-cpf">CPF</Label>
+                <Input
+                  id="f-cpf"
+                  inputMode="numeric"
+                  maxLength={14}
+                  placeholder="000.000.000-00"
+                  value={form.cpf}
+                  onChange={(e) => setForm({ ...form, cpf: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Obrigatório para concluir descartes: a pessoa digita o próprio CPF na hora.
+                </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
