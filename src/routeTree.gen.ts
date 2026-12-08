@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated/agenda'
 import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authenticated/auditoria'
 import { Route as AuthenticatedChipsRouteImport } from './routes/_authenticated/chips'
@@ -25,7 +26,6 @@ import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authenticated/revendedores'
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
-import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
 import { Route as AuthenticatedConfiguracoesEmailRouteImport } from './routes/_authenticated/configuracoes/email'
 
 const IndexRoute = IndexRouteImport.update({
@@ -40,6 +40,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CadastroRoute = CadastroRouteImport.update({
+  id: '/cadastro',
+  path: '/cadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAgendaRoute = AuthenticatedAgendaRouteImport.update({
@@ -111,11 +116,6 @@ const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ConviteTokenRoute = ConviteTokenRouteImport.update({
-  id: '/convite/$token',
-  path: '/convite/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedConfiguracoesEmailRoute =
   AuthenticatedConfiguracoesEmailRouteImport.update({
     id: '/email',
@@ -126,6 +126,7 @@ const AuthenticatedConfiguracoesEmailRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/chips': typeof AuthenticatedChipsRoute
@@ -139,12 +140,12 @@ export interface FileRoutesByFullPath {
   '/revendedores': typeof AuthenticatedRevendedoresRoute
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
-  '/convite/$token': typeof ConviteTokenRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/chips': typeof AuthenticatedChipsRoute
@@ -158,7 +159,6 @@ export interface FileRoutesByTo {
   '/revendedores': typeof AuthenticatedRevendedoresRoute
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
-  '/convite/$token': typeof ConviteTokenRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRoutesById {
@@ -166,6 +166,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
@@ -179,7 +180,6 @@ export interface FileRoutesById {
   '/_authenticated/revendedores': typeof AuthenticatedRevendedoresRoute
   '/_authenticated/tarefas': typeof AuthenticatedTarefasRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
-  '/convite/$token': typeof ConviteTokenRoute
   '/_authenticated/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRouteTypes {
@@ -187,6 +187,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/cadastro'
     | '/agenda'
     | '/auditoria'
     | '/chips'
@@ -200,12 +201,12 @@ export interface FileRouteTypes {
     | '/revendedores'
     | '/tarefas'
     | '/usuarios'
-    | '/convite/$token'
     | '/configuracoes/email'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
+    | '/cadastro'
     | '/agenda'
     | '/auditoria'
     | '/chips'
@@ -219,13 +220,13 @@ export interface FileRouteTypes {
     | '/revendedores'
     | '/tarefas'
     | '/usuarios'
-    | '/convite/$token'
     | '/configuracoes/email'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/cadastro'
     | '/_authenticated/agenda'
     | '/_authenticated/auditoria'
     | '/_authenticated/chips'
@@ -239,7 +240,6 @@ export interface FileRouteTypes {
     | '/_authenticated/revendedores'
     | '/_authenticated/tarefas'
     | '/_authenticated/usuarios'
-    | '/convite/$token'
     | '/_authenticated/configuracoes/email'
   fileRoutesById: FileRoutesById
 }
@@ -247,7 +247,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
-  ConviteTokenRoute: typeof ConviteTokenRoute
+  CadastroRoute: typeof CadastroRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -271,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cadastro': {
+      id: '/cadastro'
+      path: '/cadastro'
+      fullPath: '/cadastro'
+      preLoaderRoute: typeof CadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/agenda': {
@@ -364,13 +371,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/convite/$token': {
-      id: '/convite/$token'
-      path: '/convite/$token'
-      fullPath: '/convite/$token'
-      preLoaderRoute: typeof ConviteTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated/configuracoes/email': {
       id: '/_authenticated/configuracoes/email'
       path: '/email'
@@ -434,7 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
-  ConviteTokenRoute: ConviteTokenRoute,
+  CadastroRoute: CadastroRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

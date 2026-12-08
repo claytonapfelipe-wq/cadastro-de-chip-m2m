@@ -25,6 +25,7 @@ import {
   claimTaskFn,
   releaseTaskFn,
   taskFilterSchema,
+  confirmTaskResultFn,
 } from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,7 +48,8 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { formatLocalDate } from "@/lib/chip-rules";
+import { formatLocalDate, todayBR } from "@/lib/chip-rules";
+import { toast } from "sonner";
 import { jornadaHojeFn } from "@/lib/api/tasks.functions";
 import { Link } from "@tanstack/react-router";
 
@@ -86,7 +88,11 @@ export function Tarefas() {
   const [situacao, setSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas">(
     "abertas",
   );
-  const [concluir, setConcluir] = useState<{ id: string; title: string } | null>(null);
+  const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string } | null>(null);
+  const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado">("cancelado");
+  const [dataReativ, setDataReativ] = useState(todayBR());
+  const [confirmar, setConfirmar] = useState("");
+  const confirmarFn = useServerFn(confirmTaskResultFn);
   const [nota, setNota] = useState("");
   const [nova, setNova] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -105,6 +111,30 @@ export function Tarefas() {
     qc.invalidateQueries({ queryKey: ["tarefas"] });
     qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
   };
+
+  const mResultado = useMutation({
+    mutationFn: (v: {
+      id: string;
+      result: "cancelado" | "nao_cancelado" | "reativado";
+      activation?: string | undefined;
+      note?: string | undefined;
+    }) => confirmarFn({ data: v }),
+    onSuccess: (r) => {
+      toast.success(
+        r.acao === "chip_cancelado"
+          ? "Cancelamento confirmado no chip."
+          : r.acao === "chip_reativado"
+            ? "Reativação confirmada no chip."
+            : r.acao === "chip_nao_cancelado"
+              ? "Registrado: a operadora não cancelou."
+              : "Tarefa concluída.",
+      );
+      setConcluir(null);
+      setConfirmar("");
+      recarregar();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const mStatus = useMutation({
     mutationFn: (v: { id: string; status: "concluida" | "pendente"; note?: string }) =>
@@ -354,7 +384,7 @@ export function Tarefas() {
                             {t.claimed_by && !t.claimed_by_me ? "Assumir de " + (t.claimed_name ?? "") : "Assumir"}
                           </Button>
                         )}
-                        <Button size="sm" onClick={() => setConcluir({ id: t.id, title: t.title })}>
+                        <Button size="sm" onClick={() => { setResultado("cancelado"); setDataReativ(todayBR()); setConfirmar(""); setConcluir({ id: t.id, title: t.title, kind: t.kind }); }}>
                           <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
                         </Button>
                       </>
@@ -382,31 +412,117 @@ export function Tarefas() {
             <DialogTitle>Concluir tarefa</DialogTitle>
             <DialogDescription>{concluir?.title}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="nota">O que foi verificado (opcional)</Label>
-            <Input
-              id="nota"
-              value={nota}
-              maxLength={400}
-              placeholder="Ex.: confirmado com a operadora, linha cancelada."
-              onChange={(e) => setNota(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              O sistema registra seu nome como quem concluiu.
-            </p>
-          </div>
+
+          {concluir && concluir.kind !== "manual" ? (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <Label>O que a operadora confirmou?</Label>
+                <div className="grid gap-2">
+                  {([
+                    { v: "cancelado", t: "Cancelou", d: "A linha foi cancelada. O chip fica como cancelado." },
+                    { v: "nao_cancelado", t: "Não cancelou", d: "A linha continua ativa. O chip segue em cancelamento." },
+                    { v: "reativado", t: "Voltou a funcionar", d: "A linha foi reativada. Informe a data." },
+                  ] as const).map((o) => (
+                    <button
+                      key={o.v}
+                      type="button"
+                      onClick={() => setResultado(o.v)}
+                      className={
+                        "rounded-lg border p-3 text-left text-sm transition " +
+                        (resultado === o.v ? "border-primary bg-accent" : "hover:bg-secondary/40")
+                      }
+                    >
+                      <span className="font-semibold">{o.t}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{o.d}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {resultado === "reativado" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="data-reativ">Data em que voltou a funcionar</Label>
+                  <Input
+                    id="data-reativ"
+                    type="date"
+                    value={dataReativ}
+                    max={todayBR()}
+                    onChange={(e) => setDataReativ(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="nota">O que foi verificado (opcional)</Label>
+                <Input
+                  id="nota"
+                  value={nota}
+                  maxLength={400}
+                  placeholder="Ex.: confirmado no painel da operadora."
+                  onChange={(e) => setNota(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                <Label htmlFor="confirma" className="text-amber-900">
+                  Para confirmar, digite CONFIRMAR
+                </Label>
+                <Input
+                  id="confirma"
+                  value={confirmar}
+                  placeholder="CONFIRMAR"
+                  onChange={(e) => setConfirmar(e.target.value.toUpperCase())}
+                  className="bg-white"
+                />
+                <p className="text-xs text-amber-900">
+                  A decisão vale na hora e fica registrada no histórico do chip com o seu nome.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="nota">O que foi feito (opcional)</Label>
+              <Input
+                id="nota"
+                value={nota}
+                maxLength={400}
+                onChange={(e) => setNota(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                O sistema registra seu nome como quem concluiu.
+              </p>
+            </div>
+          )}
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setConcluir(null)}>
               Cancelar
             </Button>
-            <Button
-              onClick={() =>
-                concluir && mStatus.mutate({ id: concluir.id, status: "concluida", note: nota })
-              }
-              disabled={mStatus.isPending}
-            >
-              {mStatus.isPending ? "Salvando…" : "Concluir"}
-            </Button>
+            {concluir && concluir.kind === "manual" ? (
+              <Button
+                onClick={() =>
+                  concluir && mStatus.mutate({ id: concluir.id, status: "concluida", note: nota })
+                }
+                disabled={mStatus.isPending}
+              >
+                {mStatus.isPending ? "Salvando…" : "Concluir"}
+              </Button>
+            ) : (
+              <Button
+                onClick={() =>
+                  concluir &&
+                  mResultado.mutate({
+                    id: concluir.id,
+                    result: resultado,
+                    activation: resultado === "reativado" ? dataReativ : undefined,
+                    note: nota || undefined,
+                  })
+                }
+                disabled={mResultado.isPending || confirmar !== "CONFIRMAR"}
+              >
+                {mResultado.isPending ? "Salvando…" : "Confirmar e concluir"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

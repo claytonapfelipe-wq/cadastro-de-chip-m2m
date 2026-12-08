@@ -2,7 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { createUserSchema, setActiveSchema, updateUserSchema } from "@/lib/user-rules";
+import {
+  createUserSchema,
+  setActiveSchema,
+  updateUserSchema,
+  setCpfSchema,
+  usernameSchema,
+  passwordSchema,
+  cpfSchema,
+  type AppRole,
+} from "@/lib/user-rules";
 import { safeOperation } from "./customers.functions";
 
 async function run<T>(fn: () => Promise<T>): Promise<T> {
@@ -112,88 +121,12 @@ export const listAuditFn = createServerFn({ method: "GET" })
   );
 
 /* ---------------------------------------------------------------------
- * Convites de colaborador e sincronização dos avisos
+ * Sincronização dos avisos
+ *
+ * O link de convite foi removido em 08/12/2026: o dono decidiu criar o
+ * acesso de cada colaborador ele mesmo (Colaboradores › Novo usuário) e,
+ * para quem chegar sozinho, usar o cadastro com aprovação (/cadastro).
  * ------------------------------------------------------------------- */
-
-export const inviteInfoFn = createServerFn({ method: "GET" })
-  .inputValidator((i: { token: string }) => ({ token: String(i?.token ?? "") }))
-  .handler(({ data }) =>
-    safeOperation(async () => {
-      const { createAnonServerClient } = await import("./clients.server");
-      const sb = createAnonServerClient();
-      const { data: r, error } = await sb.rpc("invite_info" as never, {
-        p_token: data.token,
-      } as never);
-      if (error) throw new Error(error.message);
-      return r as unknown as { valido: boolean; motivo?: string; papel?: string };
-    }),
-  );
-
-export const acceptInviteFn = createServerFn({ method: "POST" })
-  .inputValidator(
-    (i: { token: string; username: string; full_name: string; email: string; password: string; cpf?: string | undefined }) => i,
-  )
-  .handler(({ data }) =>
-    safeOperation(async () => {
-      const { createAnonServerClient } = await import("./clients.server");
-      const sb = createAnonServerClient();
-      const { data: r, error } = await sb.rpc("accept_invite" as never, {
-        p_token: data.token,
-        p_username: data.username,
-        p_full_name: data.full_name,
-        p_email: data.email,
-        p_password: data.password,
-        p_cpf: data.cpf ?? null,
-      } as never);
-      if (error) throw new Error(error.message);
-      return r as unknown as {
-        ok: boolean;
-        username: string;
-        email_confirmacao?: { enviado: boolean; motivo?: string };
-        email_aviso_admin?: { enviado: boolean; motivo?: string };
-      };
-    }),
-  );
-
-export const createInviteFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((i: { dias?: number; note?: string }) => i)
-  .handler(({ data, context }) =>
-    safeOperation(async () => {
-      const { data: r, error } = await context.supabase.rpc("create_invite" as never, {
-        p_dias: data.dias ?? 7,
-        p_note: data.note ?? null,
-      } as never);
-      if (error) throw new Error(error.message);
-      return r as unknown as { token: string; expira_em: string };
-    }),
-  );
-
-export const listInvitesFn = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(({ context }) =>
-    safeOperation(async () => {
-      const { data, error } = await context.supabase.rpc("list_invites" as never);
-      if (error) throw new Error(error.message);
-      return data as unknown as {
-        token: string; role: string; note: string | null; created_at: string;
-        expires_at: string; used_at: string | null; usado_por: string | null; valido: boolean;
-      }[];
-    }),
-  );
-
-export const revokeInviteFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((i: { token: string }) => ({ token: String(i?.token ?? "") }))
-  .handler(({ data, context }) =>
-    safeOperation(async () => {
-      const { error } = await context.supabase.rpc("revoke_invite" as never, {
-        p_token: data.token,
-      } as never);
-      if (error) throw new Error(error.message);
-      return { ok: true };
-    }),
-  );
 
 export const syncStatusFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -210,4 +143,58 @@ export const syncStatusFn = createServerFn({ method: "GET" })
         resumo: { total: number; com_email: number; com_papel: number; com_aparelho: number; sem_papel: number };
       };
     }),
+  );
+
+/* ---------------------------------------------------------------------
+ * Cadastro com aprovação do administrador (08/12/2026)
+ * ------------------------------------------------------------------- */
+
+export const signupSchema = z.object({
+  username: usernameSchema,
+  full_name: z.string().trim().min(2, "Informe o nome completo.").max(120),
+  email: z.string().trim().toLowerCase().email("E-mail inválido."),
+  password: passwordSchema,
+  cpf: cpfSchema.optional(),
+});
+
+/** Público: quem não tem conta pede acesso. Fica pendente até o administrador aprovar. */
+export const registerSignupFn = createServerFn({ method: "POST" })
+  .inputValidator((i: z.input<typeof signupSchema>) => signupSchema.parse(i))
+  .handler(({ data }) =>
+    safeOperation(async () =>
+      (await import("./signup.server")).registerSignup(await admin(), data),
+    ),
+  );
+
+export const signupRequestsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./signup.server")).signupRequests(context.supabase)),
+  );
+
+export const approveSignupFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { userId: string; role: AppRole }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./signup.server")).approveSignup(context.supabase, data.userId, data.role),
+    ),
+  );
+
+export const rejectSignupFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { userId: string; note?: string | undefined }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./signup.server")).rejectSignup(context.supabase, data.userId, data.note),
+    ),
+  );
+
+export const adminSetCpfFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; cpf: string }) => setCpfSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./signup.server")).adminSetCpf(context.supabase, data.id, data.cpf),
+    ),
   );

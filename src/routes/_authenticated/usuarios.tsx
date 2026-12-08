@@ -19,13 +19,15 @@ import {
   listUsersFn,
   setActiveFn,
   updateUserFn,
-  createInviteFn,
-  listInvitesFn,
-  revokeInviteFn,
   syncStatusFn,
+  adminSetCpfFn,
+  signupRequestsFn,
+  approveSignupFn,
+  rejectSignupFn,
 } from "@/lib/api/app.functions";
 import { can, type AppRole } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
+import { formatCpf } from "@/lib/cpf";
 import { Spinner } from "@/components/app/Loading";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -115,6 +117,21 @@ function UsuariosPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [showPwd, setShowPwd] = useState(false);
   const [confirm, setConfirm] = useState<User | null>(null);
+  const [cpfDe, setCpfDe] = useState<User | null>(null);
+  const [cpfNovo, setCpfNovo] = useState("");
+  const [cpfErro, setCpfErro] = useState<string | null>(null);
+  const setCpf = useServerFn(adminSetCpfFn);
+
+  const mCpf = useMutation({
+    mutationFn: (v: { id: string; cpf: string }) => setCpf({ data: v }),
+    onSuccess: () => {
+      toast.success("CPF salvo.");
+      setCpfDe(null);
+      setCpfErro(null);
+      qc.invalidateQueries({ queryKey: ["usuarios"] });
+    },
+    onError: (e: Error) => setCpfErro(e.message),
+  });
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
@@ -157,7 +174,7 @@ function UsuariosPage() {
   return (
     <div className="space-y-6">
       <PainelSincronizacao />
-      <PainelConvite />
+      <PainelAprovacao />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Usuários</h1>
@@ -199,6 +216,21 @@ function UsuariosPage() {
                 </div>
                 <div className="truncate text-sm text-muted-foreground">
                   @{u.username} · {u.email}
+                </div>
+                <div className="text-xs">
+                  {(u as { cpf?: string | null }).cpf ? (
+                    <span className="text-muted-foreground">
+                      CPF {formatCpf((u as { cpf?: string | null }).cpf!)}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="font-semibold text-primary underline underline-offset-4"
+                      onClick={() => { setCpfNovo(""); setCpfErro(null); setCpfDe(u); }}
+                    >
+                      Informar CPF (falta)
+                    </button>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   Atualizado em {formatDateTimeBR(u.updated_at)}
@@ -477,102 +509,157 @@ function PainelSincronizacao() {
 }
 
 /** Gera o link de cadastro e mostra os convites já emitidos. */
-function PainelConvite() {
+/**
+ * Fila de cadastros que pediram acesso. Nada entra no sistema antes daqui:
+ * a conta existe, mas sem perfil e sem papel, então o login é recusado.
+ */
+function PainelAprovacao() {
   const qc = useQueryClient();
-  const criar = useServerFn(createInviteFn);
-  const listar = useServerFn(listInvitesFn);
-  const revogar = useServerFn(revokeInviteFn);
-  const [link, setLink] = useState<string | null>(null);
+  const listar = useServerFn(signupRequestsFn);
+  const aprovar = useServerFn(approveSignupFn);
+  const recusar = useServerFn(rejectSignupFn);
+  const [papel, setPapel] = useState<Record<string, AppRole>>({});
+  const [motivo, setMotivo] = useState<Record<string, string>>({});
   const [erro, setErro] = useState<string | null>(null);
 
-  const q = useQuery({ queryKey: ["convites"], queryFn: () => listar({}) });
+  const q = useQuery({ queryKey: ["cadastros"], queryFn: () => listar({}) });
+  const pendentes = (q.data ?? []).filter((s) => s.status === "pendente");
 
-  const m = useMutation({
-    mutationFn: () => criar({ data: { dias: 7 } }),
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["cadastros"] });
+    qc.invalidateQueries({ queryKey: ["usuarios"] });
+  };
+
+  const mAprovar = useMutation({
+    mutationFn: (v: { userId: string; role: AppRole }) => aprovar({ data: v }),
     onSuccess: (r) => {
-      const url = `${window.location.origin}/convite/${r.token}`;
-      setLink(url);
+      toast.success(
+        r.email?.enviado
+          ? "Aprovado. A pessoa já recebeu o e-mail de liberação."
+          : "Aprovado. O e-mail de aviso não pôde ser enviado.",
+      );
       setErro(null);
-      qc.invalidateQueries({ queryKey: ["convites"] });
-      void navigator.clipboard?.writeText(url).catch(() => undefined);
+      recarregar();
     },
     onError: (e: Error) => setErro(e.message),
   });
 
+  const mRecusar = useMutation({
+    mutationFn: (v: { userId: string; note?: string | undefined }) => recusar({ data: v }),
+    onSuccess: () => {
+      toast.success("Cadastro recusado e a conta foi removida.");
+      setErro(null);
+      recarregar();
+    },
+    onError: (e: Error) => setErro(e.message),
+  });
+
+  if (q.isPending) return null;
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Link de cadastro de colaborador</CardTitle>
+        <CardTitle className="text-base">
+          Pedidos de acesso{" "}
+          {pendentes.length > 0 && <Badge variant="destructive">{pendentes.length}</Badge>}
+        </CardTitle>
         <CardDescription>
-          Gere um link, envie para a pessoa. Ela preenche os próprios dados, cria a senha e já entra
-          no sistema como colaborador — com os avisos ligados. No fim, ela recebe um e-mail de
-          confirmação com os dados de acesso, e você recebe um aviso de que ela entrou.
+          {pendentes.length
+            ? "Estas pessoas se cadastraram e esperam liberação. Enquanto não aprovar, não entram no sistema."
+            : "Nenhum pedido esperando. O link de convite foi desativado: quem entra é criado por você aqui em Colaboradores. Se alguém se cadastrar pela tela de login, o pedido aparece nesta lista e só entra depois da sua aprovação."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => m.mutate()} disabled={m.isPending}>
-            <UserPlus className="mr-1.5 h-4 w-4" />
-            {m.isPending ? "Gerando…" : "Gerar link de cadastro"}
-          </Button>
-          {link && (
-            <Button
-              variant="outline"
-              onClick={() => navigator.clipboard?.writeText(link).catch(() => undefined)}
-            >
-              Copiar link
-            </Button>
-          )}
-        </div>
-
-        {link && (
-          <div className="space-y-1 rounded-lg border bg-accent/40 p-3">
-            <p className="text-xs text-muted-foreground">
-              Link válido por 7 dias, uso único. Já copiado para a área de transferência:
-            </p>
-            <code className="block break-all text-xs">{link}</code>
-          </div>
+        {erro && (
+          <Alert variant="destructive">
+            <AlertDescription>{erro}</AlertDescription>
+          </Alert>
         )}
 
-        {erro && <p className="text-sm text-destructive">{erro}</p>}
-
-        {q.data?.length ? (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Convites emitidos
-            </p>
-            {q.data.slice(0, 6).map((i) => (
-              <div
-                key={i.token}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-sm"
-              >
-                <div className="min-w-0">
-                  <code className="text-xs">{i.token.slice(0, 12)}…</code>
-                  <p className="text-xs text-muted-foreground">
-                    {i.usado_por
-                      ? "usado por " + i.usado_por
-                      : i.valido
-                        ? "aguardando a pessoa"
-                        : "expirado"}
-                  </p>
+        {pendentes.map((s) => (
+          <div key={s.user_id} className="space-y-2 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">{s.full_name}</span>
+                  {!s.tem_perfil && <Badge variant="secondary">sem acesso</Badge>}
                 </div>
-                {i.valido && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      revogar({ data: { token: i.token } }).then(() =>
-                        qc.invalidateQueries({ queryKey: ["convites"] }),
-                      )
-                    }
-                  >
-                    Cancelar
-                  </Button>
-                )}
+                <p className="truncate text-sm text-muted-foreground">
+                  @{s.username} · {s.email}
+                  {s.cpf ? " · CPF " + s.cpf : " · CPF não informado"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Pedido em {formatDateTimeBR(s.created_at)}
+                  {!s.tem_conta ? " · conta removida" : ""}
+                </p>
               </div>
-            ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={papel[s.user_id] ?? "colaborador"}
+                  onValueChange={(v) => setPapel({ ...papel, [s.user_id]: v as AppRole })}
+                >
+                  <SelectTrigger className="w-[150px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="colaborador">Colaborador</SelectItem>
+                    <SelectItem value="administrador">Administrador</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="sm"
+                  disabled={mAprovar.isPending || !s.tem_conta}
+                  onClick={() =>
+                    mAprovar.mutate({
+                      userId: s.user_id,
+                      role: papel[s.user_id] ?? "colaborador",
+                    })
+                  }
+                >
+                  <CheckCircle2 className="mr-1.5 h-4 w-4" /> Aprovar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={mRecusar.isPending}
+                  onClick={() =>
+                    mRecusar.mutate({ userId: s.user_id, note: motivo[s.user_id] || undefined })
+                  }
+                >
+                  Recusar
+                </Button>
+              </div>
+            </div>
+            <Input
+              placeholder="Motivo da recusa (opcional, vai no e-mail)"
+              value={motivo[s.user_id] ?? ""}
+              maxLength={200}
+              onChange={(e) => setMotivo({ ...motivo, [s.user_id]: e.target.value })}
+            />
           </div>
-        ) : null}
+        ))}
+
+        {(q.data ?? []).some((s) => s.status !== "pendente") && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">
+              Já analisados ({(q.data ?? []).filter((s) => s.status !== "pendente").length})
+            </summary>
+            <div className="mt-2 space-y-1">
+              {(q.data ?? [])
+                .filter((s) => s.status !== "pendente")
+                .slice(0, 20)
+                .map((s) => (
+                  <p key={s.user_id} className="text-xs text-muted-foreground">
+                    {s.full_name} · @{s.username} ·{" "}
+                    <Badge variant="outline">
+                      {s.status === "aprovado" ? "aprovado" : "recusado"}
+                    </Badge>
+                    {s.reviewed_at ? " em " + formatDateTimeBR(s.reviewed_at) : ""}
+                  </p>
+                ))}
+            </div>
+          </details>
+        )}
       </CardContent>
     </Card>
   );

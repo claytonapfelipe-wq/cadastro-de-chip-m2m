@@ -173,3 +173,20 @@ export const jornadaHojeFn = createServerFn({ method: "GET" })
   .handler(({ context }) =>
     safeOperation(async () => (await import("./tasks.server")).jornadaHoje(context.supabase)),
   );
+
+export const taskResultSchema = z.object({
+  id: z.string().uuid(),
+  result: z.enum(["cancelado", "nao_cancelado", "reativado"]),
+  activation: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  note: z.string().trim().max(400).optional(),
+});
+
+/** Concluir a conferência do chip dentro do painel de tarefas. */
+export const confirmTaskResultFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskResultSchema>) => taskResultSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).confirmTaskResult(context.supabase, context.userId, data),
+    ),
+  );

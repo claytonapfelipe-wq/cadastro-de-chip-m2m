@@ -186,3 +186,36 @@ export async function jornadaHoje(caller: DB) {
     config: Record<string, string | number | boolean | null>;
   };
 }
+
+/* ---------------------------------------------------------------------
+ * Concluir a conferência de um chip direto do painel de tarefas
+ * ------------------------------------------------------------------- */
+
+/**
+ * A tarefa de conferência termina com uma decisão sobre o chip. O dono pediu
+ * que isso seja feito DENTRO do painel: escolher o resultado e confirmar ali
+ * mesmo, sem ter que achar o chip na tela de Chips.
+ *
+ * O banco faz as duas coisas numa transação só (complete_task_with_result):
+ * aplica a ação real no chip, com rastro de quem fez, e conclui a tarefa.
+ */
+export async function confirmTaskResult(
+  caller: DB,
+  userId: string,
+  input: {
+    id: string;
+    result: "cancelado" | "nao_cancelado" | "reativado";
+    activation?: string | undefined;
+    note?: string | undefined;
+  },
+) {
+  const { data, error } = await caller.rpc("complete_task_with_result" as never, {
+    p_task: input.id,
+    p_result: input.result,
+    p_activation: input.activation ?? null,
+    p_note: input.note ?? null,
+    p_actor: userId,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { ok: boolean; acao: string | null };
+}

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2, LockKeyhole, UserRound, ShieldCheck } from "lucide-react";
@@ -181,8 +181,15 @@ function AuthPage() {
               Entrar
             </Button>
           </form>
-            <p className="mt-6 text-xs text-muted-foreground">
-              Não há cadastro público. Contas são criadas por um administrador.
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              Não tem acesso?{" "}
+              <Link
+                to="/cadastro"
+                className="font-semibold text-primary underline underline-offset-4"
+              >
+                Peça a liberação
+              </Link>{" "}
+              — um administrador aprova.
             </p>
             </div>
           </div>
