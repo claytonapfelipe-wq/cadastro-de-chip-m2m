@@ -1,11 +1,17 @@
-import { RadioTower } from "lucide-react";
-
+/**
+ * Marca da CarBlock usada no cabeçalho e no menu.
+ * A imagem é a logo oficial da empresa (`/carblock-logo.png`, em public/).
+ */
 export function Logo({ inverted = false }: { inverted?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7070FF] text-white shadow-sm">
-        <RadioTower className="h-5 w-5" />
-      </div>
+      <img
+        src="/carblock-logo.png"
+        alt=""
+        width={36}
+        height={36}
+        className="h-9 w-9 shrink-0 rounded-lg shadow-sm"
+      />
       <div className="leading-tight">
         <div
           className={`text-sm font-extrabold tracking-tight ${inverted ? "text-sidebar-foreground" : "text-foreground"}`}

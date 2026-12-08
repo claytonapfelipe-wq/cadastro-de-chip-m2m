@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Logo } from "@/components/app/Logo";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: z.object({ motivo: z.string().optional() }),
@@ -77,25 +76,54 @@ function AuthPage() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[3fr_2fr]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden login-institutional p-12 xl:p-16 lg:flex">
-        <Logo inverted />
-        <div className="relative z-10 max-w-md">
-          <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-sidebar-foreground">
-            Controle de chips M2M com segurança e rastreabilidade
-          </h1>
-          <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-1 text-xs text-white"><ShieldCheck className="h-4 w-4" /> Ambiente protegido</span>
-          <p className="mt-4 text-sidebar-foreground/70">
-            Gerencie linhas, clientes e conferências em um único ambiente, com segurança e histórico de cada operação.
-          </p>
-        </div>
-        <p className="text-xs text-sidebar-foreground/50">Uso interno · CarBlock Rastreadores</p>
-        <div className="pointer-events-none absolute -right-24 -bottom-24 h-96 w-96 rounded-full bg-sidebar-primary/20 blur-3xl" />
-      </aside>
-      <main className="flex items-center justify-center bg-card px-5 py-12 sm:px-10">
-        <div className="w-full max-w-sm">
-          <div className="mb-8">
-            <Logo />
+    <div className="relative min-h-screen overflow-hidden bg-[#07070f]">
+      {/* Fundo: a imagem ocupa a tela toda. O painel de login fica por cima,
+          translucido, entao o fundo continua aparecendo atras dele. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-cover bg-center"
+        style={{ backgroundImage: "url('/login-fundo.jpg')" }}
+      />
+      <div aria-hidden="true" className="absolute inset-0 bg-[#07070f]/35" />
+
+      <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
+        {/* Lado da marca: texto ancorado embaixo, como o dono pediu. */}
+        <aside className="flex flex-col justify-between p-8 lg:flex-1 lg:p-12 xl:p-16">
+          <img
+            src="/carblock-logo.png"
+            alt="Carblock Rastreadores"
+            width={84}
+            height={84}
+            className="h-[84px] w-[84px] rounded-2xl shadow-lg shadow-black/40"
+          />
+          <div className="mt-16 max-w-xl">
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-3 py-1 text-xs text-white backdrop-blur-sm">
+              <ShieldCheck className="h-4 w-4" /> Ambiente protegido
+            </span>
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white drop-shadow-lg sm:text-4xl">
+              Controle de chips M2M com segurança e rastreabilidade
+            </h1>
+            <p className="mt-4 max-w-md text-white/75">
+              Gerencie linhas, clientes e conferências em um único ambiente, com segurança e histórico de cada operação.
+            </p>
+            <p className="mt-8 text-xs uppercase tracking-[0.2em] text-white/50">
+              Uso interno · CarBlock Rastreadores
+            </p>
+          </div>
+        </aside>
+
+        {/* Painel de login: mais estreito e translucido. */}
+        <main className="flex items-center justify-center px-4 pb-10 lg:w-[30%] lg:min-w-[380px] lg:max-w-[460px] lg:px-6 lg:pb-0">
+          <div className="w-full rounded-2xl border border-white/25 bg-white/70 px-6 py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-8">
+            <div className="w-full">
+          <div className="mb-6 flex items-center gap-2.5">
+            <img src="/carblock-logo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-lg" />
+            <div className="leading-tight">
+              <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Cadastro de Chips M2M
+              </div>
+            </div>
           </div>
           <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-foreground">
             <LockKeyhole className="h-5 w-5" />
@@ -153,11 +181,13 @@ function AuthPage() {
               Entrar
             </Button>
           </form>
-          <p className="mt-6 text-xs text-muted-foreground">
-            Não há cadastro público. Contas são criadas por um administrador.
-          </p>
-        </div>
-      </main>
+            <p className="mt-6 text-xs text-muted-foreground">
+              Não há cadastro público. Contas são criadas por um administrador.
+            </p>
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
