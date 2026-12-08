@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -109,7 +109,22 @@ export function Configuracoes() {
       ) : aba === "notificacoes" ? (
         <AbaNotificacoes value={q.data.notificacoes} />
       ) : aba === "email" ? (
-        <AbaEmail value={q.data.email} />
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div>
+                <p className="font-semibold">Configuração do servidor de e-mail</p>
+                <p className="text-sm text-muted-foreground">
+                  Servidor SMTP, remetente, senha e teste de envio.
+                </p>
+              </div>
+              <Button asChild>
+                <Link to="/configuracoes/email">Abrir configuração de e-mail</Link>
+              </Button>
+            </CardContent>
+          </Card>
+          <AbaEmail value={q.data.email} />
+        </div>
       ) : aba === "pwa" ? (
         <AbaPwa firebase={q.data.firebase} />
       ) : (

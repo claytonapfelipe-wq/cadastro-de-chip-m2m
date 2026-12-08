@@ -24,6 +24,7 @@ import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authenticated/revendedores'
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
+import { Route as AuthenticatedConfiguracoesEmailRouteImport } from './routes/_authenticated/configuracoes/email'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -103,6 +104,12 @@ const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConfiguracoesEmailRoute =
+  AuthenticatedConfiguracoesEmailRouteImport.update({
+    id: '/email',
+    path: '/email',
+    getParentRoute: () => AuthenticatedConfiguracoesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -111,7 +118,7 @@ export interface FileRoutesByFullPath {
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
-  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/revendedores': typeof AuthenticatedRevendedoresRoute
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -127,7 +135,7 @@ export interface FileRoutesByTo {
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
-  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -135,6 +143,7 @@ export interface FileRoutesByTo {
   '/revendedores': typeof AuthenticatedRevendedoresRoute
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -145,7 +154,7 @@ export interface FileRoutesById {
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/conferencias': typeof AuthenticatedConferenciasRoute
-  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
   '/_authenticated/feriados': typeof AuthenticatedFeriadosRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
@@ -153,6 +162,7 @@ export interface FileRoutesById {
   '/_authenticated/revendedores': typeof AuthenticatedRevendedoresRoute
   '/_authenticated/tarefas': typeof AuthenticatedTarefasRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
+  '/_authenticated/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/revendedores'
     | '/tarefas'
     | '/usuarios'
+    | '/configuracoes/email'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/revendedores'
     | '/tarefas'
     | '/usuarios'
+    | '/configuracoes/email'
   id:
     | '__root__'
     | '/'
@@ -204,6 +216,7 @@ export interface FileRouteTypes {
     | '/_authenticated/revendedores'
     | '/_authenticated/tarefas'
     | '/_authenticated/usuarios'
+    | '/_authenticated/configuracoes/email'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -319,15 +332,36 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/configuracoes/email': {
+      id: '/_authenticated/configuracoes/email'
+      path: '/email'
+      fullPath: '/configuracoes/email'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesEmailRouteImport
+      parentRoute: typeof AuthenticatedConfiguracoesRoute
+    }
   }
 }
+
+interface AuthenticatedConfiguracoesRouteChildren {
+  AuthenticatedConfiguracoesEmailRoute: typeof AuthenticatedConfiguracoesEmailRoute
+}
+
+const AuthenticatedConfiguracoesRouteChildren: AuthenticatedConfiguracoesRouteChildren =
+  {
+    AuthenticatedConfiguracoesEmailRoute: AuthenticatedConfiguracoesEmailRoute,
+  }
+
+const AuthenticatedConfiguracoesRouteWithChildren =
+  AuthenticatedConfiguracoesRoute._addFileChildren(
+    AuthenticatedConfiguracoesRouteChildren,
+  )
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
   AuthenticatedChipsRoute: typeof AuthenticatedChipsRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedConferenciasRoute: typeof AuthenticatedConferenciasRoute
-  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRouteWithChildren
   AuthenticatedFeriadosRoute: typeof AuthenticatedFeriadosRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
@@ -342,7 +376,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChipsRoute: AuthenticatedChipsRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedConferenciasRoute: AuthenticatedConferenciasRoute,
-  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRouteWithChildren,
   AuthenticatedFeriadosRoute: AuthenticatedFeriadosRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,

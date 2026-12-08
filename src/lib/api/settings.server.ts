@@ -220,3 +220,59 @@ export async function sendTestEmail(caller: DB, userId: string) {
   if (erroFila) fail(erroFila);
   return { destino, ...(fila as unknown as { enviados: number; motivo?: string }) };
 }
+
+
+/** Configuração completa de SMTP, como a tela de e-mail mostra. */
+export async function smtpConfig(caller: DB) {
+  const { data, error } = await caller.rpc("smtp_config" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    from: string;
+    from_name: string;
+    active: boolean;
+    senha_guardada: boolean;
+    ponte_ligada: boolean;
+    ponte_url: string;
+  };
+}
+
+/** Grava o formulário inteiro; senha em branco mantém a atual. */
+export async function saveSmtpConfig(
+  caller: DB,
+  value: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    from: string;
+    from_name: string;
+    active: boolean;
+    password?: string | undefined;
+  },
+) {
+  const { data, error } = await caller.rpc("save_smtp_config" as never, {
+    p_value: value,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { ok: boolean; senha_guardada: boolean; avisos: string[] };
+}
+
+export async function testSmtpConfig(caller: DB, to: string) {
+  const { data, error } = await caller.rpc("test_smtp_config" as never, {
+    p_to: to,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { pedido: number; destino: string };
+}
+
+export async function smtpTestResult(caller: DB, request: number) {
+  const { data, error } = await caller.rpc("smtp_test_result" as never, {
+    p_request: request,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as { estado: string; codigo?: number; resposta?: string };
+}

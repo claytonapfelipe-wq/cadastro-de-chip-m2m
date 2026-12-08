@@ -168,3 +168,52 @@ export const sendTestEmailFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).sendTestEmail(context.supabase, context.userId),
     ),
   );
+
+
+export const smtpConfigFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./settings.server")).smtpConfig(context.supabase)),
+  );
+
+export const smtpFormSchema = z.object({
+  host: z.string().trim().min(3, "Informe o servidor SMTP.").max(200),
+  port: z.coerce.number().int().min(1, "Porta inválida.").max(65535, "Porta inválida."),
+  secure: z.boolean(),
+  user: z.string().trim().email("Informe o usuário SMTP (um e-mail)."),
+  from: z.string().trim().max(200),
+  from_name: z.string().trim().max(120),
+  active: z.boolean(),
+  password: z.string().max(200).optional(),
+});
+
+export const saveSmtpConfigFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof smtpFormSchema>) => smtpFormSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).saveSmtpConfig(context.supabase, data),
+    ),
+  );
+
+export const testSmtpFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { to: string }) => {
+    const to = String(i?.to ?? "").trim();
+    if (!/^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$/.test(to)) throw new Error("Informe um e-mail de destino válido.");
+    return { to };
+  })
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).testSmtpConfig(context.supabase, data.to),
+    ),
+  );
+
+export const smtpTestResultFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { request: number }) => ({ request: Number(i?.request) }))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).smtpTestResult(context.supabase, data.request),
+    ),
+  );
