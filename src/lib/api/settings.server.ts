@@ -101,45 +101,57 @@ export async function listDevices(caller: DB) {
  * a chave do app web do Firebase e a chave VAPID. Nenhum segredo de servidor.
  * Devolve null enquanto o administrador não preencher.
  */
+/** Endereço e chave pública do projeto, como o próprio app usa. */
+async function conexao() {
+  const mod = await import("@/integrations/supabase/client");
+  const url = process.env["SUPABASE_URL"] ?? "https://zebkdaihkkcjikndaduo.supabase.co";
+  const chave =
+    process.env["SUPABASE_PUBLISHABLE_KEY"] ?? "sb_publishable_v7vV4k6Wzc1penDAIcGVQQ_2fDRMekw";
+  return { url, chave, mod };
+}
+
 export async function pushConfig() {
   // 1) variáveis de ambiente, se existirem (deploy com controle total)
-  const apiKey = process.env["FIREBASE_API_KEY"];
-  const projectId = process.env["FIREBASE_PROJECT_ID"];
-  const senderId = process.env["FIREBASE_SENDER_ID"];
-  const appId = process.env["FIREBASE_APP_ID"];
-  const vapidKey = process.env["FIREBASE_VAPID_KEY"];
+  const apiKeyEnv = process.env["FIREBASE_API_KEY"];
+  const projectIdEnv = process.env["FIREBASE_PROJECT_ID"];
+  const senderIdEnv = process.env["FIREBASE_SENDER_ID"];
+  const appIdEnv = process.env["FIREBASE_APP_ID"];
+  const vapidEnv = process.env["FIREBASE_VAPID_KEY"];
 
-  if (apiKey && projectId && senderId && appId && vapidKey) {
+  if (apiKeyEnv && projectIdEnv && senderIdEnv && appIdEnv && vapidEnv) {
     return {
       firebase: {
-        apiKey,
-        authDomain: `${projectId}.firebaseapp.com`,
-        projectId,
-        storageBucket: `${projectId}.firebasestorage.app`,
-        messagingSenderId: senderId,
-        appId,
-        vapidKey,
+        apiKey: apiKeyEnv,
+        authDomain: `${projectIdEnv}.firebaseapp.com`,
+        projectId: projectIdEnv,
+        storageBucket: `${projectIdEnv}.firebasestorage.app`,
+        messagingSenderId: senderIdEnv,
+        appId: appIdEnv,
+        vapidKey: vapidEnv,
       },
     };
   }
 
   // 2) configuração salva no banco pela tela do sistema.
-  //    A Lovable não oferece campos de variável de ambiente nesta conta, então
-  //    é daqui que a chave vem. São chaves públicas do app web.
+  //    A Lovable não oferece variáveis de ambiente nesta conta; o endereço e
+  //    a chave pública do projeto já vêm embutidos no próprio cliente, então
+  //    não dependemos de nada externo aqui. São chaves públicas do app web.
   try {
     const { createClient } = await import("@supabase/supabase-js");
-    const url = process.env["SUPABASE_URL"];
-    const chavePub = process.env["SUPABASE_PUBLISHABLE_KEY"];
-    if (!url || !chavePub) return null;
-
-    const sb = createClient(url, chavePub, {
+    const { url, chave } = await conexao();
+    const sb = createClient(url, chave, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { apikey: chavePub } },
+      global: { headers: { apikey: chave } },
     });
     const { data, error } = await sb.rpc("firebase_web_public");
-    if (error || !data) return null;
+    if (error) {
+      console.error("[push] leitura da configuração falhou:", error.message);
+      return null;
+    }
+    if (!data) return null;
     return { firebase: data as Record<string, string> };
-  } catch {
+  } catch (e) {
+    console.error("[push] erro ao ler configuração:", e instanceof Error ? e.message : e);
     return null;
   }
 }

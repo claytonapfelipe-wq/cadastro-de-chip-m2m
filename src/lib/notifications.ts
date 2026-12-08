@@ -12,6 +12,27 @@ import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
 import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 import { registerDeviceFn, unregisterDeviceFn } from "@/lib/api/settings.functions";
 
+/** Motivo legível de por que a configuração não chegou ao navegador. */
+export function diagnostico(): string {
+  if (typeof window === "undefined") return "Fora do navegador.";
+  if (!("serviceWorker" in navigator)) return "Este navegador não tem service worker.";
+  if (!("Notification" in window)) return "Este navegador não tem a API de notificações.";
+  const w = window as unknown as { __CARBLOCK_PUSH__?: { firebase?: Record<string, string> } };
+  if (!w.__CARBLOCK_PUSH__) {
+    return (
+      "O servidor não entregou a configuração do Firebase nesta página. " +
+      "Costuma ser cache: recarregue com Ctrl+Shift+R (ou aba anônima)."
+    );
+  }
+  const f = w.__CARBLOCK_PUSH__.firebase;
+  if (!f) return "A configuração chegou vazia. Salve as chaves em Configurações › Aplicativo.";
+  const faltando = ["apiKey", "projectId", "messagingSenderId", "appId", "vapidKey"].filter(
+    (k) => !f[k],
+  );
+  if (faltando.length) return "Faltam estas chaves: " + faltando.join(", ") + ".";
+  return "Configuração presente.";
+}
+
 export type EstadoNotificacao =
   | "indisponivel" // navegador não suporta
   | "nao_configurado" // servidor sem as chaves
@@ -98,9 +119,7 @@ export async function ativarNotificacoes(): Promise<{
   }
   const cfg = configNotificacao();
   if (!cfg) {
-    throw new Error(
-      "As notificações ainda não estão configuradas. Peça ao administrador para preencher as chaves em Configurações › Aplicativo.",
-    );
+    throw new Error("Não foi possível ativar: " + diagnostico());
   }
   if (!(await isSupported())) {
     throw new Error("Este navegador não suporta as notificações do Firebase.");

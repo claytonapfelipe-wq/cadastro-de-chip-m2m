@@ -39,6 +39,7 @@ import {
   desativarNotificacoes,
   estadoAtual,
   suportaNotificacao,
+  diagnostico,
   type EstadoNotificacao,
 } from "@/lib/notifications";
 import type { Settings } from "@/lib/api/settings.server";
@@ -582,7 +583,7 @@ function CartaoAparelho() {
   const texto: Record<string, string> = {
     carregando: "Verificando este aparelho…",
     indisponivel: "Este navegador não permite notificações.",
-    nao_configurado: "As chaves do Firebase ainda não foram preenchidas no servidor.",
+    nao_configurado: "Configuração do Firebase não chegou a esta página.",
     bloqueado: "As notificações estão bloqueadas neste aparelho.",
     desligado: "Este aparelho ainda não recebe avisos.",
     ligado: "Este aparelho recebe os avisos do sistema.",
@@ -610,6 +611,11 @@ function CartaoAparelho() {
         {erro && (
           <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             {erro}
+          </div>
+        )}
+        {estado === "nao_configurado" && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            {diagnostico()}
           </div>
         )}
         <div className="flex gap-2">

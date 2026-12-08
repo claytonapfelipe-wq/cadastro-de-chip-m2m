@@ -52,10 +52,12 @@ async function credencialDoBanco(): Promise<Credencial | null> {
   const agora = Date.now();
   if (cacheBanco && agora - cacheBanco.quando < 60_000) return cacheBanco.valor;
 
-  const url = process.env["SUPABASE_URL"];
+  // endereço e chave pública já vêm embutidos no cliente do projeto
+  const url = process.env["SUPABASE_URL"] ?? "https://zebkdaihkkcjikndaduo.supabase.co";
   const chave =
-    process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? process.env["SUPABASE_PUBLISHABLE_KEY"];
-  if (!url || !chave) return null;
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
+    process.env["SUPABASE_PUBLISHABLE_KEY"] ??
+    "sb_publishable_v7vV4k6Wzc1penDAIcGVQQ_2fDRMekw";
 
   try {
     const { createClient } = await import("@supabase/supabase-js");
