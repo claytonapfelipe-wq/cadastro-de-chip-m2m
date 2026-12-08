@@ -135,7 +135,7 @@ async function activeAdminCount(admin: DB) {
   return (data ?? []).filter((r) => (r.profiles as unknown as { active: boolean }).active).length;
 }
 
-async function snapshot(admin: DB, id: string) {
+async function snapshot(admin: DB, id: string, actorId: string) {
   const { data: p } = await admin
     .from("profiles")
     .select("id, username, full_name, email, active")
@@ -143,7 +143,7 @@ async function snapshot(admin: DB, id: string) {
     .maybeSingle();
   if (!p) throw new AppError("Usuário não encontrado.");
   const { data: r } = await admin.from("user_roles").select("role").eq("user_id", id).maybeSingle();
-  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: [id] } as never);
+  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: [id], p_actor: actorId } as never);
   const cpf = Array.isArray(cpfs) && cpfs[0] ? (cpfs[0] as { cpf: string | null }).cpf : null;
   return { ...p, cpf, role: (r?.role ?? "colaborador") as AppRole };
 }
@@ -175,7 +175,7 @@ export async function listUsers(caller: DB, admin: DB, actorId: string) {
   if (error) throw new AppError("Falha ao listar usuários.");
   const { data: roles } = await admin.from("user_roles").select("user_id, role").limit(1000);
   const map = new Map((roles ?? []).map((r) => [r.user_id, r.role]));
-  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: (data ?? []).map((u) => u.id) } as never);
+  const { data: cpfs } = await admin.rpc("user_cpfs" as never, { p_ids: (data ?? []).map((u) => u.id), p_actor: actorId } as never);
   const cpfMap = new Map((Array.isArray(cpfs) ? cpfs : []).map((x: { id: string; cpf: string | null }) => [x.id, x.cpf]));
   return (data ?? []).map((u) => ({ ...u, cpf: cpfMap.get(u.id) ?? null, role: (map.get(u.id) ?? null) as AppRole | null }));
 }
@@ -208,12 +208,15 @@ export async function createUser(
       created_by: actorId,
     });
   const r = p.error ? p : await admin.from("user_roles").insert({ user_id: id, role: input.role });
-  if (!p.error && input.cpf) await admin.rpc("set_user_cpf" as never, { p_user_id: id, p_cpf: input.cpf } as never);
+  if (!p.error && input.cpf) {
+    const { error: ce } = await admin.rpc("set_user_cpf" as never, { p_user_id: id, p_cpf: input.cpf, p_actor: actorId } as never);
+    if (ce) throw new AppError(`Usuário criado, mas o CPF não foi salvo: ${ce.message}`);
+  }
   if (p.error || r.error) {
     await admin.auth.admin.deleteUser(id);
     throw new AppError("Não foi possível salvar o perfil do usuário.");
   }
-  const after = await snapshot(admin, id);
+  const after = await snapshot(admin, id, actorId);
   await audit(admin, {
     actor_id: actorId,
     action: "usuario_criado",
@@ -231,7 +234,7 @@ export async function updateUser(
 ) {
   await requireActiveAdmin(caller, actorId);
   const input = updateUserSchema.parse(raw);
-  const before = await snapshot(admin, input.id);
+  const before = await snapshot(admin, input.id, actorId);
   const msg = checkStatusChange({
     actorId,
     targetId: input.id,
@@ -257,7 +260,7 @@ export async function updateUser(
     .eq("id", input.id);
   if (pe) throw new AppError(`Não foi possível atualizar o perfil: ${pe.message}`);
   if (input.cpf && input.cpf !== ((before as { cpf?: string | null }).cpf ?? "")) {
-    const { error: ce } = await admin.rpc("set_user_cpf" as never, { p_user_id: input.id, p_cpf: input.cpf } as never);
+    const { error: ce } = await admin.rpc("set_user_cpf" as never, { p_user_id: input.id, p_cpf: input.cpf, p_actor: actorId } as never);
     if (ce) {
       // A causa real do banco vai para a tela. Antes virava sempre
       // "Nao foi possivel salvar o CPF" e o motivo se perdia.
@@ -272,7 +275,7 @@ export async function updateUser(
       .eq("user_id", input.id);
     if (re) throw new AppError(`Não foi possível atualizar o perfil de acesso: ${re.message}`);
   }
-  const after = await snapshot(admin, input.id);
+  const after = await snapshot(admin, input.id, actorId);
   await audit(admin, {
     actor_id: actorId,
     action: "usuario_editado",
@@ -291,7 +294,7 @@ export async function setActive(
 ) {
   await requireActiveAdmin(caller, actorId);
   const input = setActiveSchema.parse(raw);
-  const before = await snapshot(admin, input.id);
+  const before = await snapshot(admin, input.id, actorId);
   if (before.active === input.active) return before;
   const msg = checkStatusChange({
     actorId,
@@ -308,7 +311,7 @@ export async function setActive(
     .eq("id", input.id);
   if (error) throw new AppError("Não foi possível alterar o status.");
   await admin.auth.admin.updateUserById(input.id, { ban_duration: input.active ? "none" : BAN });
-  const after = await snapshot(admin, input.id);
+  const after = await snapshot(admin, input.id, actorId);
   await audit(admin, {
     actor_id: actorId,
     action: input.active ? "usuario_reativado" : "usuario_desativado",
