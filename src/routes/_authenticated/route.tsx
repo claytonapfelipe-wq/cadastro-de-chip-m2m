@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import {
   Building2,
   ClipboardCheck,
+  ClipboardList,
   Cpu,
   FileSpreadsheet,
   LayoutDashboard,
@@ -19,6 +20,7 @@ import {
   Sun,
   Search,
   ScrollText,
+  Settings as SettingsIcon,
   Truck,
   Store,
   Users,
@@ -66,7 +68,7 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/configuracoes";
   perm?: Permission;
   comingSoon?: boolean;
 };
@@ -79,6 +81,8 @@ const NAV: NavItem[] = [
   { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
   { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
+  { label: "Tarefas do dia", group: "Operação", icon: ClipboardList, to: "/tarefas" },
+  { label: "Configurações", group: "Administração", icon: SettingsIcon, to: "/configuracoes", perm: "configuracoes.gerenciar" },
   { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
   { label: "Histórico", group: "Administração", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
 ];

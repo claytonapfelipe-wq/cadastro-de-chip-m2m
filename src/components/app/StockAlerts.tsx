@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Bell, Check } from "lucide-react";
+import { AlertTriangle, Bell, Check, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { ackAlertFn, alertsFeedFn, unackAlertFn } from "@/lib/api/suppliers.functions";
+import { taskBadgeFn } from "@/lib/api/tasks.functions";
 import { ALERT_KIND_LABEL, alertCountLabel, groupAlerts, type AppAlert } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -138,15 +139,27 @@ function ItemRow({
   );
 }
 
+/** Quantas tarefas do dia estão abertas para o usuário logado. */
+export function useTaskBadge() {
+  const badge = useServerFn(taskBadgeFn);
+  return useQuery({
+    queryKey: ["tarefas-badge"],
+    queryFn: () => badge(),
+    refetchInterval: 60000,
+    staleTime: 20000,
+  });
+}
+
 /** Sino do cabeçalho: contador de alertas ativos e a lista ao abrir. */
 export function StockAlertBell() {
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir } = useAlerts();
+  const tarefas = useTaskBadge();
   const navigate = useNavigate();
 
   if (isPending) return null;
 
-  const total = alerts.length;
+  const total = alerts.length + (tarefas.data?.pendentes ?? 0);
   const grupos = groupAlerts(alerts);
   const busy = marcar.isPending || reabrir.isPending;
 
@@ -188,6 +201,28 @@ export function StockAlertBell() {
             <p className="py-4 text-center text-sm text-muted-foreground">
               Nenhum alerta no momento.
             </p>
+          )}
+
+          {(tarefas.data?.pendentes ?? 0) > 0 && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                void navigate({ to: "/tarefas" });
+              }}
+              className="mb-2 flex w-full items-center gap-2 rounded-lg border bg-accent/40 p-2 text-left text-sm hover:bg-accent"
+            >
+              <ListChecks className="h-4 w-4 shrink-0 text-primary" />
+              <span className="flex-1">
+                <span className="font-medium">
+                  {tarefas.data?.pendentes} tarefa(s) do dia em aberto
+                </span>
+                {(tarefas.data?.atrasadas ?? 0) > 0 && (
+                  <span className="block text-xs text-destructive">
+                    {tarefas.data?.atrasadas} atrasada(s)
+                  </span>
+                )}
+              </span>
+            </button>
           )}
 
           <div className="max-h-[60vh] space-y-3 overflow-y-auto">

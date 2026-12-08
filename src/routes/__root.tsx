@@ -112,6 +112,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", sizes: "192x192", href: "/icon-192.png" },
     ],
   }),
+  // Configuração pública do Firebase para o navegador. Só entra o que é
+  // público por natureza (apiKey do app web, projeto, senderId, vapidKey);
+  // nenhuma chave privada de servidor passa por aqui.
+  loader: async () => {
+    const { pushConfig } = await import("@/lib/api/settings.server");
+    return { push: await pushConfig() };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -119,10 +126,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  // Configuração de push lida no servidor e entregue ao navegador.
+  // Vai como JSON no HTML; sem as chaves, sai vazio e o botão explica o que falta.
+  const ctx = Route.useRouteContext?.() as { push?: unknown } | undefined;
+  const pushJson = JSON.stringify(ctx?.push ?? null).replace(/</g, "\\u003c");
+
   return (
     <html lang="pt-BR">
       <head>
         <HeadContent />
+        <script
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{ __html: `window.__CARBLOCK_PUSH__=${pushJson}` }}
+        />
       </head>
       <body>
         {children}

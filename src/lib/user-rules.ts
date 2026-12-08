@@ -47,6 +47,7 @@ export const PERMISSIONS = {
     "clientes.editar",
     "conferencias.editar",
     "feriados.gerenciar",
+    "configuracoes.gerenciar",
   ],
   colaborador: ["fornecedores.editar", "chips.editar", "clientes.editar", "conferencias.editar"],
 } as const satisfies Record<AppRole, readonly string[]>;

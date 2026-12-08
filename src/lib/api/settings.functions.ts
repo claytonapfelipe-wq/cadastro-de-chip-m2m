@@ -1,0 +1,73 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { safeOperation } from "./customers.functions";
+
+const sectionSchema = z.enum(["notificacoes", "email", "firebase", "tarefas"]);
+
+export const saveSettingsSchema = z.object({
+  section: sectionSchema,
+  value: z.record(z.string(), z.unknown()),
+});
+
+export const getSettingsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./settings.server")).getSettings(context.supabase)),
+  );
+
+export const saveSettingsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof saveSettingsSchema>) => saveSettingsSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).saveSettings(
+        context.supabase,
+        data.section,
+        data.value as Record<string, unknown>,
+      ),
+    ),
+  );
+
+export const checkEmailFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).checkEmailSetup(context.supabase),
+    ),
+  );
+
+export const deviceSchema = z.object({
+  token: z.string().trim().min(10).max(4096),
+  platform: z.enum(["web", "android", "ios"]),
+  userAgent: z.string().trim().max(300).optional(),
+});
+
+export const registerDeviceFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof deviceSchema>) => deviceSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).registerDevice(
+        context.supabase,
+        data.token,
+        data.platform,
+        data.userAgent,
+      ),
+    ),
+  );
+
+export const unregisterDeviceFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof deviceSchema>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).unregisterDevice(context.supabase, data.token),
+    ),
+  );
+
+export const listDevicesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./settings.server")).listDevices(context.supabase)),
+  );

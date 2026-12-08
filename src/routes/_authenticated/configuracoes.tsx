@@ -1,0 +1,535 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  Bell,
+  Mail,
+  Smartphone,
+  ClipboardList,
+  CheckCircle2,
+  AlertTriangle,
+  Send,
+  Save,
+} from "lucide-react";
+import {
+  getSettingsFn,
+  saveSettingsFn,
+  checkEmailFn,
+  listDevicesFn,
+} from "@/lib/api/settings.functions";
+import { Spinner } from "@/components/app/Loading";
+import {
+  ativarNotificacoes,
+  desativarNotificacoes,
+  estadoAtual,
+  suportaNotificacao,
+  type EstadoNotificacao,
+} from "@/lib/notifications";
+import type { Settings } from "@/lib/api/settings.server";
+import { can } from "@/lib/user-rules";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+
+export const Route = createFileRoute("/_authenticated/configuracoes")({
+  beforeLoad: ({ context }) => {
+    if (!can(context.me.role, "configuracoes.gerenciar")) throw redirect({ to: "/painel" });
+  },
+  head: () => ({
+    meta: [
+      { title: "Configurações | CarBlock" },
+      { name: "description", content: "Notificações, e-mail e tarefas do sistema." },
+    ],
+  }),
+  component: Configuracoes,
+});
+
+const ABAS = [
+  { id: "notificacoes", label: "Notificações", Icon: Bell },
+  { id: "email", label: "E-mail", Icon: Mail },
+  { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
+  { id: "tarefas", label: "Tarefas", Icon: ClipboardList },
+] as const;
+
+export function Configuracoes() {
+  const [aba, setAba] = useState<(typeof ABAS)[number]["id"]>("notificacoes");
+  const getSettings = useServerFn(getSettingsFn);
+
+  const q = useQuery({ queryKey: ["configuracoes"], queryFn: () => getSettings({}) });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Administração
+        </p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight">Configurações</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Tudo que é do sistema em um só lugar: avisos, e-mail, aplicativo e tarefas.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b pb-2">
+        {ABAS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            onClick={() => setAba(id)}
+            className={
+              "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
+              (aba === id
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-accent")
+            }
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {q.isPending ? (
+        <Spinner label="Carregando configurações…" />
+      ) : q.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Não foi possível carregar as configurações.{" "}
+          <Button size="sm" variant="outline" onClick={() => q.refetch()}>
+            Tentar novamente
+          </Button>
+        </p>
+      ) : aba === "notificacoes" ? (
+        <AbaNotificacoes value={q.data.notificacoes} />
+      ) : aba === "email" ? (
+        <AbaEmail value={q.data.email} />
+      ) : aba === "pwa" ? (
+        <AbaPwa firebase={q.data.firebase} />
+      ) : (
+        <AbaTarefas value={q.data.tarefas} />
+      )}
+    </div>
+  );
+}
+
+/** Bloco reutilizável: seção com botão salvar e retorno visível. */
+function Secao({
+  titulo,
+  descricao,
+  children,
+  onSave,
+  salvando,
+  salvo,
+  erro,
+}: {
+  titulo: string;
+  descricao: string;
+  children: React.ReactNode;
+  onSave: () => void;
+  salvando: boolean;
+  salvo: boolean;
+  erro: string | null;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{titulo}</CardTitle>
+        <CardDescription>{descricao}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {children}
+        {erro && (
+          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            {erro}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <Button onClick={onSave} disabled={salvando}>
+            <Save className="mr-1.5 h-4 w-4" /> {salvando ? "Salvando…" : "Salvar"}
+          </Button>
+          {salvo && (
+            <span className="flex items-center gap-1 text-sm text-green-700">
+              <CheckCircle2 className="h-4 w-4" /> Salvo
+            </span>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function useSalvar<T extends Record<string, unknown>>(
+  section: "notificacoes" | "email" | "firebase" | "tarefas",
+  inicial: T,
+) {
+  const qc = useQueryClient();
+  const save = useServerFn(saveSettingsFn);
+  const [value, setValue] = useState<T>(inicial);
+  const [salvo, setSalvo] = useState(false);
+
+  useEffect(() => {
+    setValue(inicial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(inicial)]);
+
+  const m = useMutation({
+    mutationFn: () => save({ data: { section, value } }),
+    onSuccess: () => {
+      setSalvo(true);
+      setTimeout(() => setSalvo(false), 2500);
+      qc.invalidateQueries({ queryKey: ["configuracoes"] });
+    },
+  });
+
+  return {
+    value,
+    set: (patch: Partial<T>) => setValue((v) => ({ ...v, ...patch })),
+    salvar: () => m.mutate(),
+    salvando: m.isPending,
+    salvo,
+    erro: m.error ? (m.error as Error).message : null,
+  };
+}
+
+function Linha({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" />
+      <span>
+        <span className="block text-sm font-medium">{label}</span>
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+function AbaNotificacoes({ value }: { value: Settings["notificacoes"] }) {
+  const s = useSalvar("notificacoes", value);
+  return (
+    <Secao
+      titulo="Avisos automáticos"
+      descricao="O que o sistema avisa e por onde."
+      onSave={s.salvar}
+      salvando={s.salvando}
+      salvo={s.salvo}
+      erro={s.erro}
+    >
+      <Linha
+        label="Notificação no celular e no computador (push)"
+        hint="Usa o Firebase. Precisa das chaves da CarBlock — veja a aba Aplicativo."
+        checked={s.value.push_ativo === true}
+        onChange={(v) => s.set({ push_ativo: v })}
+      />
+      <Linha
+        label="Avisar por e-mail"
+        hint="Envia o resumo das tarefas do dia para cada colaborador."
+        checked={s.value.email_ativo === true}
+        onChange={(v) => s.set({ email_ativo: v })}
+      />
+      <Linha
+        label="Resumo diário das tarefas"
+        hint="Um e-mail por colaborador com o que ele precisa conferir hoje."
+        checked={s.value.resumo_diario === true}
+        onChange={(v) => s.set({ resumo_diario: v })}
+      />
+      <div className="max-w-xs space-y-1.5">
+        <Label htmlFor="hora">Hora do resumo</Label>
+        <Input
+          id="hora"
+          type="time"
+          value={String(s.value.hora_resumo ?? "08:00")}
+          onChange={(e) => s.set({ hora_resumo: e.target.value })}
+        />
+      </div>
+      <Linha
+        label="Avisar quando uma tarefa atrasar"
+        hint="A tarefa vence hoje e não foi concluída."
+        checked={s.value.avisar_tarefa_atrasada === true}
+        onChange={(v) => s.set({ avisar_tarefa_atrasada: v })}
+      />
+    </Secao>
+  );
+}
+
+function AbaEmail({ value }: { value: Settings["email"] }) {
+  const s = useSalvar("email", value);
+  const check = useServerFn(checkEmailFn);
+  const q = useQuery({ queryKey: ["email-check"], queryFn: () => check({}) });
+
+  return (
+    <div className="space-y-4">
+      <Secao
+        titulo="E-mail da CarBlock"
+        descricao="Como o sistema se apresenta quando envia e-mail aos colaboradores."
+        onSave={s.salvar}
+        salvando={s.salvando}
+        salvo={s.salvo}
+        erro={s.erro}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="remetente">E-mail remetente</Label>
+          <Input
+            id="remetente"
+            type="email"
+            placeholder="notificacoes@carblock.com.br"
+            value={String(s.value.remetente ?? "")}
+            onChange={(e) => s.set({ remetente: e.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Precisa ser um endereço que a CarBlock controla. O serviço de envio confirma que ele
+            existe antes de mandar.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="nome">Nome que aparece</Label>
+          <Input
+            id="nome"
+            value={String(s.value.nome_remetente ?? "")}
+            onChange={(e) => s.set({ nome_remetente: e.target.value })}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="assunto">Assunto do resumo</Label>
+          <Input
+            id="assunto"
+            value={String(s.value.assunto_resumo ?? "")}
+            onChange={(e) => s.set({ assunto_resumo: e.target.value })}
+          />
+        </div>
+      </Secao>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Situação do envio</CardTitle>
+          <CardDescription>Confere se as peças do envio estão no lugar.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {q.isPending ? (
+            <Spinner label="Verificando…" />
+          ) : q.isError ? (
+            <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                {q.data.ok ? (
+                  <Badge className="bg-green-600">Pronto para enviar</Badge>
+                ) : (
+                  <Badge variant="secondary">
+                    <AlertTriangle className="mr-1 h-3 w-3" /> Falta configurar
+                  </Badge>
+                )}
+              </div>
+              {q.data.avisos.map((a) => (
+                <p key={a} className="text-sm text-muted-foreground">
+                  • {a}
+                </p>
+              ))}
+              <p className="pt-2 text-xs text-muted-foreground">
+                O disparo automático diário roda no servidor. Enquanto a chave do serviço de envio
+                não estiver configurada, o sistema não manda e-mail — e diz isso aqui, em vez de
+                falhar em silêncio.
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
+  const s = useSalvar("firebase", firebase);
+  const listDevices = useServerFn(listDevicesFn);
+  const q = useQuery({ queryKey: ["dispositivos"], queryFn: () => listDevices({}) });
+
+  return (
+    <div className="space-y-4">
+      <CartaoAparelho />
+      <Secao
+        titulo="Aplicativo instalável"
+        descricao="O site já pode ser instalado no celular (Android e iPhone) e no computador."
+        onSave={s.salvar}
+        salvando={s.salvando}
+        salvo={s.salvo}
+        erro={s.erro}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="projeto">Projeto do Firebase</Label>
+          <Input
+            id="projeto"
+            placeholder="carblock-chips"
+            value={String(s.value.projeto ?? "")}
+            onChange={(e) => s.set({ projeto: e.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Só o nome. As chaves do aplicativo (apiKey, senderId, vapidKey) vão nas variáveis do
+            servidor, nunca no banco.
+          </p>
+        </div>
+        <Linha
+          label="Notificações push com Firebase"
+          hint="Liga o envio pelo Firebase Cloud Messaging, do mesmo jeito que nos outros projetos."
+          checked={s.value.ativo === true}
+          onChange={(v) => s.set({ ativo: v })}
+        />
+      </Secao>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Aparelhos cadastrados</CardTitle>
+          <CardDescription>
+            Cada celular ou computador que autorizou receber avisos.{" "}
+            {q.data ? `${q.data.filter((d) => d.active).length} ativo(s)` : ""}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {q.isPending ? (
+            <Spinner label="Carregando aparelhos…" />
+          ) : !q.data?.length ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum aparelho autorizou notificações ainda. Ao abrir o sistema no celular e tocar em
+              “Ativar notificações”, ele aparece aqui.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {q.data.map((d) => (
+                <div
+                  key={d.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+                >
+                  <div>
+                    <span className="font-medium">{d.user_name ?? "—"}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{d.platform}</span>
+                  </div>
+                  <Badge variant={d.active ? "default" : "secondary"}>
+                    {d.active ? "ativo" : "inativo"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AbaTarefas({ value }: { value: Settings["tarefas"] }) {
+  const s = useSalvar("tarefas", value);
+  return (
+    <Secao
+      titulo="Central de tarefas"
+      descricao="Como as tarefas do dia são criadas para os colaboradores."
+      onSave={s.salvar}
+      salvando={s.salvando}
+      salvo={s.salvo}
+      erro={s.erro}
+    >
+      <Linha
+        label="Criar as tarefas do dia automaticamente"
+        hint="Toda linha em cancelamento, reativação ou com ativação vencida gera uma tarefa de conferência."
+        checked={s.value.gerar_automatico === true}
+        onChange={(v) => s.set({ gerar_automatico: v })}
+      />
+      <Linha
+        label="Avisar o colaborador quando uma tarefa for dele"
+        hint="Notificação no painel, no aplicativo e por e-mail, conforme os canais ligados."
+        checked={s.value.avisar_colaborador === true}
+        onChange={(v) => s.set({ avisar_colaborador: v })}
+      />
+    </Secao>
+  );
+}
+
+
+/** Ativa as notificações neste aparelho e mostra o estado real. */
+function CartaoAparelho() {
+  const [estado, setEstado] = useState<EstadoNotificacao | "carregando">("carregando");
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    void estadoAtual().then(setEstado);
+  }, []);
+
+  async function ativar() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await ativarNotificacoes();
+      setEstado("ligado");
+      qc.invalidateQueries({ queryKey: ["dispositivos"] });
+    } catch (e) {
+      setErro((e as Error).message);
+      setEstado(await estadoAtual());
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function desativar() {
+    setOcupado(true);
+    try {
+      await desativarNotificacoes();
+      setEstado("desligado");
+      qc.invalidateQueries({ queryKey: ["dispositivos"] });
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const texto: Record<string, string> = {
+    carregando: "Verificando este aparelho…",
+    indisponivel: "Este navegador não permite notificações.",
+    nao_configurado: "As chaves do Firebase ainda não foram preenchidas.",
+    bloqueado: "As notificações estão bloqueadas neste aparelho.",
+    desligado: "Este aparelho ainda não recebe avisos.",
+    ligado: "Este aparelho recebe os avisos do sistema.",
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Este aparelho</CardTitle>
+        <CardDescription>{texto[estado]}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!suportaNotificacao() && (
+          <p className="text-sm text-muted-foreground">
+            No iPhone, as notificações só funcionam depois de instalar o app: toque em Compartilhar ›
+            Adicionar à Tela de Início.
+          </p>
+        )}
+        {erro && (
+          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            {erro}
+          </div>
+        )}
+        <div className="flex gap-2">
+          {estado === "ligado" ? (
+            <Button variant="outline" onClick={desativar} disabled={ocupado}>
+              Desativar neste aparelho
+            </Button>
+          ) : (
+            <Button onClick={ativar} disabled={ocupado || estado === "carregando"}>
+              {ocupado ? "Ativando…" : "Ativar notificações"}
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

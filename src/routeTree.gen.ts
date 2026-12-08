@@ -16,11 +16,13 @@ import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authentica
 import { Route as AuthenticatedChipsRouteImport } from './routes/_authenticated/chips'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedConferenciasRouteImport } from './routes/_authenticated/conferencias'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedFeriadosRouteImport } from './routes/_authenticated/feriados'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated/importacao'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authenticated/revendedores'
+import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
 
 const IndexRoute = IndexRouteImport.update({
@@ -58,6 +60,12 @@ const AuthenticatedConferenciasRoute =
     path: '/conferencias',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFeriadosRoute = AuthenticatedFeriadosRouteImport.update({
   id: '/feriados',
   path: '/feriados',
@@ -85,6 +93,11 @@ const AuthenticatedRevendedoresRoute =
     path: '/revendedores',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedTarefasRoute = AuthenticatedTarefasRouteImport.update({
+  id: '/tarefas',
+  path: '/tarefas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -98,11 +111,13 @@ export interface FileRoutesByFullPath {
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRoutesByTo {
@@ -112,11 +127,13 @@ export interface FileRoutesByTo {
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRoutesById {
@@ -128,11 +145,13 @@ export interface FileRoutesById {
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/conferencias': typeof AuthenticatedConferenciasRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/feriados': typeof AuthenticatedFeriadosRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/_authenticated/tarefas': typeof AuthenticatedTarefasRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRouteTypes {
@@ -144,11 +163,13 @@ export interface FileRouteTypes {
     | '/chips'
     | '/clientes'
     | '/conferencias'
+    | '/configuracoes'
     | '/feriados'
     | '/fornecedores'
     | '/importacao'
     | '/painel'
     | '/revendedores'
+    | '/tarefas'
     | '/usuarios'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -158,11 +179,13 @@ export interface FileRouteTypes {
     | '/chips'
     | '/clientes'
     | '/conferencias'
+    | '/configuracoes'
     | '/feriados'
     | '/fornecedores'
     | '/importacao'
     | '/painel'
     | '/revendedores'
+    | '/tarefas'
     | '/usuarios'
   id:
     | '__root__'
@@ -173,11 +196,13 @@ export interface FileRouteTypes {
     | '/_authenticated/chips'
     | '/_authenticated/clientes'
     | '/_authenticated/conferencias'
+    | '/_authenticated/configuracoes'
     | '/_authenticated/feriados'
     | '/_authenticated/fornecedores'
     | '/_authenticated/importacao'
     | '/_authenticated/painel'
     | '/_authenticated/revendedores'
+    | '/_authenticated/tarefas'
     | '/_authenticated/usuarios'
   fileRoutesById: FileRoutesById
 }
@@ -238,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConferenciasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/feriados': {
       id: '/_authenticated/feriados'
       path: '/feriados'
@@ -273,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRevendedoresRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tarefas': {
+      id: '/_authenticated/tarefas'
+      path: '/tarefas'
+      fullPath: '/tarefas'
+      preLoaderRoute: typeof AuthenticatedTarefasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/usuarios': {
       id: '/_authenticated/usuarios'
       path: '/usuarios'
@@ -288,11 +327,13 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChipsRoute: typeof AuthenticatedChipsRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedConferenciasRoute: typeof AuthenticatedConferenciasRoute
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedFeriadosRoute: typeof AuthenticatedFeriadosRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedRevendedoresRoute: typeof AuthenticatedRevendedoresRoute
+  AuthenticatedTarefasRoute: typeof AuthenticatedTarefasRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
 }
 
@@ -301,11 +342,13 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChipsRoute: AuthenticatedChipsRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedConferenciasRoute: AuthenticatedConferenciasRoute,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedFeriadosRoute: AuthenticatedFeriadosRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedRevendedoresRoute: AuthenticatedRevendedoresRoute,
+  AuthenticatedTarefasRoute: AuthenticatedTarefasRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
 }
 

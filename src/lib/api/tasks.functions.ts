@@ -1,0 +1,94 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { safeOperation } from "./customers.functions";
+
+export const taskFilterSchema = z.object({
+  situacao: z.enum(["abertas", "concluidas", "todas"]).default("abertas"),
+});
+
+export const myTasksFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskFilterSchema>) => taskFilterSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).myTasks(context.supabase, data),
+    ),
+  );
+
+export const saveTaskSchema = z.object({
+  id: z.string().uuid().optional(),
+  title: z.string().trim().min(3, "Descreva a tarefa em pelo menos 3 caracteres.").max(160),
+  detail: z.string().trim().max(600).optional(),
+  kind: z
+    .enum(["conferir_cancelamento", "conferir_ativacao", "conferir_reativacao", "manual"])
+    .default("manual"),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data.").optional(),
+  assigned_to: z.string().uuid("Escolha o responsável."),
+  chip_id: z.string().uuid().optional(),
+});
+
+export const saveTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof saveTaskSchema>) => saveTaskSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).saveTask(context.supabase, data as never),
+    ),
+  );
+
+export const taskStatusSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["concluida", "pendente"]),
+  note: z.string().trim().max(400).optional(),
+});
+
+export const setTaskStatusFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskStatusSchema>) => taskStatusSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).setTaskStatus(
+        context.supabase,
+        context.userId,
+        data.id,
+        data.status,
+        data.note,
+      ),
+    ),
+  );
+
+export const syncTasksFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).syncDailyTasks(context.supabase, context.userId),
+    ),
+  );
+
+export const taskBadgeFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => (await import("./tasks.server")).taskBadge(context.supabase)),
+  );
+
+export type TeamMember = { id: string; username: string; full_name: string; role: string };
+
+export const teamFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase
+        .from("profiles")
+        .select("id, username, full_name, user_roles!inner(role)")
+        .eq("active", true)
+        .order("full_name");
+      if (error) throw new Error("Não foi possível carregar a equipe.");
+      return (data ?? []).map((p) => ({
+        id: p.id as string,
+        username: p.username as string,
+        full_name: p.full_name as string,
+        role: ((p.user_roles as unknown as { role: string }[])?.[0]?.role ?? "colaborador") as string,
+      })) as TeamMember[];
+    }),
+  );

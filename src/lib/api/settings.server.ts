@@ -1,0 +1,112 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { AppError } from "./core.server";
+
+type DB = SupabaseClient<Database>;
+
+function fail(e: { code?: string; message?: string }): never {
+  console.error("[config]", e.code, e.message?.slice(0, 300));
+  throw new AppError(e.message || "Não foi possível concluir a operação.");
+}
+
+export type Settings = {
+  notificacoes: {
+    push_ativo: boolean;
+    email_ativo: boolean;
+    resumo_diario: boolean;
+    hora_resumo: string;
+    avisar_tarefa_atrasada: boolean;
+  };
+  email: { remetente: string; nome_remetente: string; assunto_resumo: string };
+  firebase: { projeto: string; ativo: boolean };
+  tarefas: { gerar_automatico: boolean; avisar_colaborador: boolean };
+};
+
+export async function getSettings(caller: DB) {
+  const { data, error } = await caller.rpc("get_settings" as never);
+  if (error) fail(error);
+  return data as unknown as Settings;
+}
+
+export async function saveSettings(
+  caller: DB,
+  section: "notificacoes" | "email" | "firebase" | "tarefas",
+  value: Record<string, unknown>,
+) {
+  const { error } = await caller.rpc("save_settings" as never, {
+    p_section: section,
+    p_value: value,
+  } as never);
+  if (error) fail(error);
+}
+
+export async function checkEmailSetup(caller: DB) {
+  const { data, error } = await caller.rpc("check_email_setup" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    ok: boolean;
+    remetente: string | null;
+    envio_instalado: boolean;
+    avisos: string[];
+  };
+}
+
+export async function registerDevice(
+  caller: DB,
+  token: string,
+  platform: "web" | "android" | "ios",
+  userAgent?: string,
+) {
+  const { data, error } = await caller.rpc("register_push_device" as never, {
+    p_token: token,
+    p_platform: platform,
+    p_user_agent: userAgent ?? null,
+  } as never);
+  if (error) fail(error);
+  return data as unknown as string;
+}
+
+export async function unregisterDevice(caller: DB, token: string) {
+  const { error } = await caller.rpc("unregister_push_device" as never, { p_token: token } as never);
+  if (error) fail(error);
+}
+
+export async function listDevices(caller: DB) {
+  const { data, error } = await caller.rpc("list_push_devices" as never);
+  if (error) fail(error);
+  return data as unknown as {
+    id: string;
+    platform: string;
+    active: boolean;
+    created_at: string;
+    last_seen: string;
+    user_name: string | null;
+  }[];
+}
+
+/**
+ * Configuração pública de notificação que vai para o HTML.
+ *
+ * Só o que o navegador precisa para se registrar e é público por natureza:
+ * a chave do app web do Firebase e a chave VAPID. Nenhum segredo de servidor.
+ * Devolve null enquanto o administrador não preencher.
+ */
+export async function pushConfig() {
+  const apiKey = process.env["FIREBASE_API_KEY"];
+  const projectId = process.env["FIREBASE_PROJECT_ID"];
+  const senderId = process.env["FIREBASE_SENDER_ID"];
+  const appId = process.env["FIREBASE_APP_ID"];
+  const vapidKey = process.env["FIREBASE_VAPID_KEY"];
+
+  if (!apiKey || !projectId || !vapidKey) return null;
+
+  return {
+    firebase: {
+      apiKey,
+      projectId,
+      senderId: senderId ?? "",
+      appId: appId ?? "",
+      vapidKey,
+    },
+  };
+}

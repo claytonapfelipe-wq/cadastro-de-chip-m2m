@@ -54,3 +54,43 @@ self.addEventListener("fetch", (evento) => {
     );
   }
 });
+
+/*
+ * Notificação recebida com o app fechado ou em segundo plano.
+ * O servidor manda {title, body, url}; aqui só exibimos e abrimos a tela.
+ */
+self.addEventListener("push", (evento) => {
+  let dados = { title: "CarBlock", body: "Você tem uma nova tarefa.", url: "/tarefas" };
+  try {
+    if (evento.data) dados = { ...dados, ...evento.data.json() };
+  } catch {
+    /* corpo não-JSON: usa o padrão */
+  }
+
+  evento.waitUntil(
+    self.registration.showNotification(dados.title, {
+      body: dados.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url: dados.url },
+      tag: dados.tag || "carblock",
+    }),
+  );
+});
+
+/* Ao tocar na notificação, abre o sistema na tela certa. */
+self.addEventListener("notificationclick", (evento) => {
+  evento.notification.close();
+  const destino = (evento.notification.data && evento.notification.data.url) || "/tarefas";
+  evento.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
+      for (const c of lista) {
+        if (c.url.includes(self.location.origin) && "focus" in c) {
+          c.navigate(destino);
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(destino);
+    }),
+  );
+});
