@@ -28,6 +28,10 @@ import {
   setFirebaseAccountFn,
   firebaseWebConfigFn,
   saveFirebaseWebConfigFn,
+  smtpConfigFn,
+  saveSmtpConfigFn,
+  testSmtpFn,
+  smtpTestResultFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -45,6 +49,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   beforeLoad: ({ context }) => {
@@ -392,52 +404,26 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
       <CartaoSmtp />
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Situação do envio</CardTitle>
-          <CardDescription>Confere se as peças estão no lugar antes de disparar.</CardDescription>
+          <CardTitle className="text-base">Quem recebe</CardTitle>
+          <CardDescription>
+            Todo aviso vai para todos os colaboradores ativos com e-mail cadastrado.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          {q.isPending ? (
-            <Spinner label="Verificando…" />
-          ) : q.isError ? (
-            <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+        <CardContent>
+          {alcance.isPending ? (
+            <Spinner label="Contando…" />
           ) : (
-            <>
-              <div className="flex items-center gap-2">
-                {q.data.ok ? (
-                  <Badge className="bg-green-600">Pronto para enviar</Badge>
-                ) : (
-                  <Badge variant="secondary">
-                    <AlertTriangle className="mr-1 h-3 w-3" /> Falta configurar
-                  </Badge>
-                )}
-              </div>
-              {q.data.avisos.map((a) => (
-                <p key={a} className="text-sm text-muted-foreground">
-                  • {a}
-                </p>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              {[
+                { n: alcance.data?.colaboradores ?? 0, l: "colaboradores ativos" },
+                { n: alcance.data?.com_email ?? 0, l: "com e-mail" },
+                { n: alcance.data?.com_aparelho ?? 0, l: "com aparelho" },
+              ].map(({ n, l }) => (
+                <div key={l} className="rounded-lg border p-3">
+                  <div className="text-2xl font-bold tabular-nums">{n}</div>
+                  <div className="text-xs text-muted-foreground">{l}</div>
+                </div>
               ))}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => mTeste.mutate()}
-                  disabled={mTeste.isPending || !q.data.ok}
-                >
-                  <Send className="mr-1.5 h-4 w-4" />
-                  {mTeste.isPending ? "Enviando…" : "Enviar e-mail de teste para mim"}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => mDigest.mutate()}
-                  disabled={mDigest.isPending || !q.data.ok}
-                >
-                  {mDigest.isPending ? "Enviando…" : "Enviar resumo de hoje para todos"}
-                </Button>
-              </div>
-            </>
-          )}
-          {msg && (
-            <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
-              {msg}
             </div>
           )}
         </CardContent>
@@ -729,26 +715,94 @@ function CartaoTestePush() {
 }
 
 
-/** SMTP da Hostinger: mostra o que está configurado e recebe a senha. */
+/**
+ * Servidor de e-mail: todos os campos editáveis e o teste no mesmo lugar.
+ *
+ * A pessoa preenche servidor/porta/segurança/caixa/remetente/senha, salva e
+ * dispara uma mensagem real para o e-mail que ela digitar — sem sair da aba.
+ */
 function CartaoSmtp() {
-  const statusFn = useServerFn(smtpStatusFn);
-  const salvarSenha = useServerFn(setSmtpPasswordFn);
+  const lerFn = useServerFn(smtpConfigFn);
+  const gravarFn = useServerFn(saveSmtpConfigFn);
+  const testarFn = useServerFn(testSmtpFn);
+  const resultadoFn = useServerFn(smtpTestResultFn);
   const qc = useQueryClient();
-  const [senha, setSenha] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
 
-  const q = useQuery({ queryKey: ["smtp-status"], queryFn: () => statusFn({}) });
+  const q = useQuery({ queryKey: ["smtp-config"], queryFn: () => lerFn({}) });
 
-  const m = useMutation({
-    mutationFn: () => salvarSenha({ data: { senha } }),
-    onSuccess: () => {
-      setSenha("");
-      setMsg("Senha guardada no cofre do banco. Ela não volta a ser exibida.");
-      qc.invalidateQueries({ queryKey: ["smtp-status"] });
-      qc.invalidateQueries({ queryKey: ["email-check"] });
-    },
-    onError: (e: Error) => setMsg(e.message),
+  const [f, setF] = useState({
+    host: "smtp.hostinger.com",
+    port: 465,
+    secure: true,
+    user: "",
+    from: "",
+    from_name: "",
+    active: false,
   });
+  const [senha, setSenha] = useState("");
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+
+  const [destino, setDestino] = useState("");
+  const [resultado, setResultado] = useState<string | null>(null);
+  const [testando, setTestando] = useState(false);
+
+  useEffect(() => {
+    if (!q.data) return;
+    setF({
+      host: q.data.host || "smtp.hostinger.com",
+      port: q.data.port || 465,
+      secure: q.data.secure ?? true,
+      user: q.data.user || "",
+      from: q.data.from || "",
+      from_name: q.data.from_name || "",
+      active: q.data.active ?? false,
+    });
+    setDestino((d) => d || q.data.user || "");
+  }, [q.data]);
+
+  const mSalvar = useMutation({
+    mutationFn: () => gravarFn({ data: { ...f, password: senha } }),
+    onSuccess: (r) => {
+      setSenha("");
+      qc.invalidateQueries({ queryKey: ["smtp-config"] });
+      qc.invalidateQueries({ queryKey: ["email-check"] });
+      setMsg(
+        r.ok
+          ? { tipo: "ok", texto: "Configuração salva. Pode testar abaixo." }
+          : { tipo: "erro", texto: "Salvo, mas ainda falta: " + r.avisos.join(" ") },
+      );
+    },
+    onError: (e: Error) => setMsg({ tipo: "erro", texto: e.message }),
+  });
+
+  async function testar() {
+    setResultado(null);
+    setTestando(true);
+    try {
+      const r = await testarFn({ data: { to: destino } });
+      setResultado("Enviando…");
+      // a ponte responde em alguns segundos
+      for (let i = 0; i < 14; i++) {
+        await new Promise((res) => setTimeout(res, 1500));
+        const st = await resultadoFn({ data: { request: r.pedido } });
+        if (st.estado === "aguardando") continue;
+        if (st.estado === "enviado") {
+          setResultado(
+            `Enviado para ${r.destino}. Confira a caixa de entrada e o spam. ` +
+              `Se não chegar em 1 minuto, veja o lixo eletrônico ou confira a caixa.`,
+          );
+        } else {
+          setResultado(`Não saiu. O servidor respondeu: ${st.resposta ?? st.codigo}`);
+        }
+        return;
+      }
+      setResultado("O servidor demorou para responder. Confira se o e-mail chegou.");
+    } catch (e) {
+      setResultado((e as Error).message);
+    } finally {
+      setTestando(false);
+    }
+  }
 
   return (
     <Card>
@@ -758,27 +812,83 @@ function CartaoSmtp() {
           A caixa da CarBlock na Hostinger. A senha fica no cofre do banco.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-4">
         {q.isPending ? (
           <Spinner label="Verificando…" />
         ) : q.isError ? (
           <p className="text-sm text-destructive">{(q.error as Error).message}</p>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <span className="text-muted-foreground">Servidor</span>
-                <div className="font-medium">{q.data.host ?? "—"}</div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="sm-host">Servidor SMTP</Label>
+                <Input
+                  id="sm-host"
+                  value={f.host}
+                  placeholder="smtp.hostinger.com"
+                  onChange={(e) => setF({ ...f, host: e.target.value })}
+                />
               </div>
-              <div>
-                <span className="text-muted-foreground">Porta</span>
-                <div className="font-medium">
-                  {q.data.porta ?? "—"} {q.data.segura ? "(SSL/TLS)" : ""}
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sm-port">Porta</Label>
+                <Input
+                  id="sm-port"
+                  inputMode="numeric"
+                  value={String(f.port)}
+                  onChange={(e) =>
+                    setF({ ...f, port: Number(e.target.value.replace(/\D/g, "")) || 0 })
+                  }
+                />
               </div>
-              <div className="col-span-2">
-                <span className="text-muted-foreground">Caixa</span>
-                <div className="font-medium">{q.data.usuario ?? "—"}</div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Segurança</Label>
+                <Select
+                  value={f.secure ? "ssl" : "nenhuma"}
+                  onValueChange={(v) => setF({ ...f, secure: v === "ssl" })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ssl">SSL / TLS</SelectItem>
+                    <SelectItem value="nenhuma">Nenhuma</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="sm-user">Caixa (usuário SMTP)</Label>
+                <Input
+                  id="sm-user"
+                  type="email"
+                  value={f.user}
+                  placeholder="financeiro@carblock.com.br"
+                  onChange={(e) => setF({ ...f, user: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="sm-from">E-mail do remetente</Label>
+                <Input
+                  id="sm-from"
+                  type="email"
+                  value={f.from}
+                  placeholder="financeiro@carblock.com.br"
+                  onChange={(e) => setF({ ...f, from: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sm-name">Nome do remetente</Label>
+                <Input
+                  id="sm-name"
+                  value={f.from_name}
+                  placeholder="CarBlock Rastreadores - Financeiro"
+                  onChange={(e) => setF({ ...f, from_name: e.target.value })}
+                />
               </div>
             </div>
 
@@ -787,27 +897,128 @@ function CartaoSmtp() {
               <Input
                 id="senha-smtp"
                 type="password"
-                autoComplete="off"
-                placeholder="cole aqui a senha do e-mail"
+                autoComplete="new-password"
+                placeholder={q.data.senha_guardada ? "••••••••" : "cole aqui a senha do e-mail"}
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                {q.data.senha_guardada
+                  ? "Credencial salva. Deixe em branco para manter a atual."
+                  : "Armazenamento criptografado; não será exibida novamente."}
+              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => m.mutate()} disabled={m.isPending || senha.length < 4}>
-                {m.isPending ? "Guardando…" : "Guardar senha"}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="sm-ativo">Ativar canal</Label>
+                  {f.active ? (
+                    <Badge className="bg-green-600">Ligado</Badge>
+                  ) : (
+                    <Badge variant="secondary">Desligado</Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Desligado, o sistema não envia e-mail — nem o resumo diário.
+                </p>
+              </div>
+              <Switch
+                id="sm-ativo"
+                checked={f.active}
+                onCheckedChange={(v) => setF({ ...f, active: v })}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {q.data.senha_guardada ? (
+                  <span className="flex items-center gap-1 text-green-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Senha guardada
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 text-amber-700">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Sem senha
+                  </span>
+                )}
+                <span>·</span>
+                <span>Ponte: {q.data.ponte_ligada ? "ligada" : "não ligada"}</span>
+              </div>
+              <Button onClick={() => mSalvar.mutate()} disabled={mSalvar.isPending}>
+                <Save className="mr-1.5 h-4 w-4" />
+                {mSalvar.isPending ? "Salvando…" : "Guardar configuração"}
               </Button>
-              {q.data.senha_guardada ? (
-                <Badge className="bg-green-600">Senha já guardada</Badge>
-              ) : (
-                <Badge variant="secondary">Sem senha</Badge>
-              )}
             </div>
+
             {msg && (
-              <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
-                {msg}
+              <div
+                role={msg.tipo === "erro" ? "alert" : "status"}
+                className={
+                  "rounded-lg border p-3 text-sm " +
+                  (msg.tipo === "erro"
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-green-300 bg-green-50 text-green-800")
+                }
+              >
+                {msg.texto}
               </div>
             )}
+
+            {/* Teste embutido: digita o e-mail aqui e recebe a mensagem */}
+            <div className="space-y-2 rounded-lg border border-dashed p-3">
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-muted-foreground" />
+                <p className="text-sm font-semibold">Testar envio</p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Manda até 2 mensagens de texto reais de
+                {" "}<strong className="text-foreground">{f.user || "financeiro@carblock.com.br"}</strong>{" "}
+                para o e-mail abaixo. Salve a configuração antes.
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-[240px] flex-1 space-y-1.5">
+                  <Label htmlFor="destino">E-mail para receber o teste</Label>
+                  <Input
+                    id="destino"
+                    type="email"
+                    value={destino}
+                    placeholder="seu@email.com"
+                    onChange={(e) => setDestino(e.target.value)}
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={testar}
+                  disabled={testando || !destino.includes("@") || !q.data.senha_guardada}
+                  title={
+                    q.data.senha_guardada
+                      ? "Enviar mensagens de teste"
+                      : "Guarde a senha antes de testar"
+                  }
+                >
+                  <Send className="mr-1.5 h-4 w-4" />
+                  {testando ? "Enviando…" : "Enviar teste"}
+                </Button>
+              </div>
+              {!q.data.senha_guardada && (
+                <p className="text-xs text-amber-700">
+                  Guarde a senha acima para liberar o teste.
+                </p>
+              )}
+              {resultado && (
+                <div
+                  role="status"
+                  className={
+                    "rounded-lg border p-3 text-sm " +
+                    (resultado.startsWith("Enviado")
+                      ? "border-green-300 bg-green-50 text-green-800"
+                      : "bg-accent/40")
+                  }
+                >
+                  {resultado}
+                </div>
+              )}
+            </div>
           </>
         )}
       </CardContent>
@@ -815,8 +1026,6 @@ function CartaoSmtp() {
   );
 }
 
-
-/** Onde o dono cola a conta de serviço do Firebase, sem passar pelo chat. */
 function CartaoContaServico() {
   const statusFn = useServerFn(firebaseAccountStatusFn);
   const salvarConta = useServerFn(setFirebaseAccountFn);
