@@ -20,6 +20,8 @@ import {
   emailReachFn,
   setEmailSecretFn,
   sendDigestFn,
+  pushSetupFn,
+  testPushFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
 import {
@@ -453,6 +455,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
   return (
     <div className="space-y-4">
       <CartaoAparelho />
+      <CartaoTestePush />
       <Secao
         titulo="Aplicativo instalável"
         descricao="O site já pode ser instalado no celular (Android e iPhone) e no computador."
@@ -633,6 +636,92 @@ function CartaoAparelho() {
             </Button>
           )}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+
+/** Mostra se o disparo está pronto e permite mandar um teste. */
+function CartaoTestePush() {
+  const setupFn = useServerFn(pushSetupFn);
+  const testFn = useServerFn(testPushFn);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const q = useQuery({ queryKey: ["push-setup"], queryFn: () => setupFn({}) });
+
+  const m = useMutation({
+    mutationFn: () => testFn({}),
+    onSuccess: (r) =>
+      setMsg(
+        r.enviados
+          ? `Teste enviado para ${r.enviados} de ${r.total} aparelho(s). Confira o celular.`
+          : "O Firebase não entregou o teste. Confira se o aparelho ainda está autorizado.",
+      ),
+    onError: (e: Error) => setMsg(e.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Envio das notificações</CardTitle>
+        <CardDescription>
+          Se o servidor já consegue disparar pelo Firebase.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {q.isPending ? (
+          <Spinner label="Verificando…" />
+        ) : q.isError ? (
+          <p className="text-sm text-destructive">{(q.error as Error).message}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {q.data.envio_pronto ? (
+                <Badge className="bg-green-600">Pronto para enviar</Badge>
+              ) : (
+                <Badge variant="secondary">
+                  <AlertTriangle className="mr-1 h-3 w-3" /> Falta a conta de serviço
+                </Badge>
+              )}
+              {q.data.projeto && (
+                <span className="text-xs text-muted-foreground">
+                  projeto {q.data.projeto}
+                </span>
+              )}
+              <span className="text-xs text-muted-foreground">
+                {q.data.aparelhos} aparelho(s) autorizado(s)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => m.mutate()}
+                disabled={m.isPending || !q.data.envio_pronto || q.data.meus_aparelhos === 0}
+                title={
+                  q.data.meus_aparelhos === 0
+                    ? "Ative as notificações neste aparelho primeiro"
+                    : "Enviar uma notificação de teste"
+                }
+              >
+                <Send className="mr-1.5 h-4 w-4" />
+                {m.isPending ? "Enviando…" : "Enviar teste para este aparelho"}
+              </Button>
+            </div>
+
+            {q.data.meus_aparelhos === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Ative as notificações no cartão acima para poder testar.
+              </p>
+            )}
+            {msg && (
+              <div role="status" className="rounded-lg border bg-accent/40 p-3 text-sm">
+                {msg}
+              </div>
+            )}
+          </>
+        )}
       </CardContent>
     </Card>
   );

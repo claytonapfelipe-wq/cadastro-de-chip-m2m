@@ -140,3 +140,23 @@ export async function sendDailyDigest(caller: DB, userId: string) {
     disparo: fila.data,
   };
 }
+
+
+/** Situação do disparo de notificações, para a tela dizer a verdade. */
+export async function pushSetup(caller: DB, userId: string) {
+  const { pushEnvioConfigurado, lerCredencial } = await import("./push.server");
+  const { data } = await caller.rpc("push_active_tokens" as never, {} as never);
+  const aparelhos = (data ?? []) as { user_id: string }[];
+  return {
+    envio_pronto: pushEnvioConfigurado(),
+    projeto: lerCredencial()?.project_id ?? null,
+    aparelhos: aparelhos.length,
+    meus_aparelhos: aparelhos.filter((a) => a.user_id === userId).length,
+  };
+}
+
+/** Envia uma notificação de teste para os aparelhos do próprio usuário. */
+export async function testPush(caller: DB, userId: string) {
+  const { enviarTeste } = await import("./push.server");
+  return enviarTeste(caller, userId);
+}

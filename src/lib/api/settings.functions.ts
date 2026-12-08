@@ -99,3 +99,44 @@ export const sendDigestFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).sendDailyDigest(context.supabase, context.userId),
     ),
   );
+
+export const sendTestPushFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./push.server")).enviarTeste(context.supabase, context.userId),
+    ),
+  );
+
+export const pushStatusFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { pushEnvioConfigurado, lerCredencial } = await import("./push.server");
+      const cred = lerCredencial();
+      const { data } = await context.supabase.rpc("push_active_tokens" as never, {} as never);
+      const aparelhos = (data ?? []) as unknown[];
+      return {
+        envio_pronto: pushEnvioConfigurado(),
+        projeto: cred?.project_id ?? null,
+        aparelhos: aparelhos.length,
+      };
+    }),
+  );
+
+
+export const pushSetupFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).pushSetup(context.supabase, context.userId),
+    ),
+  );
+
+export const testPushFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).testPush(context.supabase, context.userId),
+    ),
+  );
