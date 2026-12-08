@@ -34,6 +34,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Spinner } from "@/components/app/Loading";
 const query = (f: ReturnType<typeof customerFilter.parse>) =>
   queryOptions({ queryKey: ["customers", f], queryFn: () => customersFn({ data: f }) });
 export const Route = createFileRoute("/_authenticated/clientes")({
@@ -43,6 +44,7 @@ export const Route = createFileRoute("/_authenticated/clientes")({
   },
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(query(deps)),
+  pendingComponent: () => <Spinner label="Carregando clientes…" />,
   head: () => ({
     meta: [
       { title: "Clientes | CarBlock Chips M2M" },

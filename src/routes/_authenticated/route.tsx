@@ -30,6 +30,7 @@ import { can, type Permission } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
+import { Spinner, RouteProgress } from "@/components/app/Loading";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -37,8 +38,11 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user)
+    // getSession() le a sessao do armazenamento local, sem ida a rede. Antes
+    // era getUser(), que alem de ir ao servico de autenticacao ainda repetia
+    // a validacao dentro do getMeFn — duas voltas antes de qualquer dado.
+    const { data } = await supabase.auth.getSession();
+    if (!data.session?.user)
       throw redirect({
         to: "/auth",
         search: { motivo: undefined },
@@ -53,6 +57,8 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/auth", search: { motivo: "inativo" } });
     }
   },
+  // Enquanto o perfil nao chega, aparece o indicador — nao uma tela vazia.
+  pendingComponent: () => <Spinner label="Carregando o sistema…" />,
   component: Shell,
 });
 
@@ -123,6 +129,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 
 function Shell() {
   const { me } = Route.useRouteContext();
+  // true enquanto o router esta indo buscar a proxima tela
+  const carregando = useRouterState({ select: (s) => s.isLoading });
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
@@ -140,6 +148,7 @@ function Shell() {
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
   return (
     <div className="min-h-screen bg-background lg:pl-64">
+      <RouteProgress active={carregando} />
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col app-sidebar p-4 lg:flex">
         <div className="mb-8 px-2 pt-2">
           <Logo inverted />

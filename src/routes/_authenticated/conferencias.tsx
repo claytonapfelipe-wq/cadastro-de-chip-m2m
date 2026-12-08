@@ -1,6 +1,7 @@
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useQueryClient, useQuery } from "@tanstack/react-query";
+import { Spinner } from "@/components/app/Loading";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { History, ClipboardCheck, RefreshCw } from "lucide-react";
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/_authenticated/conferencias")({
   },
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(query(deps)),
+  pendingComponent: () => <Spinner label="Carregando conferências…" />,
   head: () => ({
     meta: [
       { title: "Conferências | CarBlock Chips M2M" },

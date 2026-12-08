@@ -160,3 +160,10 @@
 .status-reativacao_solicitada { background:#EDE7FF!important;color:#5240A8!important;border-color:transparent!important; }
 /* Descarte: cinza escuro — o chip saiu de circulação para sempre. */
 .status-descartado { background:#2B2C33!important;color:#FFFFFF!important;border-color:transparent!important; }
+
+/* Barra de progresso do topo (troca de página). */
+@keyframes loadingbar {
+  0%   { transform: translateX(-100%); }
+  50%  { transform: translateX(120%); }
+  100% { transform: translateX(320%); }
+}
