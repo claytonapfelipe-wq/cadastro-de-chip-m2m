@@ -592,11 +592,17 @@ function CartaoAparelho() {
   const texto: Record<string, string> = {
     carregando: "Verificando este aparelho…",
     indisponivel: "Este navegador não permite notificações.",
-    nao_configurado: "As chaves do Firebase ainda não foram preenchidas.",
+    nao_configurado: "As chaves do Firebase ainda não foram preenchidas no servidor.",
     bloqueado: "As notificações estão bloqueadas neste aparelho.",
     desligado: "Este aparelho ainda não recebe avisos.",
     ligado: "Este aparelho recebe os avisos do sistema.",
   };
+
+  const ehIOS = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const instalado =
+    typeof window !== "undefined" &&
+    (window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true);
 
   return (
     <Card>
@@ -605,11 +611,11 @@ function CartaoAparelho() {
         <CardDescription>{texto[estado]}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!suportaNotificacao() && (
-          <p className="text-sm text-muted-foreground">
-            No iPhone, as notificações só funcionam depois de instalar o app: toque em Compartilhar ›
-            Adicionar à Tela de Início.
-          </p>
+        {ehIOS && !instalado && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <strong>No iPhone, instale primeiro.</strong> Toque em Compartilhar › Adicionar à Tela de
+            Início. Só depois de abrir pelo ícone as notificações funcionam (iOS 16.4 ou superior).
+          </div>
         )}
         {erro && (
           <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

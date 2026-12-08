@@ -1,35 +1,40 @@
 /**
- * Notificações no aparelho (PWA).
+ * Notificações no aparelho com Firebase Cloud Messaging.
  *
- * Duas rotas possíveis, e o sistema escolhe sozinho conforme o que estiver
- * configurado no servidor:
+ * O registro do aparelho acontece pelo FCM: o navegador recebe um token do
+ * Firebase e é esse token que o servidor usa para disparar. Sem o Firebase
+ * configurado, a tela diz o que falta em vez de falhar em silêncio.
  *
- * 1. Firebase Cloud Messaging — quando as variáveis do Firebase existem.
- *    É o caminho que já funcionou nos outros projetos da CarBlock.
- * 2. Web Push comum do navegador — quando só a chave VAPID existe.
- *
- * Sem nenhuma das duas, o botão avisa que falta configurar em vez de falhar
- * em silêncio.
+ * No iPhone as notificações só funcionam com o app instalado na Tela de
+ * Início (iOS 16.4+). O sistema detecta e explica.
  */
+import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
+import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 import { registerDeviceFn, unregisterDeviceFn } from "@/lib/api/settings.functions";
 
 export type EstadoNotificacao =
   | "indisponivel" // navegador não suporta
-  | "nao_configurado" // servidor sem chaves
+  | "nao_configurado" // servidor sem as chaves
   | "bloqueado" // usuário negou
   | "desligado" // ainda não pediu
   | "ligado";
 
-type Config = {
-  firebase: { apiKey: string; projectId: string; senderId: string; appId: string; vapidKey: string };
+export type ConfigPush = {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+  vapidKey: string;
 };
 
-/** Lê a configuração pública que o servidor injeta no HTML. */
-export function configNotificacao(): Config | null {
+/** Configuração pública injetada pelo servidor no HTML. */
+export function configNotificacao(): ConfigPush | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { __CARBLOCK_PUSH__?: Config };
-  const c = w.__CARBLOCK_PUSH__;
-  if (!c?.firebase?.apiKey || !c.firebase.projectId || !c.firebase.vapidKey) return null;
+  const w = window as unknown as { __CARBLOCK_PUSH__?: { firebase: ConfigPush } };
+  const c = w.__CARBLOCK_PUSH__?.firebase;
+  if (!c?.apiKey || !c.projectId || !c.messagingSenderId || !c.vapidKey) return null;
   return c;
 }
 
@@ -38,31 +43,58 @@ export function suportaNotificacao(): boolean {
   return "serviceWorker" in navigator && "Notification" in window;
 }
 
-export async function estadoAtual(): Promise<EstadoNotificacao> {
-  if (!suportaNotificacao()) return "indisponivel";
-  if (Notification.permission === "denied") return "bloqueado";
-  const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) return "desligado";
-  const sub = await reg.pushManager?.getSubscription();
-  return sub ? "ligado" : "desligado";
+function app(): FirebaseApp {
+  const cfg = configNotificacao();
+  if (!cfg) throw new Error("Firebase não configurado.");
+  const existente = getApps()[0];
+  if (existente) return existente;
+  return initializeApp({
+    apiKey: cfg.apiKey,
+    authDomain: cfg.authDomain,
+    projectId: cfg.projectId,
+    storageBucket: cfg.storageBucket,
+    messagingSenderId: cfg.messagingSenderId,
+    appId: cfg.appId,
+  });
 }
 
-function base64ToUint8(base64: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const b = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(b);
-  const saida = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let i = 0; i < raw.length; i++) saida[i] = raw.charCodeAt(i);
-  return saida;
+/** O token do FCM fica guardado localmente para não recriar a cada visita. */
+const CHAVE_TOKEN = "carblock:fcm-token";
+
+export function tokenGuardado(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_TOKEN);
+  } catch {
+    return null;
+  }
+}
+
+export async function estadoAtual(): Promise<EstadoNotificacao> {
+  if (!suportaNotificacao()) return "indisponivel";
+  if (!configNotificacao()) return "nao_configurado";
+  if (typeof Notification !== "undefined" && Notification.permission === "denied") return "bloqueado";
+
+  try {
+    if (!(await isSupported())) return "indisponivel";
+  } catch {
+    return "indisponivel";
+  }
+
+  return tokenGuardado() ? "ligado" : "desligado";
 }
 
 /**
- * Pede permissão, registra o aparelho e devolve o token.
+ * Pede permissão, pega o token do FCM e registra o aparelho no sistema.
  * Lança erro com a causa em português quando algo falha.
  */
-export async function ativarNotificacoes(): Promise<{ token: string; platform: "web" | "android" | "ios" }> {
+export async function ativarNotificacoes(): Promise<{
+  token: string;
+  platform: "web" | "android" | "ios";
+}> {
   if (!suportaNotificacao()) {
-    throw new Error("Este navegador não permite notificações. No iPhone, instale o app na tela inicial primeiro.");
+    throw new Error(
+      "Este navegador não permite notificações. No iPhone, instale o app na Tela de Início primeiro.",
+    );
   }
   const cfg = configNotificacao();
   if (!cfg) {
@@ -70,22 +102,28 @@ export async function ativarNotificacoes(): Promise<{ token: string; platform: "
       "As notificações ainda não estão configuradas. Peça ao administrador para preencher as chaves em Configurações › Aplicativo.",
     );
   }
+  if (!(await isSupported())) {
+    throw new Error("Este navegador não suporta as notificações do Firebase.");
+  }
 
   const permissao = await Notification.requestPermission();
   if (permissao !== "granted") {
-    throw new Error("Permissão de notificações negada. Libere nas configurações do navegador.");
+    throw new Error("Permissão negada. Libere as notificações nas configurações do navegador.");
   }
 
-  const reg = await navigator.serviceWorker.register("/sw.js");
+  // O service worker precisa estar registrado antes de pedir o token.
+  const registro = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await navigator.serviceWorker.ready;
 
-  const sub = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: base64ToUint8(cfg.firebase.vapidKey),
+  const token = await getToken(getMessaging(app()), {
+    vapidKey: cfg.vapidKey,
+    serviceWorkerRegistration: registro,
   });
-
-  const json = sub.toJSON();
-  const token = json.endpoint ?? "";
-  if (!token) throw new Error("O navegador não devolveu o endereço de notificação.");
+  if (!token) {
+    throw new Error(
+      "O Firebase não devolveu o token do aparelho. Confira a chave VAPID em Configurações do projeto › Cloud Messaging.",
+    );
+  }
 
   const plataforma: "web" | "android" | "ios" = /android/i.test(navigator.userAgent)
     ? "android"
@@ -97,15 +135,43 @@ export async function ativarNotificacoes(): Promise<{ token: string; platform: "
     data: { token, platform: plataforma, userAgent: navigator.userAgent.slice(0, 300) },
   });
 
+  try {
+    localStorage.setItem(CHAVE_TOKEN, token);
+  } catch {
+    /* modo privado: o token vale só nesta sessão */
+  }
+
   return { token, platform: plataforma };
 }
 
 export async function desativarNotificacoes(): Promise<void> {
-  const reg = await navigator.serviceWorker.getRegistration();
-  const sub = await reg?.pushManager?.getSubscription();
-  if (sub) {
-    const token = sub.toJSON().endpoint ?? "";
-    await sub.unsubscribe();
-    if (token) await unregisterDeviceFn({ data: { token, platform: "web" } });
+  const token = tokenGuardado();
+  try {
+    localStorage.removeItem(CHAVE_TOKEN);
+  } catch {
+    /* ignora */
   }
+
+  // Cancela o token no Firebase e avisa o sistema para parar de enviar.
+  try {
+    const { deleteToken } = await import("firebase/messaging");
+    if (configNotificacao()) await deleteToken(getMessaging(app()));
+  } catch {
+    /* sem Firebase ou offline: o registro local já saiu */
+  }
+
+  if (token) await unregisterDeviceFn({ data: { token, platform: "web" } });
+}
+
+/**
+ * Avisa o app quando uma notificação chega com a aba aberta.
+ * O service worker cuida do caso em que a aba está fechada.
+ */
+export async function escutarNotificacoes(
+  aoReceber: (titulo: string, corpo: string) => void,
+): Promise<() => void> {
+  if (!configNotificacao() || !(await isSupported())) return () => undefined;
+  return onMessage(getMessaging(app()), (payload) => {
+    aoReceber(payload.notification?.title ?? "CarBlock", payload.notification?.body ?? "");
+  });
 }

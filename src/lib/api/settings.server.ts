@@ -99,19 +99,20 @@ export async function pushConfig() {
   const appId = process.env["FIREBASE_APP_ID"];
   const vapidKey = process.env["FIREBASE_VAPID_KEY"];
 
-  if (!apiKey || !projectId || !vapidKey) return null;
+  if (!apiKey || !projectId || !senderId || !appId || !vapidKey) return null;
 
   return {
     firebase: {
       apiKey,
+      authDomain: `${projectId}.firebaseapp.com`,
       projectId,
-      senderId: senderId ?? "",
-      appId: appId ?? "",
+      storageBucket: `${projectId}.firebasestorage.app`,
+      messagingSenderId: senderId,
+      appId,
       vapidKey,
     },
   };
 }
-
 
 /** Guarda a chave do serviço de e-mail no cofre do banco (nunca em tabela). */
 export async function setEmailSecret(caller: DB, secret: string) {
