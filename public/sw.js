@@ -113,7 +113,12 @@ function preparar() {
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         tag: "carblock",
-        data: { url: d.url || "/tarefas" },
+        // Toque do sistema e vibração: é o que faz o celular "chamar" a pessoa
+        // com o app fechado, inclusive no PWA instalado.
+        vibrate: [120, 60, 120],
+        silent: false,
+        requireInteraction: false,
+        data: { url: d.url || "/painel" },
       });
     });
     return true;

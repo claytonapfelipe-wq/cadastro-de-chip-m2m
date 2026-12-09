@@ -33,6 +33,7 @@ import { can, type Permission } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
+import { useAvisosEmTempoReal, liberarSom } from "@/lib/realtime";
 import { Spinner, RouteProgress } from "@/components/app/Loading";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,25 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 
 function Shell() {
   const { me } = Route.useRouteContext();
+  // Avisos na hora, no sino e com som — vale também para o app instalado.
+  useAvisosEmTempoReal();
+  // O navegador só libera som depois de um gesto: destravamos no primeiro
+  // toque/clique, uma vez por sessão, para o aviso que chegar sozinho tocar.
+  useEffect(() => {
+    if (sessionStorage.getItem("carblock:som-liberado")) return;
+    const soltar = () => {
+      liberarSom();
+      sessionStorage.setItem("carblock:som-liberado", "1");
+      window.removeEventListener("pointerdown", soltar);
+      window.removeEventListener("keydown", soltar);
+    };
+    window.addEventListener("pointerdown", soltar, { once: true });
+    window.addEventListener("keydown", soltar, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", soltar);
+      window.removeEventListener("keydown", soltar);
+    };
+  }, []);
   // true enquanto o router esta indo buscar a proxima tela
   const carregando = useRouterState({ select: (s) => s.isLoading });
   const navigate = useNavigate();

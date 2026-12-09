@@ -10,6 +10,7 @@ import {
   pushSetupFn,
 } from "@/lib/api/settings.functions";
 import { formatDateTimeBR } from "@/lib/datetime";
+import { tocarAviso, liberarSom } from "@/lib/realtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,8 +112,23 @@ export function PainelAvisoTeste() {
         );
       }
       setResultado(partes.join(" "));
-      toast.success("Aviso enviado.");
       qc.invalidateQueries({ queryKey: ["aviso-historico"] });
+      qc.invalidateQueries({ queryKey: ["avisos-admin"] });
+      qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+
+      // O administrador também é um dos que recebem: ele vê e ouve na hora,
+      // do mesmo jeito que o colaborador. Assim dá para provar o caminho.
+      if (canais.includes("web") || canais.includes("push")) {
+        liberarSom();
+        tocarAviso();
+        toast(titulo, {
+          description: texto,
+          duration: 8000,
+          action: { label: "Ver", onClick: () => window.location.assign("/painel") },
+        });
+      } else {
+        toast.success("Aviso enviado.");
+      }
     },
     onError: (e: Error) => setResultado(e.message),
   });

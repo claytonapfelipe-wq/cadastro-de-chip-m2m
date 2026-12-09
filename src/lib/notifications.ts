@@ -191,6 +191,14 @@ export async function ativarNotificacoes(): Promise<{
   await registro.update().catch(() => undefined);
   await navigator.serviceWorker.ready;
 
+  // Se o service worker mudou, o Firebase pode devolver um token novo:
+  // limpamos o guardado para garantir que o token usado é o atual.
+  try {
+    localStorage.removeItem(CHAVE_TOKEN);
+  } catch {
+    /* modo privado */
+  }
+
   const token = await getToken(getMessaging(app()), {
     vapidKey: cfg.vapidKey,
     serviceWorkerRegistration: registro,
