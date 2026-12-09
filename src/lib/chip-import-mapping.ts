@@ -2,7 +2,7 @@ import type {ImportCell} from "./import-rules";
 
 export const CHIP_MAPPING_FIELDS=[
  ["iccid","ICCID",true],["msisdn","MSISDN / Linha",false],["supplier_id","Fornecedor",true],["carrier_id","Operadora",true],
- ["purchase_date","Data de Pedido / Compra",true],["plan_name","Plano",false],["negotiated_value","Valor Negociado",false],["apn","APN",false],
+ ["purchase_date","Data de Pedido / Compra",true],["plan_name","Plano",false],["negotiated_value","Custo por linha",false],["apn","APN",false],
  ["customer","Cliente (nome ou CPF/CNPJ)",false],["client_id","ID do cliente (UUID)",false],["imei","IMEI",false],
  ["activation_date","Data de ativação",false],["activation_deadline_override","Limite de ativação",false],["status","Situação",false],
  ["cancellation_sent_at","Pedido de cancelamento",false],["cancellation_effective_at","Cancelamento efetivado",false],
@@ -11,11 +11,17 @@ export const CHIP_MAPPING_FIELDS=[
 ] as const;
 export type ChipMappingField=(typeof CHIP_MAPPING_FIELDS)[number][0];
 export type ChipColumnMapping=Partial<Record<ChipMappingField,number>>;
+// "negotiated_value" é o CUSTO que a CarBlock paga à operadora por linha.
+// Os fornecedores chamam essa coluna de jeitos diferentes: a plataforma Arya
+// exporta "VALOR NEGOCIADO"; M2Data e Meta Telecon exportam "Mensalidade".
+// Sem "mensalidade" aqui, a planilha da Meta entrava com o custo em branco.
 const aliases:Record<ChipMappingField,readonly string[]>={
  iccid:["iccid","sim serial","serial do chip"],msisdn:["msisdn","linha","linha msisdn","linha simcard","simcard","telefone","numero da linha"],
  supplier_id:["fornecedor","supplier","supplier_id","id fornecedor"],carrier_id:["operadora","mvno","operadora mvno","carrier","carrier_id"],
  purchase_date:["data de pedido","data do pedido","data pedido","data da compra","data de compra","compra","pedido","purchase_date"],
- plan_name:["plano","nome do plano","plan_name"],negotiated_value:["valor negociado","valor","preco negociado","negotiated_value"],apn:["apn"],
+ plan_name:["plano","nome do plano","plan_name"],
+ negotiated_value:["valor negociado","valor","preco negociado","negotiated_value","mensalidade","valor mensal","mensalidade r$","custo","custo mensal","valor do plano","valor da linha","price"],
+ apn:["apn"],
  customer:["cliente","cliente nome ou cpf cnpj","nome do cliente","cpf cnpj","cpf","cnpj"],client_id:["client_id","id cliente","id do cliente","id do cliente uuid"],
  imei:["imei","imei remoto"],activation_date:["data de ativacao","ativacao","activation_date"],activation_deadline_override:["limite de ativacao","prazo de ativacao","activation_deadline_override"],
  status:["situacao","status"],cancellation_sent_at:["pedido de cancelamento","data de pedido de cancelamento","cancellation_sent_at"],
@@ -29,6 +35,8 @@ export function detectChipMapping(header:ImportCell[]):ChipColumnMapping{
  for(const [index,cell] of header.entries()){
   if(cell.kind==="formula"||cell.kind==="error")continue;
   const name=normalize(String(cell.value??""));
+  // Comparação por igualdade exata: "VALOR EXCEDIDO" (Arya) não pode casar
+  // com o custo da linha, e "ICCID 2" não pode roubar o campo do "ICCID".
   const field=CHIP_MAPPING_FIELDS.find(([key,label])=>[key,label,...aliases[key]].some(v=>normalize(v)===name))?.[0];
   if(field&&mapping[field]===undefined)mapping[field]=index;
  }
