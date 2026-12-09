@@ -102,3 +102,73 @@ export const chipHistoryFn = createServerFn({ method: "GET" })
 export const stockSummaryFn=createServerFn({method:"GET"})
  .middleware([requireSupabaseAuth])
  .handler(({context})=>run(async()=>(await import("./chips.server")).stockSummary(context.supabase,context.userId)));
+
+/* ---------------------------------------------------------------------
+ * Precificação das linhas (09/12/2026)
+ * ------------------------------------------------------------------- */
+
+export const priceChipsBulkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: Record<string, unknown>) => i)
+  .handler(({ data, context }) =>
+    run(async () => {
+      const { data: r, error } = await context.supabase.rpc("price_chips_bulk" as never, {
+        p_data: data,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as { ok: boolean; linhas: number };
+    }),
+  );
+
+export const priceOneChipFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; cost_cents: number; sale_cents: number }) => i)
+  .handler(({ data, context }) =>
+    run(async () => {
+      const { error } = await context.supabase.rpc("price_chip" as never, {
+        p_chip: data.id,
+        p_custo: data.cost_cents,
+        p_venda: data.sale_cents,
+      } as never);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }),
+  );
+
+export const chipsSemValorFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () => {
+      const { data, error } = await context.supabase.rpc("chips_sem_valor" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as { sem_custo: number; sem_venda: number; total: number };
+    }),
+  );
+
+export const chipFinanceSummaryFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () => {
+      const { data, error } = await context.supabase.rpc("chip_finance_summary" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        total: number;
+        custo_total_cents: number;
+        venda_total_cents: number;
+        lucro_total_cents: number;
+        sem_custo: number;
+        sem_venda: number;
+        ativos: number;
+        custo_ativos_cents: number;
+        cancelados: number;
+        taxa_cancelamento_cents: number;
+        substituicoes: number;
+        por_operadora: {
+          operadora: string;
+          qtd: number;
+          custo_cents: number;
+          venda_cents: number;
+        }[];
+      };
+    }),
+  );

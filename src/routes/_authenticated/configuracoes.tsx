@@ -48,6 +48,7 @@ import { toast } from "sonner";
 import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";
+import { PrecificacaoDeLinhas } from "@/components/app/Precificacao";
 import { can } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -149,7 +150,10 @@ export function Configuracoes() {
           <AbaEmail value={q.data.email} />
         </div>
       ) : aba === "precos" ? (
-        <TabelaDePreco />
+        <div className="space-y-4">
+          <TabelaDePreco />
+          <PrecificacaoDeLinhas />
+        </div>
       ) : aba === "pwa" ? (
         <AbaPwa firebase={q.data.firebase} />
       ) : (
