@@ -5,8 +5,13 @@
  * Nada de resposta do Supabase ou de página autenticada entra em cache.
  * Só os arquivos estáticos do próprio app (ícones, manifest) são guardados,
  * para o ícone abrir rápido quando o celular está sem rede.
+ *
+ * Notificações: o Firebase Cloud Messaging só consegue exibir um aviso com o
+ * app fechado se este arquivo carregar o SDK do Firebase. Sem isso o envio
+ * era aceito pelo Firebase (o servidor recebia "sucesso"), mas o aviso nunca
+ * aparecia no aparelho — era o sintoma de "ativou e não chega nada".
  */
-const CACHE = "carblock-static-v1";
+const CACHE = "carblock-static-v2";
 const ESTATICOS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -55,16 +60,87 @@ self.addEventListener("fetch", (evento) => {
   }
 });
 
-/*
- * Notificação recebida com o app fechado ou em segundo plano.
- * O servidor manda {title, body, url}; aqui só exibimos e abrimos a tela.
- */
+/* ------------------------------------------------------------------
+ * Firebase Cloud Messaging
+ *
+ * As chaves do aplicativo web são públicas (as mesmas que qualquer site
+ * entrega no HTML). Aqui elas vêm do próprio sistema, para não ficarem
+ * presas no código: se o administrador trocar as chaves na tela, o aviso
+ * passa a usar as novas sem ninguém mexer aqui.
+ * ---------------------------------------------------------------- */
+const SUPABASE = "https://zebkdaihkkcjikndaduo.supabase.co";
+const SUPABASE_KEY = "sb_publishable_v7vV4k6Wzc1penDAIcGVQQ_2fDRMekw";
+
+let configFirebase = null;
+let pronto = null;
+
+async function lerConfig() {
+  if (configFirebase) return configFirebase;
+  const r = await fetch(`${SUPABASE}/rest/v1/rpc/firebase_web_config`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  if (!r.ok) throw new Error("sem configuração: " + r.status);
+  const j = await r.json();
+  if (!j || !j.apiKey || !j.messagingSenderId || !j.appId) {
+    throw new Error("configuração incompleta");
+  }
+  configFirebase = j;
+  return j;
+}
+
+/** Carrega o SDK do Firebase uma vez e inicializa o app. */
+function preparar() {
+  if (pronto) return pronto;
+  pronto = (async () => {
+    importScripts("https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js");
+    importScripts("https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js");
+    const cfg = await lerConfig();
+    if (!self.firebase.apps.length) self.firebase.initializeApp(cfg);
+    const messaging = self.firebase.messaging();
+    messaging.onBackgroundMessage((payload) => {
+      const n = (payload && payload.notification) || {};
+      const d = (payload && payload.data) || {};
+      const titulo = n.title || d.title || "CarBlock Rastreadores";
+      const corpo = n.body || d.body || "Você tem uma nova tarefa.";
+      self.registration.showNotification(titulo, {
+        body: corpo,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: "carblock",
+        data: { url: d.url || "/tarefas" },
+      });
+    });
+    return true;
+  })().catch((e) => {
+    console.error("[sw] Firebase não iniciou:", e && e.message);
+    pronto = null;
+    return false;
+  });
+  return pronto;
+}
+
+/* Tenta preparar assim que o service worker acorda. */
+preparar();
+
+/* ------------------------------------------------------------------
+ * Aviso recebido com o app fechado ou em segundo plano.
+ *
+ * Este tratador é a rede de segurança: se o SDK do Firebase não carregar
+ * (sem internet no primeiro acesso, por exemplo) e o corpo vier em JSON
+ * simples, ainda assim o aviso aparece.
+ * ---------------------------------------------------------------- */
 self.addEventListener("push", (evento) => {
   let dados = { title: "CarBlock", body: "Você tem uma nova tarefa.", url: "/tarefas" };
   try {
     if (evento.data) dados = { ...dados, ...evento.data.json() };
   } catch {
-    /* corpo não-JSON: usa o padrão */
+    /* corpo não-JSON (payload do FCM já tratado acima): usa o padrão */
   }
 
   evento.waitUntil(

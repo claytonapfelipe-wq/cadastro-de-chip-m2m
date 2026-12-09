@@ -174,13 +174,21 @@ export async function ativarNotificacoes(): Promise<{
     throw new Error("Este navegador não suporta as notificações do Firebase.");
   }
 
-  const permissao = await Notification.requestPermission();
+  // Se o navegador já liberou antes, não pergunta de novo: só reaproveita.
+  const permissao =
+    Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
   if (permissao !== "granted") {
     throw new Error("Permissão negada. Libere as notificações nas configurações do navegador.");
   }
 
   // O service worker precisa estar registrado antes de pedir o token.
+  // update() busca a versão nova: o arquivo carrega o Firebase agora, e sem
+  // isso o aparelho continuaria com o service worker antigo, que não exibia
+  // o aviso com o app fechado.
   const registro = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await registro.update().catch(() => undefined);
   await navigator.serviceWorker.ready;
 
   const token = await getToken(getMessaging(app()), {
