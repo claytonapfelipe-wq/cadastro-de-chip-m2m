@@ -23,6 +23,7 @@ import {
   STOCK_SITUACAO_LABEL,
   agruparPorFornecedor,
   textoPedido,
+  type StockRequestRow,
   type StockPair,
 } from "@/lib/stock-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
@@ -80,7 +81,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
   const pedido = useMutation({
     mutationFn: () =>
       pedir({ data: { alert_key: par.alert_key, quantity: par.sugestao_pedido, note: null } }),
-    onSuccess: (r) => {
+    onSuccess: (r: { quantity: number; carrier_name: string | null }) => {
       toast.success(`Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}.`);
       atualizar();
     },
@@ -223,7 +224,7 @@ export function PainelEstoque() {
   const pedidos = useServerFn(stockRequestsListFn);
   const historico = useQuery({
     queryKey: ["stock-requests"],
-    queryFn: () => pedidos({ data: {} }),
+    queryFn: async () => (await pedidos({ data: {} })) as StockRequestRow[],
     staleTime: 30000,
   });
 
