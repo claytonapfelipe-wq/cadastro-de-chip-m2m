@@ -9,7 +9,6 @@ import {
   PackageCheck,
   PackagePlus,
   RefreshCw,
-  Undo2,
   Warehouse,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +17,6 @@ import {
   saveStockMinFn,
   stockBoardFn,
   stockRequestsListFn,
-  undoStockRequestFn,
 } from "@/lib/api/suppliers.functions";
 import {
   STOCK_SITUACAO_CLASSE,
@@ -36,7 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Consulta única do quadro de estoque, compartilhada pela tela e pelos campos. */
+/** Quadro de estoque, usado pela tela e pelos campos de mínimo. */
 export function useStockBoard() {
   const fn = useServerFn(stockBoardFn);
   return useQuery({
@@ -47,10 +45,7 @@ export function useStockBoard() {
   });
 }
 
-/* ---------------------------------------------------------------------- */
-/* Linha: barra de proporção + ações                                       */
-/* ---------------------------------------------------------------------- */
-
+/** Barra proporcional: verde = prontas, azul = aguardando, traço = mínimo. */
 function Barra({ par }: { par: StockPair }) {
   const max = Math.max(par.minimo * 2, par.estoque, 1);
   const a = (par.disponiveis / max) * 100;
@@ -63,6 +58,7 @@ function Barra({ par }: { par: StockPair }) {
         <div
           className="absolute inset-y-0 w-0.5 bg-foreground/70"
           style={{ left: `${Math.min((par.minimo / max) * 100, 100)}%` }}
+          title={`Mínimo ${par.minimo}`}
         />
       )}
     </div>
@@ -72,7 +68,6 @@ function Barra({ par }: { par: StockPair }) {
 function LinhaEstoque({ par }: { par: StockPair }) {
   const qc = useQueryClient();
   const pedir = useServerFn(ackStockRequestFn);
-  const desfazer = useServerFn(undoStockRequestFn);
   const salvarMin = useServerFn(saveStockMinFn);
   const [min, setMin] = useState("");
 
@@ -92,15 +87,6 @@ function LinhaEstoque({ par }: { par: StockPair }) {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível registrar."),
   });
 
-  const volta = useMutation({
-    mutationFn: () => desfazer({ data: { request_id: par.ultimo_pedido! } }),
-    onSuccess: () => {
-      toast.success("Pedido desfeito. O aviso volta ao sino.");
-      atualizar();
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível desfazer."),
-  });
-
   const minimo = useMutation({
     mutationFn: (v: number) =>
       salvarMin({
@@ -112,12 +98,14 @@ function LinhaEstoque({ par }: { par: StockPair }) {
         },
       }),
     onSuccess: () => {
-      toast.success("Mínimo salvo.");
+      toast.success("Mínimo desta operadora salvo.");
       setMin("");
       atualizar();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
   });
+
+  const podeEditarMin = min.trim() !== "" && /^\d+$/.test(min.trim());
 
   return (
     <div className={cn("rounded-lg p-3", STOCK_SITUACAO_CLASSE[par.situacao])}>
@@ -126,7 +114,13 @@ function LinhaEstoque({ par }: { par: StockPair }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold">{par.carrier_name}</span>
             <Badge
-              variant={par.situacao === "ok" ? "secondary" : par.situacao === "atencao" ? "outline" : "destructive"}
+              variant={
+                par.situacao === "ok"
+                  ? "secondary"
+                  : par.situacao === "atencao"
+                    ? "outline"
+                    : "destructive"
+              }
               className="text-[10px] font-semibold uppercase tracking-wide"
             >
               {STOCK_SITUACAO_LABEL[par.situacao]}
@@ -138,7 +132,9 @@ function LinhaEstoque({ par }: { par: StockPair }) {
               </Badge>
             )}
             {par.minimo_herdado && par.minimo > 0 && (
-              <span className="text-[10px] text-muted-foreground">mínimo herdado do fornecedor</span>
+              <span className="text-[10px] text-muted-foreground">
+                mínimo herdado do fornecedor
+              </span>
             )}
           </div>
 
@@ -147,9 +143,13 @@ function LinhaEstoque({ par }: { par: StockPair }) {
               <strong className="text-base">{par.estoque}</strong>{" "}
               <span className="text-muted-foreground">de {par.minimo} (mínimo)</span>
             </span>
-            <span className="text-emerald-700 dark:text-emerald-400">{par.disponiveis} prontas</span>
+            <span className="text-emerald-700 dark:text-emerald-400">
+              {par.disponiveis} prontas
+            </span>
             {par.aguardando > 0 && (
-              <span className="text-blue-700 dark:text-blue-400">{par.aguardando} aguardando</span>
+              <span className="text-blue-700 dark:text-blue-400">
+                {par.aguardando} aguardando
+              </span>
             )}
             {par.inativas > 0 && (
               <span className="text-muted-foreground">{par.inativas} inativas (não servem)</span>
@@ -170,6 +170,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-muted-foreground">Mínimo desta operadora:</span>
             <Input
+              aria-label={`Mínimo de ${par.carrier_name}`}
               type="number"
               min={0}
               max={100000}
@@ -183,8 +184,8 @@ function LinhaEstoque({ par }: { par: StockPair }) {
               size="sm"
               variant="outline"
               className="h-7 px-2 text-xs"
-              disabled={minimuto == null || min.trim() === "" || minimo.isPending}
-              onClick={() => minimo.mutate(Number(min) >= 0 ? Number(min) : 0)}
+              disabled={!podeEditarMin || minimo.isPending}
+              onClick={() => minimo.mutate(Number(min))}
             >
               <Check className="h-3 w-3" />
             </Button>
@@ -210,26 +211,11 @@ function LinhaEstoque({ par }: { par: StockPair }) {
           >
             Copiar pedido
           </Button>
-          {par.pedido_pendente && par.ultimo_pedido && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-xs"
-              onClick={() => volta.mutate()}
-              disabled={volta.isPending}
-            >
-              <Undo2 className="mr-1 h-3 w-3" /> Desfazer
-            </Button>
-          )}
         </div>
       </div>
     </div>
   );
 }
-
-/* ---------------------------------------------------------------------- */
-/* Painel                                                                 */
-/* ---------------------------------------------------------------------- */
 
 export function PainelEstoque() {
   const q = useStockBoard();
@@ -263,14 +249,41 @@ export function PainelEstoque() {
 
   const r = q.data.resumo;
   const cartoes = [
-    { t: "Prontas para vender", v: r.disponiveis, c: "text-emerald-700 dark:text-emerald-400", I: Warehouse, a: "Ativas, sem cliente e sem revendedor" },
-    { t: "Aguardando ativação", v: r.aguardando, c: "text-blue-700 dark:text-blue-400", I: Clock, a: "Chegaram e ainda não foram ativadas" },
-    { t: "Estoque total", v: r.estoque, c: "text-violet-700 dark:text-violet-400", I: Boxes, a: "Disponíveis + aguardando ativação" },
-    { t: "Inativas (não servem)", v: r.inativas, c: "text-slate-700 dark:text-slate-300", I: AlertTriangle, a: "Não podem ser ativadas nem vendidas" },
+    {
+      t: "Prontas para vender",
+      v: r.disponiveis,
+      c: "text-emerald-700 dark:text-emerald-400",
+      I: Warehouse,
+      a: "Ativas, sem cliente e sem revendedor",
+    },
+    {
+      t: "Aguardando ativação",
+      v: r.aguardando,
+      c: "text-blue-700 dark:text-blue-400",
+      I: Clock,
+      a: "Chegaram e ainda não foram ativadas",
+    },
+    {
+      t: "Estoque total",
+      v: r.estoque,
+      c: "text-violet-700 dark:text-violet-400",
+      I: Boxes,
+      a: "Disponíveis + aguardando ativação",
+    },
+    {
+      t: "Inativas (não servem)",
+      v: r.inativas,
+      c: "text-slate-700 dark:text-slate-300",
+      I: AlertTriangle,
+      a: "Não podem ser ativadas nem vendidas",
+    },
   ];
 
   const grupos = agruparPorFornecedor(q.data.rows)
-    .map((g) => ({ ...g, pares: mostrarOk ? g.pares : g.pares.filter((p) => p.situacao !== "ok") }))
+    .map((g) => ({
+      ...g,
+      pares: mostrarOk ? g.pares : g.pares.filter((p) => p.situacao !== "ok"),
+    }))
     .filter((g) => g.pares.length > 0);
 
   return (
@@ -378,7 +391,9 @@ export function PainelEstoque() {
                       </td>
                       <td className="p-2">
                         {h.carrier_name ?? "—"}
-                        <span className="block text-xs text-muted-foreground">{h.supplier_name}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {h.supplier_name}
+                        </span>
                       </td>
                       <td className="p-2 text-right font-semibold tabular-nums">{h.quantity}</td>
                       <td className="p-2 text-right tabular-nums text-muted-foreground">
