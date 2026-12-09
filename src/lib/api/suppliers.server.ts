@@ -2,7 +2,7 @@
 // cliente do próprio usuário: o ator é auth.uid() e a auditoria é gravada na mesma transação.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import type { z } from "zod";
+import { z } from "zod";
 import { AppError } from "./core.server";
 import { fail } from "./chips.server";
 import {
@@ -17,6 +17,14 @@ import {
   supplierSchema,
   supplierStockAlertSchema,
 } from "@/lib/supplier-rules";
+import { dashboardSchema } from "@/lib/dashboard-rules";
+import {
+  stockBoardSchema,
+  stockMinSchema,
+  stockRequestRowSchema,
+  stockRequestSchema,
+  stockRequestUndoSchema,
+} from "@/lib/stock-rules";
 
 type DB = SupabaseClient<Database>;
 
@@ -227,4 +235,210 @@ export async function unackAlert(caller: DB, userId: string, raw: z.input<typeof
   const { error } = await caller.rpc("unack_alert" as never, { p_key: i.key } as never);
   if (error) throw dbError(error);
   return { key: i.key, acknowledged: false };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Estoque por fornecedor x operadora                                     */
+/* ---------------------------------------------------------------------- */
+
+/** Painel de estoque: uma linha por fornecedor x operadora. */
+export async function stockBoard(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("stock_board" as never, {} as never);
+  if (error) throw dbError(error);
+  return stockBoardSchema.parse(data);
+}
+
+/** Define o mínimo no fornecedor (carrier_id null) ou só no par. */
+export async function saveStockMin(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockMinSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockMinSchema.parse(raw);
+  const { data, error } = await caller.rpc("save_stock_min" as never, {
+    p_supplier_id: i.supplier_id,
+    p_carrier_id: i.carrier_id,
+    p_min_stock: i.min_stock,
+    p_enabled: i.enabled,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return stockBoardSchema.parse(data);
+}
+
+/** "Pedido feito": tira o aviso do sino e segura novo aviso por 2 horas. */
+export async function ackStockRequest(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockRequestSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockRequestSchema.parse(raw);
+  const { data, error } = await caller.rpc("ack_stock_request" as never, {
+    p_alert_key: i.alert_key,
+    p_quantity: i.quantity,
+    p_note: i.note,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return z
+    .object({
+      ok: z.boolean(),
+      request_id: z.string().uuid(),
+      supplier_name: z.string(),
+      carrier_name: z.string().nullable(),
+      quantity: z.number().int(),
+      stock: z.number().int(),
+      min: z.number().int(),
+    })
+    .parse(data);
+}
+
+/** Desfaz o pedido (pediu errado, cancelou a compra): o alerta volta. */
+export async function undoStockRequest(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockRequestUndoSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockRequestUndoSchema.parse(raw);
+  const { error } = await caller.rpc("undo_stock_request" as never, {
+    p_request_id: i.request_id,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return { ok: true };
+}
+
+/** Histórico de pedidos (da ficha do fornecedor e da tela de estoque). */
+export async function stockRequestsList(caller: DB, userId: string, supplier?: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("stock_requests_list" as never, {
+    p_supplier: supplier ?? null,
+  } as never);
+  if (error) throw dbError(error);
+  return z.array(stockRequestRowSchema).parse(data);
+}
+/** Painel único: o nível de detalhe vem do banco conforme o papel. */
+export async function dashboardGeral(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("dashboard_geral" as never, {} as never);
+  if (error) throw dbError(error);
+  return dashboardSchema.parse(data);
+}
+
+/** Linhas que podem ir para cancelamento (ativas/aguardando, sem vínculo). */
+export async function cancellationCandidates(
+  caller: DB,
+  userId: string,
+  raw: { supplier?: string; carrier?: string; q?: string } | undefined,
+) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("cancellation_candidates" as never, {
+    p_data: raw ?? {},
+  } as never);
+  if (error) throw dbError(error);
+  return z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        iccid: z.string(),
+        msisdn: z.string().nullable().default(null),
+        carrier_id: z.string().uuid(),
+        carrier_name: z.string(),
+        supplier_id: z.string().uuid(),
+        supplier_name: z.string(),
+        status: z.string(),
+        activation_date: z.string().nullable().default(null),
+      }),
+    )
+    .parse(data);
+}
+
+/** Envia linhas para cancelamento de uma vez, com e-mail opcional ao fornecedor. */
+export async function cancelChipsBulk(
+  caller: DB,
+  userId: string,
+  raw: { chip_ids: string[]; note?: string | null; send_email?: boolean },
+) {
+  await requireActiveUser(caller, userId);
+  const input = z
+    .object({
+      chip_ids: z.array(z.string().uuid()).min(1, "Selecione pelo menos uma linha.").max(500),
+      note: z.string().trim().max(1000).nullable().optional(),
+      send_email: z.boolean().default(false),
+    })
+    .parse(raw);
+
+  const { data, error } = await caller.rpc("cancel_chips_bulk" as never, {
+    p_chip_ids: input.chip_ids,
+    p_note: input.note ?? null,
+    p_send_email: input.send_email,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return z
+    .object({
+      ok: z.boolean(),
+      batch_id: z.string().uuid(),
+      linhas: z.number().int(),
+      supplier_name: z.string(),
+      email: z.string().nullable(),
+      email_status: z.string(),
+    })
+    .parse(data);
+}
+
+/** Lotes de cancelamento pedidos, com quantas já foram confirmadas. */
+export async function cancellationBatches(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("cancellation_batches_list" as never, {} as never);
+  if (error) throw dbError(error);
+  return z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        supplier_id: z.string().uuid(),
+        supplier_name: z.string(),
+        asked_at: z.string(),
+        total_lines: z.number().int(),
+        asked_by_name: z.string().nullable().default(null),
+        email_to: z.string().nullable().default(null),
+        email_status: z.string(),
+        note: z.string().nullable().default(null),
+        confirmadas: z.number().int(),
+        aguardando: z.number().int(),
+      }),
+    )
+    .parse(data);
+}
+
+/** E-mail do setor de cancelamento do fornecedor. */
+export async function setSupplierCancellationEmail(
+  caller: DB,
+  userId: string,
+  raw: { id: string; email: string | null },
+) {
+  await requireActiveUser(caller, userId);
+  const i = z
+    .object({
+      id: z.string().uuid(),
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(254)
+        .refine((v) => !v || z.string().email().safeParse(v).success, "E-mail inválido.")
+        .nullable(),
+    })
+    .parse(raw);
+
+  const { error } = await caller
+    .from("suppliers")
+    .update({ cancellation_email: i.email || null, updated_by: userId, updated_at: new Date().toISOString() } as never)
+    .eq("id", i.id);
+  if (error) throw dbError(error);
+  return { id: i.id, email: i.email || null };
 }

@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/suppliers.functions";
 import { CarrierPicker } from "@/components/app/CarrierPicker";
 import { StockAlertField } from "@/components/app/StockAlertField";
+import { setSupplierCancellationEmailFn } from "@/lib/api/suppliers.functions";
 import { can } from "@/lib/user-rules";
 import { filterSuppliers, type SupplierFilter } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
@@ -96,6 +97,7 @@ type FormState = {
   carrier_ids: string[];
   stock_alert_enabled: boolean;
   min_stock: number;
+  cancellation_email: string;
 };
 const EMPTY: FormState = {
   id: null,
@@ -107,6 +109,7 @@ const EMPTY: FormState = {
   carrier_ids: [],
   stock_alert_enabled: false,
   min_stock: 0,
+  cancellation_email: "",
 };
 
 function FornecedoresPage() {
@@ -117,6 +120,7 @@ function FornecedoresPage() {
   const save = useServerFn(saveSupplierFn);
   const toggle = useServerFn(setSupplierActiveFn);
   const salvarAlerta = useServerFn(saveSupplierStockAlertFn);
+  const salvarEmailCancelamento = useServerFn(setSupplierCancellationEmailFn);
   const q = useQuery({ queryKey: ["fornecedores"], queryFn: () => list() });
   const [form, setForm] = useState<FormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -138,13 +142,16 @@ function FornecedoresPage() {
 
   const saveM = useMutation({
     mutationFn: async (f: FormState) => {
-      const { stock_alert_enabled, min_stock, ...dados } = f;
+      const { stock_alert_enabled, min_stock, cancellation_email, ...dados } = f;
       const r = await save({ data: dados });
       // O aviso de estoque é gravado em RPC própria; se ela falhar, o
       // fornecedor já está salvo e a mensagem diz exatamente isso.
       try {
         await salvarAlerta({
           data: { id: r.id, enabled: stock_alert_enabled, min_stock },
+        });
+        await salvarEmailCancelamento({
+          data: { id: r.id, email: cancellation_email.trim() || null },
         });
       } catch (e) {
         throw new Error(
@@ -188,6 +195,7 @@ function FornecedoresPage() {
       notes: s.notes ?? "",
       carrier_ids: s.carrier_ids,
       stock_alert_enabled: s.stock_alert_enabled ?? false,
+      cancellation_email: (s as { cancellation_email?: string | null }).cancellation_email ?? "",
       min_stock: s.min_stock ?? 0,
     });
   const chips = (s: Supplier) =>
@@ -497,6 +505,7 @@ function FornecedoresPage() {
                 onError={setFormError}
               />
               <StockAlertField
+                supplierId={form.id ?? null}
                 value={{
                   enabled: form.stock_alert_enabled,
                   min_stock: form.min_stock,
@@ -505,6 +514,21 @@ function FornecedoresPage() {
                   setForm({ ...form, stock_alert_enabled: v.enabled, min_stock: v.min_stock })
                 }
               />
+              <div className="space-y-2">
+                <Label htmlFor="s-cancel-email">E-mail do setor de cancelamento</Label>
+                <Input
+                  id="s-cancel-email"
+                  type="email"
+                  maxLength={254}
+                  placeholder="cancelamento@fornecedor.com.br"
+                  value={form.cancellation_email}
+                  onChange={(e) => setForm({ ...form, cancellation_email: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Quando alguém pedir o cancelamento de linhas deste fornecedor, o sistema se
+                  oferece para enviar o pedido por e-mail para este endereço.
+                </p>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="s-notes">Observações</Label>
                 <Textarea

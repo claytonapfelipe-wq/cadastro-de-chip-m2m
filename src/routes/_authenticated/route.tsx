@@ -11,6 +11,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardCheck,
+  Ban,
   ClipboardList,
   Cpu,
   FileSpreadsheet,
@@ -23,6 +24,7 @@ import {
   ScrollText,
   Settings as SettingsIcon,
   Truck,
+  Warehouse,
   Store,
   Users,
   type LucideIcon,
@@ -71,13 +73,15 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/estoque" | "/cancelamentos" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
   perm?: Permission;
   comingSoon?: boolean;
 };
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
+  { label: "Estoque", group: "Operação", icon: Warehouse, to: "/estoque", perm: "chips.editar" },
+  { label: "Cancelamentos", group: "Operação", icon: Ban, to: "/cancelamentos", perm: "chips.editar" },
   { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
   { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores" },

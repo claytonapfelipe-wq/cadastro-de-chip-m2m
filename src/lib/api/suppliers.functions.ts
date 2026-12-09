@@ -11,6 +11,11 @@ import {
   supplierSchema,
   supplierStockAlertSchema,
 } from "@/lib/supplier-rules";
+import {
+  stockMinSchema,
+  stockRequestSchema,
+  stockRequestUndoSchema,
+} from "@/lib/stock-rules";
 
 async function run<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -158,5 +163,114 @@ export const unackAlertFn = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     run(async () =>
       (await import("./suppliers.server")).unackAlert(context.supabase, context.userId, data),
+    ),
+  );
+
+/* ---------------------------------------------------------------------- */
+/* Estoque por fornecedor x operadora                                     */
+/* ---------------------------------------------------------------------- */
+
+export const stockBoardFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).stockBoard(context.supabase, context.userId),
+    ),
+  );
+
+export const saveStockMinFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof stockMinSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).saveStockMin(context.supabase, context.userId, data),
+    ),
+  );
+
+export const ackStockRequestFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof stockRequestSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).ackStockRequest(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const undoStockRequestFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof stockRequestUndoSchema>) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).undoStockRequest(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+export const stockRequestsListFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { supplier?: string } | undefined) => i ?? {})
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).stockRequestsList(
+        context.supabase,
+        context.userId,
+        data?.supplier,
+      ),
+    ),
+  );
+
+export const dashboardGeralFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).dashboardGeral(context.supabase, context.userId),
+    ),
+  );
+
+export const cancellationCandidatesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { supplier?: string; carrier?: string; q?: string } | undefined) => i ?? {})
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancellationCandidates(
+        context.supabase, context.userId, data,
+      ),
+    ),
+  );
+
+export const cancelChipsBulkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { chip_ids: string[]; note?: string | null; send_email?: boolean }) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancelChipsBulk(
+        context.supabase, context.userId, data,
+      ),
+    ),
+  );
+
+export const cancellationBatchesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancellationBatches(context.supabase, context.userId),
+    ),
+  );
+
+export const setSupplierCancellationEmailFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; email: string | null }) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).setSupplierCancellationEmail(
+        context.supabase, context.userId, data,
+      ),
     ),
   );

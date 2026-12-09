@@ -1,0 +1,448 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  AlertTriangle,
+  CheckCheck,
+  Mail,
+  MailX,
+  Search,
+  Send,
+  Truck,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  cancelChipsBulkFn,
+  cancellationBatchesFn,
+  cancellationCandidatesFn,
+} from "@/lib/api/suppliers.functions";
+import { listSuppliersFn } from "@/lib/api/suppliers.functions";
+import { formatDateTimeBR } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+export const Route = createFileRoute("/_authenticated/cancelamentos")({
+  component: Cancelamentos,
+  head: () => ({ meta: [{ title: "Cancelamentos | Carblock Rastreadores" }] }),
+});
+
+type StatusEmail = { rotulo: string; ok: boolean };
+const STATUS_EMAIL: Record<string, StatusEmail> = {
+  na_fila: { rotulo: "E-mail na fila", ok: true },
+  nao_enviado: { rotulo: "Sem e-mail", ok: false },
+  sem_email_cadastrado: { rotulo: "Fornecedor sem e-mail de cancelamento", ok: false },
+  falhou: { rotulo: "E-mail falhou", ok: false },
+};
+const SEM_EMAIL: StatusEmail = { rotulo: "Sem e-mail", ok: false };
+
+function Cancelamentos() {
+  const qc = useQueryClient();
+  const lista = useServerFn(listSuppliersFn);
+  const candidatos = useServerFn(cancellationCandidatesFn);
+  const lotes = useServerFn(cancellationBatchesFn);
+  const enviar = useServerFn(cancelChipsBulkFn);
+
+  const [supplier, setSupplier] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [q, setQ] = useState("");
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [nota, setNota] = useState("");
+  const [comEmail, setComEmail] = useState(true);
+  const [confirmar, setConfirmar] = useState(false);
+
+  const sup = useQuery({ queryKey: ["fornecedores"], queryFn: () => lista() });
+  const cand = useQuery({
+    queryKey: ["cancel-candidatos", supplier, carrier, q],
+    queryFn: () =>
+      candidatos({ data: { supplier: supplier, carrier: carrier, q: q } }),
+    staleTime: 15000,
+  });
+  const historico = useQuery({
+    queryKey: ["cancel-lotes"],
+    queryFn: () => lotes(),
+    staleTime: 15000,
+  });
+
+  const linhas = cand.data ?? [];
+  const operadoras = (sup.data?.carriers ?? []).filter((c: { active: boolean }) => c.active);
+  const fornecedorAtual = sup.data?.suppliers.find((s: { id: string }) => s.id === supplier);
+  const emailCancel = (fornecedorAtual as { cancellation_email?: string | null } | undefined)
+    ?.cancellation_email;
+
+  // Um pedido é de um fornecedor só: se já há marcação, trava o seletor.
+  const fornecedorMarcado = useMemo(() => {
+    const primeira = linhas.find((l) => marcados.has(l.id));
+    return primeira?.supplier_id ?? "";
+  }, [linhas, marcados]);
+
+  const selecionadas = linhas.filter((l) => marcados.has(l.id));
+  const todasMarcadas = linhas.length > 0 && selecionadas.length === linhas.length;
+
+  function alternar(id: string) {
+    setMarcados((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  }
+
+  function marcarTodas() {
+    if (todasMarcadas) setMarcados(new Set());
+    else setMarcados(new Set(linhas.map((l) => l.id)));
+  }
+
+  const pedido = useMutation({
+    mutationFn: () =>
+      enviar({
+        data: {
+          chip_ids: [...marcados],
+          note: nota.trim() || null,
+          send_email: comEmail && !!emailCancel,
+        },
+      }),
+    onSuccess: (r) => {
+      toast.success(
+        `${r.linhas} linha(s) enviadas para cancelamento${
+          r.email_status === "na_fila" ? " — e-mail enviado ao fornecedor." : "."
+        }`,
+      );
+      setMarcados(new Set());
+      setNota("");
+      setConfirmar(false);
+      void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
+      void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
+    },
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Não foi possível enviar o cancelamento."),
+  });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Cancelamento de linhas</h1>
+        <p className="text-sm text-muted-foreground">
+          Peça o cancelamento de várias linhas de uma vez. A linha sai na hora dos ativos e vai
+          para a conferência de 72h — com o registro de quem pediu.
+        </p>
+      </div>
+
+      {/* filtros */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label>Fornecedor</Label>
+              <Select
+                value={supplier || "todos"}
+                onValueChange={(v) => {
+                  setSupplier(v === "todos" ? "" : v);
+                  setMarcados(new Set());
+                }}
+                disabled={!!fornecedorMarcado && !supplier}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos os fornecedores</SelectItem>
+                  {(sup.data?.suppliers ?? []).map((s: { id: string; company_name: string }) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.company_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Operadora</Label>
+              <Select value={carrier || "todas"} onValueChange={(v) => setCarrier(v === "todas" ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas as operadoras</SelectItem>
+                  {operadoras.map((c: { id: string; name: string }) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="cb-busca">Buscar linha ou ICCID</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="cb-busca"
+                  className="pl-9"
+                  placeholder="Digite parte do número"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          {fornecedorMarcado && !supplier && (
+            <Alert className="mt-3">
+              <Truck className="h-4 w-4" />
+              <AlertDescription className="text-sm">
+                Você marcou linhas de <strong>{selecionadas[0]?.supplier_name}</strong>. Um pedido
+                é sempre de um fornecedor só — desmarque para trocar.
+              </AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* lista */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <h2 className="font-semibold">Linhas que podem ser canceladas</h2>
+              <Badge variant="outline" className="tabular-nums">
+                {linhas.length}
+              </Badge>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={marcarTodas} disabled={!linhas.length}>
+                {todasMarcadas ? "Desmarcar todas" : "Marcar todas"}
+              </Button>
+              <Button
+                size="sm"
+                disabled={marcados.size === 0}
+                onClick={() => setConfirmar(true)}
+              >
+                <Send className="mr-1.5 h-4 w-4" />
+                Cancelar {marcados.size > 0 ? `${marcados.size} ` : ""}selecionada(s)
+              </Button>
+            </div>
+          </div>
+
+          {cand.isPending ? (
+            <Skeleton className="h-64 rounded-lg" />
+          ) : linhas.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              Nenhuma linha disponível com esse filtro.
+            </p>
+          ) : (
+            <div className="max-h-[28rem] overflow-y-auto rounded-lg border">
+              <table className="w-full text-left text-sm">
+                <thead className="sticky top-0 bg-card">
+                  <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="w-10 p-2">
+                      <Checkbox
+                        checked={todasMarcadas}
+                        onCheckedChange={marcarTodas}
+                        aria-label="Marcar todas"
+                      />
+                    </th>
+                    <th className="p-2">Linha</th>
+                    <th className="p-2">ICCID</th>
+                    <th className="p-2">Operadora</th>
+                    <th className="p-2">Fornecedor</th>
+                    <th className="p-2">Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linhas.map((l) => {
+                    const travada =
+                      !!fornecedorMarcado && fornecedorMarcado !== l.supplier_id;
+                    return (
+                      <tr
+                        key={l.id}
+                        className={cn("border-b", travada && "opacity-40")}
+                        onClick={() => !travada && alternar(l.id)}
+                      >
+                        <td className="p-2" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={marcados.has(l.id)}
+                            disabled={travada}
+                            onCheckedChange={() => alternar(l.id)}
+                            aria-label={`Marcar ${l.msisdn ?? l.iccid}`}
+                          />
+                        </td>
+                        <td className="p-2">{l.msisdn || "—"}</td>
+                        <td className="p-2 font-mono text-xs">{l.iccid}</td>
+                        <td className="p-2">{l.carrier_name}</td>
+                        <td className="p-2 text-xs text-muted-foreground">{l.supplier_name}</td>
+                        <td className="p-2">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {l.status === "ativo" ? "Ativa" : "Aguardando ativação"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* histórico */}
+      <Card>
+        <CardContent className="p-4">
+          <h2 className="mb-3 flex items-center gap-2 font-semibold">
+            <CheckCheck className="h-4 w-4 text-muted-foreground" />
+            Pedidos de cancelamento
+          </h2>
+          {historico.isPending ? (
+            <Skeleton className="h-32 rounded-lg" />
+          ) : !historico.data?.length ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Nenhum pedido de cancelamento feito ainda.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="p-2">Quando</th>
+                    <th className="p-2">Fornecedor</th>
+                    <th className="p-2 text-right">Linhas</th>
+                    <th className="p-2 text-right">Confirmadas</th>
+                    <th className="p-2 text-right">Aguardando</th>
+                    <th className="p-2">Quem pediu</th>
+                    <th className="p-2">E-mail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historico.data.map((b) => {
+                    const es = STATUS_EMAIL[b.email_status] ?? SEM_EMAIL;
+                    return (
+                      <tr key={b.id} className="border-b">
+                        <td className="whitespace-nowrap p-2 text-xs">
+                          {formatDateTimeBR(b.asked_at)}
+                        </td>
+                        <td className="p-2">{b.supplier_name}</td>
+                        <td className="p-2 text-right font-semibold tabular-nums">
+                          {b.total_lines}
+                        </td>
+                        <td className="p-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {b.confirmadas}
+                        </td>
+                        <td className="p-2 text-right tabular-nums text-amber-700 dark:text-amber-400">
+                          {b.aguardando}
+                        </td>
+                        <td className="p-2 text-xs">{b.asked_by_name ?? "—"}</td>
+                        <td className="p-2">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 text-[11px]",
+                              es.ok
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {es.ok ? <Mail className="h-3 w-3" /> : <MailX className="h-3 w-3" />}
+                            {es.rotulo}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* confirmação */}
+      <Dialog open={confirmar} onOpenChange={setConfirmar}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Cancelar {marcados.size} linha(s) de {selecionadas[0]?.supplier_name ?? "—"}?
+            </DialogTitle>
+            <DialogDescription>
+              As linhas saem agora dos ativos e entram na conferência de 72 horas. O pedido fica
+              registrado no seu nome.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {emailCancel ? (
+              <label className="flex items-start gap-2 rounded-lg border p-3">
+                <Checkbox
+                  checked={comEmail}
+                  onCheckedChange={(v) => setComEmail(v === true)}
+                  className="mt-0.5"
+                />
+                <span className="text-sm">
+                  <span className="font-medium">Enviar e-mail de cancelamento</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Para {emailCancel} (setor de cancelamento do fornecedor)
+                  </span>
+                </span>
+              </label>
+            ) : (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="text-sm">
+                  Este fornecedor não tem e-mail de cancelamento cadastrado. Você pode cadastrar em
+                  Fornecedores. Sem ele, o pedido fica só registrado no sistema.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cb-nota">Observação (entra no e-mail)</Label>
+              <Textarea
+                id="cb-nota"
+                rows={3}
+                maxLength={1000}
+                placeholder="Ex.: pedido da Monique, referente à fatura de dezembro"
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmar(false)}>
+              Voltar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => pedido.mutate()}
+              disabled={pedido.isPending}
+            >
+              {pedido.isPending ? "Enviando…" : `Confirmar cancelamento`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

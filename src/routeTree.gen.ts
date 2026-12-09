@@ -15,10 +15,12 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated/agenda'
 import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authenticated/auditoria'
+import { Route as AuthenticatedCancelamentosRouteImport } from './routes/_authenticated/cancelamentos'
 import { Route as AuthenticatedChipsRouteImport } from './routes/_authenticated/chips'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedConferenciasRouteImport } from './routes/_authenticated/conferencias'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
 import { Route as AuthenticatedFeriadosRouteImport } from './routes/_authenticated/feriados'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedImportacaoRouteImport } from './routes/_authenticated/importacao'
@@ -57,6 +59,12 @@ const AuthenticatedAuditoriaRoute = AuthenticatedAuditoriaRouteImport.update({
   path: '/auditoria',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCancelamentosRoute =
+  AuthenticatedCancelamentosRouteImport.update({
+    id: '/cancelamentos',
+    path: '/cancelamentos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedChipsRoute = AuthenticatedChipsRouteImport.update({
   id: '/chips',
   path: '/chips',
@@ -79,6 +87,11 @@ const AuthenticatedConfiguracoesRoute =
     path: '/configuracoes',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedEstoqueRoute = AuthenticatedEstoqueRouteImport.update({
+  id: '/estoque',
+  path: '/estoque',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedFeriadosRoute = AuthenticatedFeriadosRouteImport.update({
   id: '/feriados',
   path: '/feriados',
@@ -129,10 +142,12 @@ export interface FileRoutesByFullPath {
   '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
+  '/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
+  '/estoque': typeof AuthenticatedEstoqueRoute
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -148,10 +163,12 @@ export interface FileRoutesByTo {
   '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
+  '/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
+  '/estoque': typeof AuthenticatedEstoqueRoute
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/importacao': typeof AuthenticatedImportacaoRoute
@@ -169,10 +186,12 @@ export interface FileRoutesById {
   '/cadastro': typeof CadastroRoute
   '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
+  '/_authenticated/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/conferencias': typeof AuthenticatedConferenciasRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
+  '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
   '/_authenticated/feriados': typeof AuthenticatedFeriadosRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
@@ -190,10 +209,12 @@ export interface FileRouteTypes {
     | '/cadastro'
     | '/agenda'
     | '/auditoria'
+    | '/cancelamentos'
     | '/chips'
     | '/clientes'
     | '/conferencias'
     | '/configuracoes'
+    | '/estoque'
     | '/feriados'
     | '/fornecedores'
     | '/importacao'
@@ -209,10 +230,12 @@ export interface FileRouteTypes {
     | '/cadastro'
     | '/agenda'
     | '/auditoria'
+    | '/cancelamentos'
     | '/chips'
     | '/clientes'
     | '/conferencias'
     | '/configuracoes'
+    | '/estoque'
     | '/feriados'
     | '/fornecedores'
     | '/importacao'
@@ -229,10 +252,12 @@ export interface FileRouteTypes {
     | '/cadastro'
     | '/_authenticated/agenda'
     | '/_authenticated/auditoria'
+    | '/_authenticated/cancelamentos'
     | '/_authenticated/chips'
     | '/_authenticated/clientes'
     | '/_authenticated/conferencias'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/estoque'
     | '/_authenticated/feriados'
     | '/_authenticated/fornecedores'
     | '/_authenticated/importacao'
@@ -294,6 +319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAuditoriaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/cancelamentos': {
+      id: '/_authenticated/cancelamentos'
+      path: '/cancelamentos'
+      fullPath: '/cancelamentos'
+      preLoaderRoute: typeof AuthenticatedCancelamentosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/chips': {
       id: '/_authenticated/chips'
       path: '/chips'
@@ -320,6 +352,13 @@ declare module '@tanstack/react-router' {
       path: '/configuracoes'
       fullPath: '/configuracoes'
       preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/estoque': {
+      id: '/_authenticated/estoque'
+      path: '/estoque'
+      fullPath: '/estoque'
+      preLoaderRoute: typeof AuthenticatedEstoqueRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/feriados': {
@@ -398,10 +437,12 @@ const AuthenticatedConfiguracoesRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
+  AuthenticatedCancelamentosRoute: typeof AuthenticatedCancelamentosRoute
   AuthenticatedChipsRoute: typeof AuthenticatedChipsRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedConferenciasRoute: typeof AuthenticatedConferenciasRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRouteWithChildren
+  AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
   AuthenticatedFeriadosRoute: typeof AuthenticatedFeriadosRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
@@ -414,10 +455,12 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAgendaRoute: AuthenticatedAgendaRoute,
   AuthenticatedAuditoriaRoute: AuthenticatedAuditoriaRoute,
+  AuthenticatedCancelamentosRoute: AuthenticatedCancelamentosRoute,
   AuthenticatedChipsRoute: AuthenticatedChipsRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedConferenciasRoute: AuthenticatedConferenciasRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRouteWithChildren,
+  AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,
   AuthenticatedFeriadosRoute: AuthenticatedFeriadosRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
