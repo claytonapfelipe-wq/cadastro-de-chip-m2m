@@ -6,6 +6,7 @@ import { AlertTriangle, Bell, Check, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { ackAlertFn, alertsFeedFn, unackAlertFn } from "@/lib/api/suppliers.functions";
 import { taskBadgeFn } from "@/lib/api/tasks.functions";
+import { myAdminNoticesFn, markAdminNoticeReadFn } from "@/lib/api/settings.functions";
 import { ALERT_KIND_LABEL, alertCountLabel, groupAlerts, type AppAlert } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -150,16 +151,46 @@ export function useTaskBadge() {
   });
 }
 
+/**
+ * Avisos que o administrador mandou pelo painel de teste.
+ *
+ * É o canal "sistema (web)" do aviso: aparece no sino para quem estiver
+ * dentro do sistema, independente de o celular estar configurado.
+ */
+export function useAvisosDoAdmin() {
+  const listar = useServerFn(myAdminNoticesFn);
+  const marcar = useServerFn(markAdminNoticeReadFn);
+  const qc = useQueryClient();
+
+  const q = useQuery({
+    queryKey: ["avisos-admin"],
+    queryFn: () => listar(),
+    refetchInterval: 60000,
+    staleTime: 20000,
+  });
+
+  const lido = useMutation({
+    mutationFn: (id: string) => marcar({ data: { id } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
+    },
+    onError: () => toast.error("Não foi possível marcar como lido."),
+  });
+
+  return { avisos: q.data ?? [], lido };
+}
+
 /** Sino do cabeçalho: contador de alertas ativos e a lista ao abrir. */
 export function StockAlertBell() {
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir } = useAlerts();
   const tarefas = useTaskBadge();
+  const { avisos, lido } = useAvisosDoAdmin();
   const navigate = useNavigate();
 
   if (isPending) return null;
 
-  const total = alerts.length + (tarefas.data?.pendentes ?? 0);
+  const total = alerts.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
   const grupos = groupAlerts(alerts);
   const busy = marcar.isPending || reabrir.isPending;
 
@@ -201,6 +232,37 @@ export function StockAlertBell() {
             <p className="py-4 text-center text-sm text-muted-foreground">
               Nenhum alerta no momento.
             </p>
+          )}
+
+          {avisos.length > 0 && (
+            <div className="mb-2 space-y-2">
+              {avisos.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-lg border border-primary/40 bg-accent/60 p-2 text-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{a.title}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{a.body}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {a.de ? "de " + a.de + " · " : ""}
+                        {formatDateTimeBR(a.created_at)}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => lido.mutate(a.id)}
+                      disabled={lido.isPending}
+                      title="Marcar como lido"
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
 
           {(tarefas.data?.pendentes ?? 0) > 0 && (

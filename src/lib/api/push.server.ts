@@ -126,8 +126,12 @@ export async function enviarParaTodos(
   titulo: string,
   corpo: string,
   dados: Record<string, string> = {},
+  paraUsuario: string | null = null,
 ): Promise<ResultadoEnvio> {
-  const { data, error } = await caller.rpc("push_active_tokens" as never, {} as never);
+  const { data, error } = await caller.rpc(
+    "push_active_tokens" as never,
+    (paraUsuario ? { p_user: paraUsuario } : {}) as never,
+  );
   if (error) throw new AppError("Não foi possível ler os aparelhos cadastrados.");
 
   const aparelhos = (data ?? []) as { id: string; token: string }[];
@@ -223,4 +227,96 @@ export async function enviarTeste(caller: DB, userId: string) {
   });
 
   return { enviados: resposta.successCount, total: aparelhos.length };
+}
+
+/**
+ * Aviso de teste do administrador.
+ *
+ * Nasceu de um pedido direto do dono: ele escolhe quem recebe (uma pessoa ou
+ * todos) e por onde o aviso sai (celular, sistema ou os dois), e dispara na
+ * hora — para provar que o caminho de cada um está funcionando.
+ *
+ * O texto vai igual para todos. o que muda é o destino.
+ */
+export async function enviarAvisoDeTeste(
+  caller: DB,
+  userId: string,
+  input: {
+    title: string;
+    body: string;
+    scope: "todos" | "um";
+    target?: string | undefined;
+    channels: ("push" | "web" | "email")[];
+  },
+): Promise<{
+  id: string;
+  recebedores: number;
+  push: ResultadoEnvio | null;
+  aviso_push?: string;
+  sem_aparelho?: number;
+}> {
+  const { data: admin } = await caller.rpc("is_active_admin" as never, {
+    _user_id: userId,
+  } as never);
+  if (admin !== true) throw new AppError("Acesso restrito a administradores.");
+
+  const querCelular = input.channels.includes("push");
+
+  // O aviso em si: grava, entrega no sino do sistema e manda e-mail.
+  const { data, error } = await caller.rpc("send_admin_notice" as never, {
+    p_title: input.title,
+    p_body: input.body,
+    p_scope: input.scope,
+    p_target: input.scope === "um" ? (input.target ?? null) : null,
+    p_channels: input.channels,
+  } as never);
+  if (error) throw new AppError(error.message);
+
+  const resultado = data as unknown as { id: string; recebedores: number };
+
+  if (!querCelular) {
+    return { id: resultado.id, recebedores: resultado.recebedores, push: null };
+  }
+
+  // Quantos dos escolhidos têm aparelho autorizado — para dizer a verdade.
+  const { data: alvos } = await caller.rpc("notice_targets" as never);
+  const lista = (alvos ?? []) as { id: string; aparelhos: number; nome: string }[];
+  const escolhidos =
+    input.scope === "todos" ? lista : lista.filter((a) => a.id === input.target);
+  const comAparelho = escolhidos.filter((a) => a.aparelhos > 0).length;
+
+  if (comAparelho === 0) {
+    return {
+      id: resultado.id,
+      recebedores: resultado.recebedores,
+      push: null,
+      aviso_push:
+        "Ninguém escolhido tem celular autorizado. O aviso saiu no sistema; para chegar no celular, a pessoa precisa tocar em “Ativar notificações”.",
+    };
+  }
+
+  try {
+    const push = await enviarParaTodos(
+      caller,
+      input.title,
+      input.body,
+      { url: "/painel", tipo: "aviso_admin" },
+      input.scope === "um" ? (input.target ?? null) : null,
+    );
+    return {
+      id: resultado.id,
+      recebedores: resultado.recebedores,
+      push,
+      sem_aparelho: escolhidos.length - comAparelho,
+    };
+  } catch (e) {
+    return {
+      id: resultado.id,
+      recebedores: resultado.recebedores,
+      push: null,
+      aviso_push:
+        "O aviso saiu no sistema, mas o envio para o celular falhou: " +
+        (e instanceof Error ? e.message : "erro"),
+    };
+  }
 }

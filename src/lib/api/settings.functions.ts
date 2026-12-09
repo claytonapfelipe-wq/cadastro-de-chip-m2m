@@ -268,3 +268,102 @@ export const saveFirebaseWebConfigFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).saveFirebaseWebConfig(context.supabase, data),
     ),
   );
+
+/* ---------------------------------------------------------------------
+ * Aviso de teste do administrador (pedido do dono, 08/12/2026)
+ * ------------------------------------------------------------------- */
+
+export const pushTesteSchema = z.object({
+  scope: z.enum(["todos", "um"]).default("todos"),
+  target: z.string().uuid().optional(),
+  channels: z
+    .array(z.enum(["push", "web", "email"]))
+    .min(1, "Escolha pelo menos um canal: celular, sistema ou e-mail."),
+  title: z.string().trim().min(3, "Escreva um título.").max(80),
+  body: z.string().trim().min(3, "Escreva a mensagem.").max(300),
+});
+
+export const noticeTargetsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("notice_targets" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        id: string;
+        nome: string;
+        usuario: string;
+        papel: string | null;
+        email: string;
+        aparelhos: number;
+        celulares: number;
+      }[];
+    }),
+  );
+
+export const listAdminNoticesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("list_admin_notices" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        id: string;
+        title: string;
+        scope: string;
+        channels: string[];
+        created_at: string;
+        push_enviados: number;
+        destino_nome: string | null;
+        recebedores: number;
+        lidos: number;
+      }[];
+    }),
+  );
+
+export const sendAdminNoticeFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof pushTesteSchema>) => pushTesteSchema.parse(i))
+  .handler(({ data, context }) => {
+    const limpo = {
+      title: data.title,
+      body: data.body,
+      scope: data.scope,
+      channels: data.channels,
+      target: data.target,
+    };
+    return safeOperation(async () =>
+      (await import("./push.server")).enviarAvisoDeTeste(context.supabase, context.userId, limpo),
+    );
+  });
+
+/* O que o próprio usuário tem para ler no sino. */
+export const myAdminNoticesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("my_admin_notices" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        id: string;
+        title: string;
+        body: string;
+        created_at: string;
+        read_at: string | null;
+        de: string | null;
+      }[];
+    }),
+  );
+
+export const markAdminNoticeReadFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { error } = await context.supabase.rpc("mark_admin_notice_read" as never, {
+        p_id: data.id,
+      } as never);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }),
+  );

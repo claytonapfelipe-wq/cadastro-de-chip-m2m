@@ -45,6 +45,7 @@ import {
 } from "@/lib/notifications";
 import { toast } from "sonner";
 import type { Settings } from "@/lib/api/settings.server";
+import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { can } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -436,6 +437,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
 }
 
 function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
+  const { me } = Route.useRouteContext();
   const s = useSalvar("firebase", firebase);
   const listDevices = useServerFn(listDevicesFn);
   const q = useQuery({ queryKey: ["dispositivos"], queryFn: () => listDevices({}) });
@@ -443,6 +445,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
   return (
     <div className="space-y-4">
       <CartaoAparelho />
+      {can(me.role, "usuarios.gerenciar") && <PainelAvisoTeste />}
       <CartaoFirebaseWeb />
       <CartaoContaServico />
       <CartaoTestePush />
