@@ -174,7 +174,7 @@ function ItemRow({
           </Button>
         )}
         <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
-          <Link to={a.href as never} search={{ } as never} onClick={onNavigate}>
+          <Link to={a.href as never} search={{} as never} onClick={onNavigate}>
             Abrir
           </Link>
         </Button>
