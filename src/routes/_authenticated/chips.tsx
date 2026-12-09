@@ -14,7 +14,8 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { listChipsFn, chipOptionsFn, stockSummaryFn } from "@/lib/api/chips.functions";
+import { listChipsFn, chipOptionsFn } from "@/lib/api/chips.functions";
+import { ChipsOverview } from "@/components/app/ChipsOverview";
 import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog, ChipDiscardDialog, ChipRevertDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
@@ -112,8 +113,6 @@ function ChipsPage() {
   const qc = useQueryClient();
   const q = useSuspenseQuery(chipsQuery(filter));
   const getOptions = useServerFn(chipOptionsFn);
-  const getStock=useServerFn(stockSummaryFn);
-  const stock=useQuery({queryKey:["chips","stock-summary"],queryFn:()=>getStock(),refetchInterval:15000});
   const options = useQuery({ queryKey: ["chip-options"], queryFn: () => getOptions() });
   const [form, setForm] = useState<{ initial: ChipRow | null } | null>(null);
   const [action, setAction] = useState<{ chip: ChipRow; action: ChipAction } | null>(null);
@@ -283,26 +282,7 @@ function ChipsPage() {
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {(["total", ...CHIP_STATUS] as const).map((s) => (
-          <Card key={s} className="rounded-lg">
-            <CardContent className="p-4">
-              <div className="min-h-10 text-xs font-semibold text-muted-foreground">
-                {s === "total" ? "Total de chips" : CHIP_LABELS[s]}
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">{data.counts[s]}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <section className="space-y-2" aria-label="Distribuição do estoque">
-        <h2 className="font-semibold">Distribuição das linhas</h2>
-        <p className="text-xs text-muted-foreground">Totais gerais por situação e vínculo com clientes. Atualização automática a cada 15 segundos.</p>
-        {stock.error ? <Alert variant="destructive"><AlertDescription>{stock.error.message}</AlertDescription></Alert>:
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {([["available","Estoque disponível"],["reserved","Reservadas para cliente"],["linked","Ativas com vínculo"],["unlinked","Ativas sem vínculo"],["canceling","Em cancelamento"],["canceled","Canceladas"],["reactivating","Reativação solicitada"],["inactive","Inativas"],["discarded","Descartadas"]] as const).map(([key,label])=><Card key={key}><CardContent className="p-4"><div className="text-sm text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${key==="unlinked"?"text-amber-600":""}`}>{stock.data?.[key]??"—"}</div></CardContent></Card>)}
-        </div>}
-      </section>
+      <ChipsOverview />
       <Tabs
         value={filter.status}
         onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}
