@@ -225,3 +225,52 @@ export const stockRequestsListFn = createServerFn({ method: "GET" })
       ),
     ),
   );
+
+export const dashboardGeralFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).dashboardGeral(context.supabase, context.userId),
+    ),
+  );
+
+export const cancellationCandidatesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { supplier?: string; carrier?: string; q?: string } | undefined) => i ?? {})
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancellationCandidates(
+        context.supabase, context.userId, data,
+      ),
+    ),
+  );
+
+export const cancelChipsBulkFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { chip_ids: string[]; note?: string | null; send_email?: boolean }) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancelChipsBulk(
+        context.supabase, context.userId, data,
+      ),
+    ),
+  );
+
+export const cancellationBatchesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).cancellationBatches(context.supabase, context.userId),
+    ),
+  );
+
+export const setSupplierCancellationEmailFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; email: string | null }) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).setSupplierCancellationEmail(
+        context.supabase, context.userId, data,
+      ),
+    ),
+  );
