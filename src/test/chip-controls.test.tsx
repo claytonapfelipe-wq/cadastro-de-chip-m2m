@@ -30,6 +30,8 @@ const chip: ChipRow = {
   cancellation_effective_at: null,
   status: "em_cancelamento",
   notes: "",
+  cost_cents: null,
+  sale_cents: null,
 };
 const options = {
   carriers: [{ id: chip.carrier_id, name: "Vivo", active: true }],

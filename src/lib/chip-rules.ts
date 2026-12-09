@@ -143,6 +143,9 @@ export const chipFormSchema = z
     vehicle_model: z.string().trim().max(120).optional(),
     vehicle_plate: z.string().transform(v=>v.toUpperCase().replace(/[ -]/g,"")).refine(v=>!v||/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v),"Placa inválida.").optional(),
     notes: z.string().trim().max(2000).default(""),
+    // Valor de compra e de venda por linha, para o sistema apurar custo e lucro.
+    cost_cents: z.number().int().min(0).max(100000000).nullable().optional(),
+    sale_cents: z.number().int().min(0).max(100000000).nullable().optional(),
   })
   .strict()
   .refine((v) => !v.id || !!v.revision, "Atualize o registro antes de editar.");
@@ -193,6 +196,8 @@ export const chipRowSchema = z.object({
   revision: z.number(),
   client_id: z.string().nullable().optional(),
   vehicle_model: z.string().nullable().optional(),
+  cost_cents: z.number().int().nullable(),
+  sale_cents: z.number().int().nullable(),
   vehicle_plate: z.string().nullable().optional(),
 });
 export type ChipRow = z.infer<typeof chipRowSchema>;

@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { listAuditFn } from "@/lib/api/app.functions";
-import { can } from "@/lib/user-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { ACTION_LABELS } from "@/lib/chip-rules";
 import { CUSTOMER_ACTIONS } from "@/lib/customer-rules";
@@ -13,9 +12,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export const Route = createFileRoute("/_authenticated/auditoria")({
-  beforeLoad: ({ context }) => {
-    if (!can(context.me.role, "auditoria.ler")) throw redirect({ to: "/painel" });
-  },
   head: () => ({
     meta: [
       { title: "Auditoria | CarBlock Chips M2M" },

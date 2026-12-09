@@ -323,7 +323,10 @@ export async function setActive(
 }
 
 export async function listAudit(caller: DB, admin: DB, actorId: string, page: number) {
-  await requireActiveAdmin(caller, actorId);
+  // Histórico aberto para toda a equipe: cada um vê o que foi feito no sistema
+  // e por quem. Antes era só administrador.
+  const { data: ativo } = await caller.rpc("is_active_user", { _user_id: actorId });
+  if (ativo !== true) throw new AppError("Conta sem acesso liberado ou desativada.");
   const size = 50;
   const from = Math.max(0, page) * size;
   const { data, error, count } = await caller

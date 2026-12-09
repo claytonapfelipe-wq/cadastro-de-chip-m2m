@@ -34,6 +34,7 @@ import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { useAvisosEmTempoReal, liberarSom } from "@/lib/realtime";
+import { useEstadoSincronizacao, ROTULO_SYNC } from "@/lib/use-sync";
 import { Spinner, RouteProgress } from "@/components/app/Loading";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -87,7 +88,7 @@ const NAV: NavItem[] = [
   { label: "Minha agenda", group: "Operação", icon: CalendarClock, to: "/agenda" },
   { label: "Configurações", group: "Administração", icon: SettingsIcon, to: "/configuracoes", perm: "configuracoes.gerenciar" },
   { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
-  { label: "Histórico", group: "Administração", icon: ScrollText, to: "/auditoria", perm: "auditoria.ler" },
+  { label: "Histórico", group: "Operação", icon: ScrollText, to: "/auditoria" },
 ];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
@@ -165,6 +166,7 @@ function Shell() {
   const path = useRouterState({ select: s => s.location.pathname });
   useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),1000); return () => window.clearInterval(timer); }, []);
   function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
+  const sync = useEstadoSincronizacao();
   const matches = NAV.filter(n => n.to && (!n.perm || can(me.role,n.perm)) && n.label.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR").trim()));
   const title = NAV.find(n => n.to === path)?.label ?? "Cadastro de Chips M2M";
   async function logout() {
@@ -202,6 +204,28 @@ function Shell() {
         <div className="ml-auto flex items-center gap-2 md:gap-3">
           <StockAlertBell />
           <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">{formatDateTimeBR(now)}:{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",second:"2-digit"}).format(now).padStart(2,"0")}</span>
+          <button
+            type="button"
+            onClick={sync.verificarAgora}
+            title={ROTULO_SYNC[sync.estado] + " — clique para atualizar agora"}
+            aria-label={ROTULO_SYNC[sync.estado]}
+            className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition hover:bg-accent"
+          >
+            <span
+              aria-hidden="true"
+              className={
+                "h-2.5 w-2.5 rounded-full " +
+                (sync.estado === "sincronizado"
+                  ? "bg-emerald-500"
+                  : sync.estado === "desatualizado"
+                    ? "bg-amber-500 animate-pulse"
+                    : "bg-rose-500")
+              }
+            />
+            <span className="hidden text-muted-foreground xl:inline">
+              {ROTULO_SYNC[sync.estado]}
+            </span>
+          </button>
         </div>
         <div className="hidden text-right sm:block lg:hidden">
           <div className="text-sm font-semibold leading-tight">{me.full_name}</div>

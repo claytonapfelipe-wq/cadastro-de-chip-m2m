@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { bandValuesSchema, MINIMUM_CENTS } from "./reseller-calculator";
 
-/** Cadastro do revendedor. As seis faixas são obrigatórias para ativar. */
+/** Cadastro do revendedor. As oito faixas são obrigatórias para ativar. */
 export const resellerSchema = z
   .object({
     legal_name: z.string().trim().max(150).default(""),
@@ -52,7 +52,7 @@ export const saveResellerSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["data", "band_cents"],
-        message: "Preencha o valor das seis faixas antes de ativar o revendedor.",
+        message: "Preencha o valor das oito faixas antes de ativar o revendedor.",
       });
     }
   });

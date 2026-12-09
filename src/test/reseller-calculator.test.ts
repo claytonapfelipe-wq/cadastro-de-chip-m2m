@@ -14,7 +14,7 @@ import {
 
 // Valores ilustrativos do dono: até 50 R$4,00 | 51–100 R$3,00 | 101–200 R$2,50
 //                                 201–500 R$2,20 | 501–800 R$2,00 | 801+ R$1,70
-const BANDS = [400, 300, 250, 220, 200, 170];
+const BANDS = [400, 360, 320, 280, 240, 220, 200, 170];
 
 const calc = (vehicles: number, extra: Record<string, unknown> = {}) =>
   calculateReseller({ vehicles, bandCents: BANDS, ...extra });
@@ -38,17 +38,17 @@ describe("mínimo mensal de R$200", () => {
 });
 
 describe("cálculo progressivo por faixa", () => {
-  it("quebra a quantidade nas seis faixas corretas", () => {
+  it("quebra a quantidade nas oito faixas corretas", () => {
     const r = calc(1000);
-    expect(r.bands.map((b) => b.vehiclesInBand)).toEqual([50, 50, 100, 300, 300, 200]);
+    // 50 | 30 (51-80) | 20 (81-100) | 50 (101-150) | 50 (151-200) | 300 (201-500) | 300 (501-800) | 200
+    expect(r.bands.map((b) => b.vehiclesInBand)).toEqual([50, 30, 20, 50, 50, 300, 300, 200]);
     expect(r.bands.map((b) => b.label)).toEqual([...BAND_LABELS]);
-    expect(r.vehiclesSubtotalCents).toBe(
-      50 * 400 + 50 * 300 + 100 * 250 + 300 * 220 + 300 * 200 + 200 * 170,
-    );
+    expect(r.vehiclesSubtotalCents).toBe(223200);
   });
 
   it("o veículo novo custa o valor da faixa em que entrou", () => {
-    expect(calc(51).totalCents - calc(50).totalCents).toBe(300);
+    // de 50 para 51 o veículo cai na faixa 51-80
+    expect(calc(51).totalCents - calc(50).totalCents).toBe(360);
   });
 
   it("reproduz o cenário do dono: 800 veículos + 30 novos a R$1,70", () => {
@@ -99,14 +99,14 @@ describe("módulos e serviços adicionais", () => {
 
   it("soma módulos e serviços ao valor dos veículos", () => {
     const r = calc(100, { charges: contratar(["financeiro", "notas_fiscais", "aplicativos"]) });
-    expect(r.vehiclesBilledCents).toBe(35_000);
-    expect(r.totalCents).toBe(35_000 + 5000 + 3000 + 2000);
+    expect(r.vehiclesBilledCents).toBe(37_200);
+    expect(r.totalCents).toBe(37_200 + 5000 + 3000 + 2000);
   });
 
   it("módulo não contratado (quantidade 0) não entra", () => {
     const r = calc(100, { charges: defaultChargeItems() });
     expect(r.chargeBreakdown).toHaveLength(0);
-    expect(r.totalCents).toBe(35_000);
+    expect(r.totalCents).toBe(37_200);
   });
 });
 
@@ -114,7 +114,7 @@ describe("chip M2M cobrado por unidade", () => {
   it("multiplica o valor unitário pela quantidade de chips", () => {
     const r = calc(100, { chipUnitCents: 1500, chipCount: 40 });
     expect(r.chipsCents).toBe(40 * 1500);
-    expect(r.totalCents).toBe(35_000 + 60_000);
+    expect(r.totalCents).toBe(37_200 + 60_000);
   });
 
   it("sem chips no mês, não cobra chip", () => {
@@ -137,7 +137,7 @@ describe("chip M2M cobrado por unidade", () => {
 
 describe("extras e desconto", () => {
   it("aplica desconto sobre o total", () => {
-    expect(calc(100, { discountCents: 5000 }).totalCents).toBe(30_000);
+    expect(calc(100, { discountCents: 5000 }).totalCents).toBe(32_200);
   });
 
   it("não deixa o total negativo", () => {
@@ -149,31 +149,36 @@ describe("extras e desconto", () => {
 
 describe("valores por revendedor", () => {
   it("respeita a tabela específica de cada um", () => {
-    const antigo = calculateReseller({ vehicles: 100, bandCents: [170, 170, 170, 170, 170, 170] });
-    const novo = calculateReseller({ vehicles: 100, bandCents: [400, 350, 320, 270, 250, 170] });
+    const antigo = calculateReseller({ vehicles: 100, bandCents: Array(8).fill(170) });
+    const novo = calculateReseller({
+      vehicles: 100,
+      bandCents: [400, 350, 320, 270, 250, 220, 200, 170],
+    });
+    // 50 x 1,70 + 30 x 1,70 + 20 x 1,70 = 100 x 1,70
     expect(antigo.vehiclesSubtotalCents).toBe(17_000);
-    expect(novo.vehiclesSubtotalCents).toBe(37_500);
+    // 50 x 4,00 + 30 x 3,50 + 20 x 3,20
+    expect(novo.vehiclesSubtotalCents).toBe(20_000 + 10_500 + 6_400);
   });
 
   it("aceita faixa zerada como cortesia", () => {
-    const r = calculateReseller({ vehicles: 30, bandCents: [0, 0, 0, 0, 0, 0], minimumCents: 0 });
+    const r = calculateReseller({ vehicles: 30, bandCents: Array(8).fill(0), minimumCents: 0 });
     expect(r.totalCents).toBe(0);
   });
 });
 
 describe("ativação exige a calculadora preenchida", () => {
-  it("recusa ativar sem as seis faixas", () => {
+  it("recusa ativar sem as oito faixas", () => {
     const check = assertContractReady({ bandCents: [400, 350] });
     expect(check.ready).toBe(false);
   });
 
-  it("aceita com as seis faixas", () => {
+  it("aceita com as oito faixas", () => {
     const check = assertContractReady({ bandCents: BANDS });
     expect(check.ready).toBe(true);
   });
 
-  it("tem seis valores padrão", () => {
-    expect(DEFAULT_BAND_CENTS).toHaveLength(6);
+  it("tem oito valores padrão", () => {
+    expect(DEFAULT_BAND_CENTS).toHaveLength(8);
   });
 });
 

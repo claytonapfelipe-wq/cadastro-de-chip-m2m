@@ -5,7 +5,7 @@ import { z } from "zod";
  *
  * Estrutura fixa de faixas; os VALORES são definidos por revendedor.
  * Ao ativar um revendedor, o cadastro da calculadora é OBRIGATÓRIO: sem as
- * seis faixas preenchidas não há como cobrar corretamente.
+ * oito faixas preenchidas não há como cobrar corretamente.
  *
  * Faixas: até 50 | 51–100 | 101–200 | 201–500 | 501–800 | 801+
  * Mínimo mensal: R$ 200,00 por revendedor.
@@ -21,12 +21,18 @@ const cents = z.number().int().min(0).max(1_000_000_000);
 const quantity = z.number().int().min(0).max(10_000_000);
 
 /** Limites superiores fixos. `null` = última faixa, sem limite. */
-export const BAND_LIMITS: readonly (number | null)[] = [50, 100, 200, 500, 800, null];
+export const BAND_LIMITS: readonly (number | null)[] = [50, 80, 100, 150, 200, 500, 800, null];
 
+/**
+ * As oito faixas da tabela da empresa. O limite de cada faixa é fixo; o que o
+ * revendedor tem é o VALOR por veículo de cada faixa.
+ */
 export const BAND_LABELS = [
   "Até 50 veículos",
-  "51 a 100 veículos",
-  "101 a 200 veículos",
+  "51 a 80 veículos",
+  "81 a 100 veículos",
+  "101 a 150 veículos",
+  "151 a 200 veículos",
   "201 a 500 veículos",
   "501 a 800 veículos",
   "Acima de 800 veículos",
@@ -35,15 +41,15 @@ export const BAND_LABELS = [
 export const MINIMUM_CENTS = 20_000; // R$ 200,00
 
 /** Valores apenas para começar — cada revendedor recebe a sua cópia. */
-export const DEFAULT_BAND_CENTS = [400, 350, 320, 270, 250, 170] as const;
+export const DEFAULT_BAND_CENTS = [400, 350, 320, 270, 250, 220, 200, 170] as const;
 
 /**
- * Valores das seis faixas, em centavos, do menor para o maior.
+ * Valores das oito faixas, em centavos, do menor para o maior.
  * O revendedor pode editar qualquer um deles.
  */
 export const bandValuesSchema = z
   .array(cents)
-  .length(BAND_LIMITS.length, "Informe o valor das seis faixas.");
+  .length(8, "Informe o valor das oito faixas.");
 
 export type BandValues = z.infer<typeof bandValuesSchema>;
 
@@ -231,7 +237,7 @@ export function calculateReseller(raw: ResellerCalculationInput): ResellerCalcul
 }
 
 /**
- * O contrato só vale para cobrar quando as seis faixas estão definidas.
+ * O contrato só vale para cobrar quando as oito faixas estão definidas.
  * Regra do dono: ao ativar o revendedor, preencher a calculadora é obrigatório.
  */
 export function assertContractReady(raw: { bandCents: readonly number[]; minimumCents?: number }) {
@@ -239,7 +245,7 @@ export function assertContractReady(raw: { bandCents: readonly number[]; minimum
     .object({ bandCents: bandValuesSchema, minimumCents: cents.default(MINIMUM_CENTS) })
     .safeParse(raw);
   if (!parsed.success) {
-    return { ready: false as const, message: "Preencha o valor das seis faixas antes de ativar o revendedor." };
+    return { ready: false as const, message: "Preencha o valor das oito faixas antes de ativar o revendedor." };
   }
   return { ready: true as const, contract: parsed.data };
 }

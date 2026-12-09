@@ -104,3 +104,41 @@ export const resellerInvoicesFn = createServerFn({ method: "GET" })
       ),
     ),
   );
+
+/**
+ * Fechar a fatura de UM revendedor gerando a ordem de serviço.
+ * É o botão do mês: congela valores e monta o documento com entradas,
+ * saídas, chips ativos, cancelamentos com taxa e serviços.
+ */
+export const closeResellerInvoiceFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { reseller: string; competence: string }) =>
+    z.object({ reseller: z.string().uuid(), competence: z.string().regex(/^\d{4}-\d{2}$/) }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("close_reseller_invoice" as never, {
+        p_reseller: data.reseller,
+        p_competence: data.competence,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        ok: boolean;
+        invoice: string;
+        ordem_servico: {
+          revendedor: string;
+          competencia: string;
+          total_cents: number;
+          itens: {
+            tipo: string;
+            titulo: string;
+            quantidade: number;
+            unit_cents?: number;
+            total_cents: number;
+            faixas?: { faixa: string; quantidade: number; unit_cents: number; total_cents: number }[];
+            observacao?: string;
+          }[];
+        };
+      };
+    }),
+  );

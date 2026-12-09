@@ -114,7 +114,8 @@ function deRow(r: ResellerRow): Form {
     email: r.email ?? "",
     notes: r.notes ?? "",
     active: r.active,
-    band_cents: r.band_cents.length === 6 ? r.band_cents : [...DEFAULT_BAND_CENTS],
+    band_cents:
+      r.band_cents.length === 8 ? r.band_cents : [...DEFAULT_BAND_CENTS],
     minimum_cents: r.minimum_cents,
     chip_unit_cents: r.chip_unit_cents,
     base_vehicles: r.base_vehicles,
@@ -383,7 +384,7 @@ function ResellerForm({
   competenceOnChange: (c: string) => void;
 }) {
   const set = <K extends keyof Form>(k: K, v: Form[K]) => onChange({ ...form, [k]: v });
-  const bandasOk = form.band_cents.length === 6;
+  const bandasOk = form.band_cents.length === 8;
   const podeAtivar = bandasOk || !form.active;
 
   return (
@@ -477,7 +478,7 @@ function ResellerForm({
                 variant={form.active ? "default" : "outline"}
                 onClick={() => set("active", true)}
                 disabled={!podeAtivar}
-                title={!bandasOk ? "Preencha as seis faixas para ativar" : undefined}
+                title={!bandasOk ? "Preencha as oito faixas para ativar" : undefined}
               >
                 Ativo
               </Button>
@@ -498,7 +499,7 @@ function ResellerForm({
             <h3 className="font-semibold">Faixas de preço deste revendedor</h3>
             <p className="text-sm text-muted-foreground">
               Cálculo progressivo: cada faixa cobra só os veículos que estão nela. Crescer nunca
-              reduz o valor. As seis faixas são obrigatórias para ativar.
+              reduz o valor. As oito faixas são obrigatórias para ativar.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -516,7 +517,7 @@ function ResellerForm({
                     onChange={(e) => {
                       const centavos = Math.round(Number(e.target.value) * 100);
                       const copia = [...form.band_cents];
-                      while (copia.length < 6) copia.push(0);
+                      while (copia.length < 8) copia.push(0);
                       copia[i] = Number.isFinite(centavos) ? Math.max(0, centavos) : 0;
                       set("band_cents", copia);
                     }}
@@ -634,7 +635,7 @@ function ResellerForm({
         {!bandasOk && form.active && (
           <Alert>
             <AlertDescription>
-              Para ativar, preencha as seis faixas. Sem elas o sistema não calcula a mensalidade.
+              Para ativar, preencha as oito faixas. Sem elas o sistema não calcula a mensalidade.
             </AlertDescription>
           </Alert>
         )}

@@ -399,3 +399,61 @@ export const markAdminNoticeReadFn = createServerFn({ method: "POST" })
       return { ok: true, restantes: (restantes as number) ?? 0 };
     }),
   );
+
+/* ---------------------------------------------------------------------
+ * Tabela de preço da empresa e catálogo de serviços (09/12/2026)
+ * ------------------------------------------------------------------- */
+
+export const getPriceTableFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("get_price_table" as never);
+      if (error) throw new Error(error.message);
+      return data;
+    }),
+  );
+
+export const savePriceTableFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: Record<string, unknown>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("save_price_table" as never, {
+        p_data: data,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r;
+    }),
+  );
+
+export const listServiceCatalogFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("list_service_catalog" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        id: string;
+        name: string;
+        category: string;
+        default_cents: number;
+        charge_kind: string;
+        active: boolean;
+        sort_order: number;
+      }[];
+    }),
+  );
+
+export const saveServiceItemFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: Record<string, unknown>) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("save_service_item" as never, {
+        p_data: data,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r;
+    }),
+  );

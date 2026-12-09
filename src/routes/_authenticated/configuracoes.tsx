@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Send,
   Save,
+  Coins,
 } from "lucide-react";
 import {
   getSettingsFn,
@@ -46,6 +47,7 @@ import {
 import { toast } from "sonner";
 import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
+import { TabelaDePreco } from "@/components/app/TabelaDePreco";
 import { can } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -80,6 +82,7 @@ const ABAS = [
   { id: "email", label: "E-mail", Icon: Mail },
   { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
   { id: "tarefas", label: "Tarefas", Icon: ClipboardList },
+  { id: "precos", label: "Preços", Icon: Coins },
 ] as const;
 
 export function Configuracoes() {
@@ -145,6 +148,8 @@ export function Configuracoes() {
           </Card>
           <AbaEmail value={q.data.email} />
         </div>
+      ) : aba === "precos" ? (
+        <TabelaDePreco />
       ) : aba === "pwa" ? (
         <AbaPwa firebase={q.data.firebase} />
       ) : (

@@ -79,6 +79,8 @@ export function ChipFormDialog({
     vehicle_model: initial?.vehicle_model ?? "",
     vehicle_plate: initial?.vehicle_plate ?? "",
     notes: initial?.notes ?? "",
+    cost_cents: initial?.cost_cents ?? null,
+    sale_cents: initial?.sale_cents ?? null,
   });
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
@@ -230,6 +232,49 @@ export function ChipFormDialog({
                 </>
               )}
             </div>
+            <section className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="chip-cost">Valor de compra (R$)</Label>
+                <Input
+                  id="chip-cost"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="quanto a CarBlock pagou"
+                  value={f.cost_cents === null ? "" : f.cost_cents / 100}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setF({
+                      ...f,
+                      cost_cents: v === "" ? null : Math.round(Number(v) * 100),
+                    });
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="chip-sale">Valor de venda (R$)</Label>
+                <Input
+                  id="chip-sale"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="quanto o cliente paga"
+                  value={f.sale_cents === null ? "" : f.sale_cents / 100}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setF({
+                      ...f,
+                      sale_cents: v === "" ? null : Math.round(Number(v) * 100),
+                    });
+                  }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Com estes dois valores o sistema mostra custo e lucro no painel. Podem ficar em
+                branco: ficam como "a informar".
+              </p>
+            </section>
+
             <div className="space-y-1.5">
               <Label htmlFor="chip-notes">Observações</Label>
               <Textarea
