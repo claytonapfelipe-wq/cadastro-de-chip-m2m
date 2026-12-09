@@ -51,7 +51,7 @@ export function useAlerts() {
 
   const pedidoFeito = useMutation({
     mutationFn: (key: string) => pedir({ data: { alert_key: key, quantity: null, note: null } }),
-    onSuccess: (r) => {
+    onSuccess: (r: { quantity: number; carrier_name: string | null }) => {
       toast.success(`Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}.`);
       recarregar();
     },
