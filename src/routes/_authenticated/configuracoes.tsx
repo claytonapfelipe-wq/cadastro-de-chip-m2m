@@ -549,7 +549,9 @@ function CartaoAparelho() {
   const [estado, setEstado] = useState<EstadoNotificacao | "carregando">("carregando");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [teste, setTeste] = useState<string | null>(null);
   const qc = useQueryClient();
+  const testarFn = useServerFn(testPushFn);
 
   useEffect(() => {
     void estadoAtual().then(setEstado);
@@ -562,6 +564,21 @@ function CartaoAparelho() {
       await ativarNotificacoes();
       setEstado("ligado");
       qc.invalidateQueries({ queryKey: ["dispositivos"] });
+      // Prova na hora: dispara um aviso de teste para este aparelho.
+      setTeste("Enviando um aviso de teste para este aparelho…");
+      try {
+        const r = await testarFn({});
+        setTeste(
+          r.enviados > 0
+            ? "Ativado. O aviso de teste foi enviado — ele deve aparecer em alguns segundos. Se não aparecer, confira se o navegador não está com as notificações silenciadas."
+            : "Ativado, mas o Firebase não confirmou a entrega do teste. Tente o botão “Enviar teste” logo abaixo.",
+        );
+      } catch (e) {
+        setTeste(
+          "Ativado neste aparelho. O teste não pôde ser enviado agora: " +
+            (e as Error).message,
+        );
+      }
     } catch (e) {
       setErro((e as Error).message);
       setEstado(await estadoAtual());
@@ -618,6 +635,11 @@ function CartaoAparelho() {
             {erro}
           </div>
         )}
+        {teste && (
+          <div className="rounded-lg border border-primary/30 bg-accent p-3 text-sm">
+            {teste}
+          </div>
+        )}
         {estado === "nao_configurado" && (
           <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
             <p>{diagnostico()}</p>
@@ -645,9 +667,33 @@ function CartaoAparelho() {
         )}
         <div className="flex gap-2">
           {estado === "ligado" ? (
-            <Button variant="outline" onClick={desativar} disabled={ocupado}>
-              Desativar neste aparelho
-            </Button>
+            <>
+              <Button variant="outline" onClick={desativar} disabled={ocupado}>
+                Desativar neste aparelho
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={ocupado}
+                onClick={async () => {
+                  setOcupado(true);
+                  setTeste("Enviando…");
+                  try {
+                    const r = await testarFn({});
+                    setTeste(
+                      r.enviados > 0
+                        ? "Teste enviado. Confira o aviso no aparelho."
+                        : "O Firebase não confirmou a entrega. Confira se o aparelho continua autorizado.",
+                    );
+                  } catch (e) {
+                    setTeste((e as Error).message);
+                  } finally {
+                    setOcupado(false);
+                  }
+                }}
+              >
+                Enviar teste agora
+              </Button>
+            </>
           ) : (
             <Button onClick={ativar} disabled={ocupado || estado === "carregando"}>
               {ocupado ? "Ativando…" : "Ativar notificações"}
