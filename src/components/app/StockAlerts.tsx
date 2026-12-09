@@ -2,11 +2,16 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Bell, Check, ListChecks } from "lucide-react";
+import { AlertTriangle, Bell, Check, ListChecks, CheckCheck, History, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { ackAlertFn, alertsFeedFn, unackAlertFn } from "@/lib/api/suppliers.functions";
 import { taskBadgeFn } from "@/lib/api/tasks.functions";
-import { myAdminNoticesFn, markAdminNoticeReadFn } from "@/lib/api/settings.functions";
+import {
+  myAdminNoticesFn,
+  markAdminNoticeReadFn,
+  marcarTodosAvisosFn,
+  historicoAvisosFn,
+} from "@/lib/api/settings.functions";
 import { ALERT_KIND_LABEL, alertCountLabel, groupAlerts, type AppAlert } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -160,6 +165,7 @@ export function useTaskBadge() {
 export function useAvisosDoAdmin() {
   const listar = useServerFn(myAdminNoticesFn);
   const marcar = useServerFn(markAdminNoticeReadFn);
+  const marcarTodos = useServerFn(marcarTodosAvisosFn);
   const qc = useQueryClient();
 
   const q = useQuery({
@@ -169,15 +175,53 @@ export function useAvisosDoAdmin() {
     staleTime: 20000,
   });
 
+  // Qualquer mudança de leitura afeta a lista pendente e o histórico.
+  const atualizar = () => {
+    void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
+    void qc.invalidateQueries({ queryKey: ["avisos-historico"] });
+  };
+
   const lido = useMutation({
     mutationFn: (id: string) => marcar({ data: { id } }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
-    },
+    onSuccess: atualizar,
     onError: () => toast.error("Não foi possível marcar como lido."),
   });
 
-  return { avisos: q.data ?? [], lido };
+  const limparTudo = useMutation({
+    mutationFn: () => marcarTodos({}),
+    onSuccess: (r) => {
+      atualizar();
+      toast.success(
+        r.marcados > 0
+          ? `${r.marcados} aviso(s) foram para o histórico.`
+          : "Não havia nada por ler.",
+      );
+    },
+    onError: () => toast.error("Não foi possível limpar os avisos."),
+  });
+
+  /** Abrir o aviso limpa ele do sino e manda para o histórico. */
+  async function abrir(id: string) {
+    try {
+      await marcar({ data: { id } });
+      atualizar();
+    } catch {
+      /* se falhar na marcação, o aviso continua lá: nada se perde */
+    }
+  }
+
+  return { avisos: q.data ?? [], lido, limparTudo, abrir };
+}
+
+/** Histórico: o que já foi lido, com a data de leitura. */
+export function useHistoricoAvisos(habilitado: boolean) {
+  const listar = useServerFn(historicoAvisosFn);
+  return useQuery({
+    queryKey: ["avisos-historico"],
+    queryFn: () => listar(),
+    enabled: habilitado,
+    staleTime: 15000,
+  });
 }
 
 /** Sino do cabeçalho: contador de alertas ativos e a lista ao abrir. */
@@ -185,7 +229,9 @@ export function StockAlertBell() {
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir } = useAlerts();
   const tarefas = useTaskBadge();
-  const { avisos, lido } = useAvisosDoAdmin();
+  const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
+  const [verHistorico, setVerHistorico] = useState(false);
+  const historico = useHistoricoAvisos(open && verHistorico);
   const navigate = useNavigate();
 
   if (isPending) return null;
@@ -236,10 +282,33 @@ export function StockAlertBell() {
 
           {avisos.length > 0 && (
             <div className="mb-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Avisos ({avisos.length})
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => limparTudo.mutate()}
+                  disabled={limparTudo.isPending}
+                  title="Manda todos para o histórico e zera o contador"
+                >
+                  <CheckCheck className="mr-1 h-3.5 w-3.5" /> Limpar tudo
+                </Button>
+              </div>
               {avisos.map((a) => (
-                <div
+                <button
                   key={a.id}
-                  className="rounded-lg border border-primary/40 bg-accent/60 p-2 text-sm"
+                  type="button"
+                  onClick={async () => {
+                    // Abrir já limpa do sino; o aviso vai para o histórico.
+                    await abrir(a.id);
+                    setOpen(false);
+                    if (a.href && a.href !== "/painel") window.location.assign(a.href);
+                    else void navigate({ to: "/painel" });
+                  }}
+                  className="w-full rounded-lg border border-primary/40 bg-accent/60 p-2 text-left text-sm hover:bg-accent"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -250,17 +319,9 @@ export function StockAlertBell() {
                         {formatDateTimeBR(a.created_at)}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => lido.mutate(a.id)}
-                      disabled={lido.isPending}
-                      title="Marcar como lido"
-                    >
-                      <Check className="h-4 w-4" />
-                    </Button>
+                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -333,10 +394,50 @@ export function StockAlertBell() {
             )}
           </div>
 
+          <div className="mt-3 border-t pt-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-between"
+              onClick={() => setVerHistorico((v) => !v)}
+            >
+              <span className="flex items-center gap-1.5">
+                <History className="h-4 w-4" /> Histórico de avisos
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {verHistorico ? "ocultar" : "ver"}
+              </span>
+            </Button>
+
+            {verHistorico && (
+              <div className="mt-1 max-h-56 space-y-1 overflow-y-auto">
+                {historico.isPending ? (
+                  <p className="py-2 text-center text-xs text-muted-foreground">Carregando…</p>
+                ) : !(historico.data ?? []).length ? (
+                  <p className="py-2 text-center text-xs text-muted-foreground">
+                    Nada no histórico ainda. O que você abrir ou limpar aparece aqui.
+                  </p>
+                ) : (
+                  (historico.data ?? []).map((h) => (
+                    <div key={h.id} className="rounded-lg border p-2 text-xs">
+                      <p className="font-medium">{h.title}</p>
+                      <p className="mt-0.5 text-muted-foreground">{h.body}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {h.de ? "de " + h.de + " · " : ""}
+                        recebido {formatDateTimeBR(h.created_at)}
+                        {h.read_at ? " · lido " + formatDateTimeBR(h.read_at) : ""}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
           <Button
             variant="outline"
             size="sm"
-            className="mt-3 w-full"
+            className="mt-2 w-full"
             onClick={() => {
               setOpen(false);
               void navigate({ to: "/painel" });

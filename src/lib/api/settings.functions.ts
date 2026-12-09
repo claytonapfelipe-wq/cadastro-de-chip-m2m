@@ -351,6 +351,37 @@ export const myAdminNoticesFn = createServerFn({ method: "GET" })
         created_at: string;
         read_at: string | null;
         de: string | null;
+        href: string | null;
+      }[];
+    }),
+  );
+
+export const marcarTodosAvisosFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("mark_all_admin_notices_read" as never);
+      if (error) throw new Error(error.message);
+      return { marcados: (data as number) ?? 0 };
+    }),
+  );
+
+export const historicoAvisosFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc(
+        "my_admin_notices_historico" as never,
+        { p_limite: 50 } as never,
+      );
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        id: string;
+        title: string;
+        body: string;
+        created_at: string;
+        read_at: string | null;
+        de: string | null;
       }[];
     }),
   );
@@ -360,10 +391,11 @@ export const markAdminNoticeReadFn = createServerFn({ method: "POST" })
   .inputValidator((i: { id: string }) => i)
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { error } = await context.supabase.rpc("mark_admin_notice_read" as never, {
-        p_id: data.id,
-      } as never);
+      const { data: restantes, error } = await context.supabase.rpc(
+        "mark_admin_notice_read" as never,
+        { p_id: data.id } as never,
+      );
       if (error) throw new Error(error.message);
-      return { ok: true };
+      return { ok: true, restantes: (restantes as number) ?? 0 };
     }),
   );
