@@ -94,7 +94,7 @@ function AuthPage() {
             alt="Carblock Rastreadores"
             width={84}
             height={84}
-            className="h-[84px] w-[84px] rounded-2xl shadow-lg shadow-black/40"
+            className="h-[84px] w-[84px] object-contain rounded-2xl shadow-lg shadow-black/40"
           />
           <div className="mt-16 max-w-xl">
             <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-3 py-1 text-xs text-white backdrop-blur-sm">
@@ -117,7 +117,7 @@ function AuthPage() {
           <div className="w-full rounded-2xl border border-white/25 bg-white/70 px-6 py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-8">
             <div className="w-full">
           <div className="mb-6 flex items-center gap-2.5">
-            <img src="/carblock-simbolo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-lg" />
+            <img src="/carblock-simbolo.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
             <div className="leading-tight">
               <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
