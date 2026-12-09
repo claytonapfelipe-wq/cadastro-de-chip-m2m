@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Bell, Check, ListChecks, CheckCheck, History, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { ackAlertFn, alertsFeedFn, unackAlertFn } from "@/lib/api/suppliers.functions";
+import { ackAlertFn, alertsFeedFn, ackStockRequestFn, unackAlertFn } from "@/lib/api/suppliers.functions";
 import { taskBadgeFn } from "@/lib/api/tasks.functions";
 import {
   myAdminNoticesFn,
@@ -47,6 +47,18 @@ export function useAlerts() {
     void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
   };
 
+  const pedir = useServerFn(ackStockRequestFn);
+
+  const pedidoFeito = useMutation({
+    mutationFn: (key: string) => pedir({ data: { alert_key: key, quantity: null, note: null } }),
+    onSuccess: (r) => {
+      toast.success(`Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}.`);
+      recarregar();
+    },
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Não foi possível registrar o pedido."),
+  });
+
   const marcar = useMutation({
     mutationFn: (key: string) => ack({ data: { key } }),
     onSuccess: () => {
@@ -73,6 +85,7 @@ export function useAlerts() {
     isError: q.isError,
     marcar,
     reabrir,
+    pedidoFeito,
   };
 }
 
@@ -81,6 +94,7 @@ function ItemRow({
   acked,
   onAck,
   onUnack,
+  onPedido,
   busy,
   onNavigate,
 }: {
@@ -88,6 +102,7 @@ function ItemRow({
   acked?: boolean;
   onAck?: (key: string) => void;
   onUnack?: (key: string) => void;
+  onPedido?: (key: string) => void;
   busy: boolean;
   onNavigate?: () => void;
 }) {
@@ -123,6 +138,29 @@ function ItemRow({
           >
             Reabrir
           </Button>
+        ) : a.kind === "estoque" ? (
+          <>
+            <Button
+              size="sm"
+              className="h-7 text-xs"
+              disabled={busy}
+              onClick={() => onPedido?.(a.key)}
+              title="Sai do sino de todos e volta em 2 horas se continuar baixo"
+            >
+              <Check className="mr-1 h-3 w-3" />
+              Pedido feito
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs"
+              disabled={busy}
+              onClick={() => onAck?.(a.key)}
+              title="Some do sino sem registrar um pedido"
+            >
+              Só resolvido
+            </Button>
+          </>
         ) : (
           <Button
             size="sm"
@@ -136,7 +174,7 @@ function ItemRow({
           </Button>
         )}
         <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
-          <Link to={a.href as never} search={{} as never} onClick={onNavigate}>
+          <Link to={a.href as never} search={{ } as never} onClick={onNavigate}>
             Abrir
           </Link>
         </Button>
@@ -227,7 +265,7 @@ export function useHistoricoAvisos(habilitado: boolean) {
 /** Sino do cabeçalho: contador de alertas ativos e a lista ao abrir. */
 export function StockAlertBell() {
   const [open, setOpen] = useState(false);
-  const { alerts, acknowledged, isPending, marcar, reabrir } = useAlerts();
+  const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
   const tarefas = useTaskBadge();
   const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
   const [verHistorico, setVerHistorico] = useState(false);
@@ -238,7 +276,7 @@ export function StockAlertBell() {
 
   const total = alerts.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
   const grupos = groupAlerts(alerts);
-  const busy = marcar.isPending || reabrir.isPending;
+  const busy = marcar.isPending || reabrir.isPending || pedidoFeito.isPending;
 
   return (
     <div className="relative">
@@ -366,6 +404,7 @@ export function StockAlertBell() {
                       alert={a}
                       busy={busy}
                       onAck={(k) => marcar.mutate(k)}
+                      onPedido={(k) => pedidoFeito.mutate(k)}
                       onNavigate={() => setOpen(false)}
                     />
                   ))}
