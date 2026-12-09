@@ -1,7 +1,12 @@
 /**
  * Marca da CarBlock usada no cabeçalho e no menu.
  * Usa o símbolo da logo (`/carblock-simbolo.png`): em 36px o nome
-dentro da peça quadrada ficaria ilegível, e o nome aparece ao lado.
+ * dentro da peça quadrada ficaria ilegível, e o nome aparece ao lado.
+ *
+ * `object-contain` é obrigatório: o arquivo do símbolo tem o emblema mais
+ * largo que alto (1,66:1). Sem ele o navegador esticava a arte para caber
+ * num quadrado de 36x36, e o emblema aparecia achatado e com as bordas
+ * cortadas dentro da peça azul.
  */
 export function Logo({ inverted = false }: { inverted?: boolean }) {
   return (
@@ -11,7 +16,7 @@ export function Logo({ inverted = false }: { inverted?: boolean }) {
         alt=""
         width={36}
         height={36}
-        className="h-9 w-9 shrink-0 rounded-lg shadow-sm"
+        className="h-9 w-9 shrink-0 object-contain"
       />
       <div className="leading-tight">
         <div
