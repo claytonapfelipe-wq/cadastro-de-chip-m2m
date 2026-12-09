@@ -12,11 +12,21 @@ const dateFields=new Set<ChipMappingField>(["purchase_date","activation_date","a
 const timestampFields=new Set<ChipMappingField>(["cancellation_sent_at","cancellation_effective_at","reactivation_requested_at","last_connection_at"]);
 const identifierFields=new Set<ChipMappingField>(["iccid","msisdn","imei"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function normalizeNegotiatedValue(value:string):string{
- const v=value.trim().replace(/^R\$\s*/i,"");
- if(/^\d{1,10}(\.\d{1,2})?$/.test(v))return v;
- if(/^(?:\d{1,10}|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(v))return v.replace(/\./g,"").replace(",",".");
- throw new Error("Valor negociado inválido. Use 9,90 ou 9.90.");
+// O painel Arya exporta "VALOR NEGOCIADO" como " - " quando não há valor
+// combinado. Isso é ausência de custo, não erro: a linha entra e o custo
+// fica pendente, em vez de o chip inteiro ser recusado.
+const VALOR_VAZIO=/^(?:-+|—+)?$/;
+export function valorDeCustoAusente(value:string):boolean{
+ return VALOR_VAZIO.test(value.trim().replace(/^R\$\s*/i,"").replace(/\s/g,""));
+}
+// "12,50", "12.50", "R$ 12,50" e "1.234,56" viram "12.50"/"1234.56".
+export function normalizeNegotiatedValue(value:string):string|null{
+ const v=value.trim().replace(/^R\$\s*/i,"").replace(/\s/g,"");
+ if(valorDeCustoAusente(v))return null;
+ if(/^\d{1,10}(?:[.,]\d{1,2})?$/.test(v))return v.replace(",",".");
+ if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(v))return v.replace(/\./g,"").replace(",",".");
+ if(/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(v))return v.replace(/,/g,"");
+ throw new Error("Valor de custo inválido. Use 9,90 ou 9.90.");
 }
 export function prepareChipRows(grid:ImportCell[][],headerRow:number,mapping:ChipColumnMapping,options:ImportOptions):PreparedImportRow[]{
  const rows:PreparedImportRow[]=[];
@@ -42,7 +52,12 @@ export function prepareChipRows(grid:ImportCell[][],headerRow:number,mapping:Chi
      if(found.length!==1)throw new Error("Operadora não encontrada, inativa ou ambígua.");
      v=found[0]!.id;
     }
-    if(field==="negotiated_value")v=normalizeNegotiatedValue(cell?.kind==="number"?String(cell.value):v);
+    if(field==="negotiated_value"){
+     // Custo ausente (" - ", "0,00") entra em branco em vez de derrubar a linha.
+     const custo=normalizeNegotiatedValue(cell?.kind==="number"?String(cell.value):v);
+     if(custo===null||Number(custo)===0)continue;
+     v=custo;
+    }
     if(field==="status")v=v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g,"_");
     if(field==="apn"&&!/^[A-Za-z0-9.-]*$/.test(v)){original[field]="[APN inválida omitida]";throw new Error("APN contém caracteres não permitidos.");}
     raw[field]=v;
