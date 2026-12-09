@@ -497,6 +497,7 @@ function FornecedoresPage() {
                 onError={setFormError}
               />
               <StockAlertField
+                supplierId={form.id ?? null}
                 value={{
                   enabled: form.stock_alert_enabled,
                   min_stock: form.min_stock,
