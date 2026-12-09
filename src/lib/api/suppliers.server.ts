@@ -2,7 +2,7 @@
 // cliente do próprio usuário: o ator é auth.uid() e a auditoria é gravada na mesma transação.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import type { z } from "zod";
+import { z } from "zod";
 import { AppError } from "./core.server";
 import { fail } from "./chips.server";
 import {
@@ -17,6 +17,13 @@ import {
   supplierSchema,
   supplierStockAlertSchema,
 } from "@/lib/supplier-rules";
+import {
+  stockBoardSchema,
+  stockMinSchema,
+  stockRequestRowSchema,
+  stockRequestSchema,
+  stockRequestUndoSchema,
+} from "@/lib/stock-rules";
 
 type DB = SupabaseClient<Database>;
 
@@ -227,4 +234,89 @@ export async function unackAlert(caller: DB, userId: string, raw: z.input<typeof
   const { error } = await caller.rpc("unack_alert" as never, { p_key: i.key } as never);
   if (error) throw dbError(error);
   return { key: i.key, acknowledged: false };
+}
+
+/* ---------------------------------------------------------------------- */
+/* Estoque por fornecedor x operadora                                     */
+/* ---------------------------------------------------------------------- */
+
+/** Painel de estoque: uma linha por fornecedor x operadora. */
+export async function stockBoard(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("stock_board" as never, {} as never);
+  if (error) throw dbError(error);
+  return stockBoardSchema.parse(data);
+}
+
+/** Define o mínimo no fornecedor (carrier_id null) ou só no par. */
+export async function saveStockMin(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockMinSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockMinSchema.parse(raw);
+  const { data, error } = await caller.rpc("save_stock_min" as never, {
+    p_supplier_id: i.supplier_id,
+    p_carrier_id: i.carrier_id,
+    p_min_stock: i.min_stock,
+    p_enabled: i.enabled,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return stockBoardSchema.parse(data);
+}
+
+/** "Pedido feito": tira o aviso do sino e segura novo aviso por 2 horas. */
+export async function ackStockRequest(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockRequestSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockRequestSchema.parse(raw);
+  const { data, error } = await caller.rpc("ack_stock_request" as never, {
+    p_alert_key: i.alert_key,
+    p_quantity: i.quantity,
+    p_note: i.note,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return z
+    .object({
+      ok: z.boolean(),
+      request_id: z.string().uuid(),
+      supplier_name: z.string(),
+      carrier_name: z.string().nullable(),
+      quantity: z.number().int(),
+      stock: z.number().int(),
+      min: z.number().int(),
+    })
+    .parse(data);
+}
+
+/** Desfaz o pedido (pediu errado, cancelou a compra): o alerta volta. */
+export async function undoStockRequest(
+  caller: DB,
+  userId: string,
+  raw: z.input<typeof stockRequestUndoSchema>,
+) {
+  await requireActiveUser(caller, userId);
+  const i = stockRequestUndoSchema.parse(raw);
+  const { error } = await caller.rpc("undo_stock_request" as never, {
+    p_request_id: i.request_id,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return { ok: true };
+}
+
+/** Histórico de pedidos (da ficha do fornecedor e da tela de estoque). */
+export async function stockRequestsList(caller: DB, userId: string, supplier?: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("stock_requests_list" as never, {
+    p_supplier: supplier ?? null,
+  } as never);
+  if (error) throw dbError(error);
+  return z.array(stockRequestRowSchema).parse(data);
 }
