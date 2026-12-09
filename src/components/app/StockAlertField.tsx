@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { StockPair } from "@/lib/stock-rules";
+import type { StockPair, StockBoard } from "@/lib/stock-rules";
 
 export type StockAlertValue = { enabled: boolean; min_stock: number };
 
@@ -41,11 +41,11 @@ export function StockAlertField({
   // A tela do fornecedor não passa os pares: busca o quadro sozinha.
   const q = useQuery({
     queryKey: ["stock-board"],
-    queryFn: () => board(),
+    queryFn: async () => (await board()) as StockBoard,
     enabled: !!supplierId && !pares,
     staleTime: 20000,
   });
-  const todos = pares ?? q.data?.rows ?? [];
+  const todos: StockPair[] = pares ?? q.data?.rows ?? [];
 
   const doFornecedor = useMemo(
     () => todos.filter((p) => p.supplier_id === supplierId),
