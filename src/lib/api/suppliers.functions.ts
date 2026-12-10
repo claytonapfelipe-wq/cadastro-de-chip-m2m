@@ -178,6 +178,16 @@ export const stockBoardFn = createServerFn({ method: "GET" })
     ),
   );
 
+/** "Não fazemos novos pedidos desta linha": tira o aviso de estoque mínimo. */
+export const saveNoNewOrdersFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { supplier_id: string; carrier_id: string | null; no_new_orders: boolean }) => i)
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).saveNoNewOrders(context.supabase, context.userId, data),
+    ),
+  );
+
 export const saveStockMinFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: z.input<typeof stockMinSchema>) => i)
