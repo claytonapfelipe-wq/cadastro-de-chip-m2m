@@ -153,24 +153,28 @@
 .app-sidebar .sidebar-muted { color:#9CA3AF; }
 .app-sidebar nav a:focus-visible { outline:2px solid #7070FF; outline-offset:2px; }
 
-/* Botão de recolher o menu: branco de verdade, com borda e fundo, para não
-   sumir no meio dos outros ícones. */
-.btn-recolher-menu {
+/* Botão de recolher o menu, no topo ao lado da logo.
+   Discreto: só a seta branca, sem caixa; a caixa aparece no hover. */
+.btn-recolher-topo {
   display: inline-flex;
   align-items: center;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  justify-content: center;
+  height: 26px;
+  width: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  transition: background 0.15s, color 0.15s;
+}
+.btn-recolher-topo:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
-  transition: background 0.15s, border-color 0.15s;
 }
-.btn-recolher-menu:hover {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.6);
-}
-.btn-recolher-menu:focus-visible {
+.btn-recolher-topo:focus-visible {
   outline: 2px solid #7070ff;
   outline-offset: 2px;
+  color: #ffffff;
 }
 
 /* Os outros ícones do pé do menu, só a linha branca sem caixa. */
