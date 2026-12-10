@@ -220,9 +220,37 @@ function Shell() {
           recolhido ? "w-20 px-2" : "w-64"
         }`}
       >
-        <div className={`mb-8 pt-2 ${recolhido ? "flex justify-center" : "px-2"}`}>
-          {recolhido ? <Logo inverted compacto /> : <Logo inverted />}
-        </div>
+        {/* Logo e, ao lado dela, o botão discreto de recolher o menu.
+            Ele fica aqui em cima para não chamar atenção no rodapé. */}
+        {recolhido ? (
+          <div className="mb-6 flex flex-col items-center gap-2 pt-2">
+            <Logo inverted compacto />
+            <button
+              type="button"
+              onClick={() => setRecolhido(false)}
+              className="btn-recolher-topo"
+              title="Expandir o menu"
+              aria-label="Expandir o menu"
+              aria-expanded={false}
+            >
+              <PanelLeftOpen className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        ) : (
+          <div className="mb-6 flex items-center gap-1 px-2 pt-2">
+            <Logo inverted />
+            <button
+              type="button"
+              onClick={() => setRecolhido(true)}
+              className="btn-recolher-topo ml-auto shrink-0"
+              title="Recolher o menu"
+              aria-label="Recolher o menu"
+              aria-expanded
+            >
+              <PanelLeftClose className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto">
           <NavList recolhido={recolhido} />
         </div>
@@ -233,74 +261,27 @@ function Shell() {
               <p className="sidebar-muted text-xs">{roleLabel}</p>
             </>
           )}
-          {/* O botão de recolher fica em destaque, branco e com o ícone maior:
-              antes ele sumia no meio dos outros e parecia um quadradinho apagado. */}
-          {recolhido ? (
-            <div className="mt-3 flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setRecolhido(false)}
-                className="btn-recolher-menu h-9 w-9"
-                title="Expandir o menu"
-                aria-label="Expandir o menu"
-                aria-expanded={false}
-              >
-                <PanelLeftOpen className="h-5 w-5" strokeWidth={2.4} />
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="btn-icone-menu h-8 w-8"
-                title="Alternar tema"
-                aria-label="Alternar tema"
-              >
-                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={logout}
-                className="btn-icone-menu h-8 w-8"
-                title="Sair"
-                aria-label="Sair"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="btn-icone-menu h-9 w-9"
-                  title="Alternar tema"
-                  aria-label="Alternar tema"
-                >
-                  {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                </button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-white hover:bg-white/10 hover:text-white"
-                  onClick={logout}
-                  title="Sair"
-                >
-                  <LogOut className="h-4 w-4" /> Sair
-                </Button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRecolhido(true)}
-                className="btn-recolher-menu mt-2 w-full justify-center gap-2 px-3 py-2 text-xs font-semibold"
-                title="Recolher o menu e ganhar espaço na tela"
-                aria-label="Recolher o menu"
-                aria-expanded
-              >
-                <PanelLeftClose className="h-4 w-4" strokeWidth={2.4} />
-                Recolher menu
-              </button>
-            </>
-          )}
+          <div className={`mt-3 flex items-center gap-2 ${recolhido ? "flex-col" : ""}`}>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-icone-menu h-9 w-9"
+              title="Alternar tema"
+              aria-label="Alternar tema"
+            >
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className={recolhido ? "btn-icone-menu h-9 w-9" : "btn-icone-menu gap-2 px-3 py-2 text-sm"}
+              title="Sair"
+              aria-label="Sair"
+            >
+              <LogOut className="h-4 w-4" />
+              {!recolhido && "Sair"}
+            </button>
+          </div>
         </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur sm:px-6">
