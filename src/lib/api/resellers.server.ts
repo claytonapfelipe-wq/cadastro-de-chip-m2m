@@ -37,6 +37,8 @@ export async function listResellers(c: DB, u: string) {
       { count: "exact" },
     )
     .order("name");
+  // (a ordenação alfabética final é feita abaixo, em JS, porque a lista mostra
+  //  o nome fantasia — e "Á" precisa vir junto de "A")
   if (r.error) fail(r.error);
 
   const counts = await db
@@ -56,13 +58,20 @@ export async function listResellers(c: DB, u: string) {
     }
   }
 
-  return resellerListSchema.parse({
-    rows: (r.data ?? []).map((row) => ({
-      ...row,
-      last_count: ultima.get(row.id) ?? null,
-    })),
-    total: r.count ?? 0,
-  });
+  // Ordem alfabética pelo nome que aparece na tela (fantasia, senão razão
+  // social), ignorando acento — "Água" fica junto de "Agua", não no fim.
+  const chave = (row: { trade_name?: string | null; legal_name?: string | null; name?: string | null }) =>
+    (row.trade_name || row.legal_name || row.name || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR")
+      .trim();
+
+  const rows = (r.data ?? [])
+    .map((row) => ({ ...row, last_count: ultima.get(row.id) ?? null }))
+    .sort((a, b) => chave(a).localeCompare(chave(b), "pt-BR"));
+
+  return resellerListSchema.parse({ rows, total: r.count ?? 0 });
 }
 
 export async function saveReseller(c: DB, u: string, raw: z.input<typeof saveResellerSchema>) {
