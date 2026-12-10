@@ -8,6 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { AppError } from "./core.server";
+import { jwtDaConta, contaValida } from "@/lib/fcm-token";
 
 type DB = SupabaseClient<Database>;
 
@@ -73,31 +74,143 @@ async function credencialDoBanco(): Promise<Credencial | null> {
   }
 }
 
-type AppFirebase = Awaited<ReturnType<typeof import('firebase-admin/app').initializeApp>>;
-let cache: { app: AppFirebase; projeto: string } | null = null;
+/* ------------------------------------------------------------------ */
+/* Envio pelo FCM sobre HTTPS                                          */
+/*                                                                     */
+/* Era `firebase-admin`, que usa http2 — e o servidor do app (Cloudflare */
+/* Workers) não tem http2: o envio para celular falhava SEMPRE, com     */
+/* "The http2.connect method is not implemented". Em vez de depender    */
+/* disso, falamos direto com a API HTTP v1 do FCM: é a mesma mensagem,  */
+/* mesmo resultado, e roda em qualquer servidor.                        */
+/* ------------------------------------------------------------------ */
 
-async function app(): Promise<AppFirebase> {
-  const cred = lerCredencial() ?? (await credencialDoBanco());
-  if (!cred) {
+/** Token OAuth do FCM, válido por 1h — guardado entre as chamadas. */
+let tokenCache: { token: string; expira: number; conta: string } | null = null;
+
+async function tokenOAuth(cred: Credencial): Promise<string> {
+  if (
+    tokenCache &&
+    tokenCache.conta === cred.client_email &&
+    tokenCache.expira > Date.now() + 60_000
+  )
+    return tokenCache.token;
+
+  if (!contaValida(cred)) {
     throw new AppError(
-      "O envio de notificações ainda não está instalado: falta a conta de serviço do Firebase nas variáveis do servidor.",
+      "A conta de serviço do Firebase está incompleta (projeto, e-mail ou chave). Confira em Configurações › Aplicativo.",
     );
   }
-  if (cache?.projeto === cred.project_id) return cache.app;
+  const jwt = await jwtDaConta(cred);
+  const resposta = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+  const json = (await resposta.json()) as { access_token?: string; error_description?: string };
+  if (!resposta.ok || !json.access_token) {
+    throw new AppError(
+      `O Firebase recusou a conta de serviço: ${json.error_description ?? "sem permissão"}. Confira as chaves em Configurações › Aplicativo.`,
+    );
+  }
+  tokenCache = {
+    token: json.access_token,
+    expira: Date.now() + 3500_000,
+    conta: cred.client_email,
+  };
+  return json.access_token;
+}
 
-  const { initializeApp, getApps, cert } = await import("firebase-admin/app");
-  const existente = getApps()[0];
-  const instancia: AppFirebase =
-    (existente as AppFirebase | undefined) ??
-    initializeApp({
-      credential: cert({
-        projectId: cred.project_id,
-        clientEmail: cred.client_email,
-        privateKey: cred.private_key,
+type ResultadoUm = {
+  ok: boolean;
+  token: string;
+  codigo?: string | undefined;
+  mensagem?: string | undefined;
+  tokenMorto?: boolean;
+};
+
+/**
+ * Manda uma mensagem para vários aparelhos, um a um pela API HTTP v1.
+ * Devolve o resultado de cada token, para limpar os que não existem mais.
+ */
+async function enviarFcm(
+  cred: Credencial,
+  tokens: string[],
+  titulo: string,
+  corpo: string,
+  dados: Record<string, string>,
+  link: string,
+): Promise<ResultadoUm[]> {
+  const token = await tokenOAuth(cred);
+  const url = `https://fcm.googleapis.com/v1/projects/${cred.project_id}/messages:send`;
+
+  const resultados: ResultadoUm[] = [];
+  // Em lotes pequenos para não abrir milhares de conexões de uma vez.
+  const LOTE = 12;
+  for (let i = 0; i < tokens.length; i += LOTE) {
+    const pedaco = tokens.slice(i, i + LOTE);
+    const parciais = await Promise.all(
+      pedaco.map(async (alvo): Promise<ResultadoUm> => {
+        const mensagem = {
+          message: {
+            token: alvo,
+            notification: { title: titulo, body: corpo },
+            data: dados,
+            webpush: {
+              notification: {
+                icon: "/icon-192.png",
+                badge: "/icon-192.png",
+                tag: dados["tipo"] ?? "carblock",
+              },
+              fcm_options: { link },
+            },
+          },
+        };
+        try {
+          const r = await fetch(url, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(mensagem),
+          });
+          if (r.ok) return { ok: true, token: alvo };
+
+          const erro = (await r.json().catch(() => ({}))) as {
+            error?: { status?: string; message?: string; details?: { errorCode?: string }[] };
+          };
+          const codigo =
+            erro.error?.details?.find((d) => d.errorCode)?.errorCode ??
+            erro.error?.status ??
+            `HTTP ${r.status}`;
+          const morto =
+            codigo === "UNREGISTERED" ||
+            codigo === "NOT_FOUND" ||
+            codigo === "INVALID_ARGUMENT" ||
+            /not registered|not found|invalid/i.test(erro.error?.message ?? "");
+          return {
+            ok: false,
+            token: alvo,
+            codigo,
+            mensagem: erro.error?.message,
+            tokenMorto: morto,
+          };
+        } catch (e) {
+          return {
+            ok: false,
+            token: alvo,
+            codigo: "rede",
+            mensagem: e instanceof Error ? e.message : "sem conexão",
+          };
+        }
       }),
-    });
-  cache = { app: instancia, projeto: cred.project_id };
-  return instancia;
+    );
+    resultados.push(...parciais);
+  }
+  return resultados;
 }
 
 /** Diz se o disparo está pronto, para a tela mostrar a verdade. */
@@ -140,54 +253,38 @@ export async function enviarParaTodos(
     return { enviados: 0, removidos: 0, falhas: null };
   }
 
-  const { getMessaging } = await import("firebase-admin/messaging");
-  const mensagem = {
-    notification: { title: titulo, body: corpo },
-    data: dados,
-    webpush: {
-      notification: {
-        icon: "/icon-192.png",
-        badge: "/icon-192.png",
-      },
-      fcmOptions: { link: dados["url"] ?? "/tarefas" },
-    },
-  };
+  const cred = lerCredencial() ?? (await credencialDoBanco());
+  if (!cred) {
+    throw new AppError(
+      "O envio de notificações ainda não está instalado: falta a conta de serviço do Firebase.",
+    );
+  }
 
-  let enviados = 0;
-  let removidos = 0;
+  const resultados = await enviarFcm(
+    cred,
+    tokens,
+    titulo,
+    corpo,
+    dados,
+    dados["url"] ?? "/tarefas",
+  );
+
+  const enviados = resultados.filter((r) => r.ok).length;
+  const mortos = resultados.filter((r) => !r.ok && r.tokenMorto).map((r) => r.token);
   const motivos = new Map<string, number>();
+  for (const r of resultados) {
+    if (r.ok) continue;
+    const codigo = r.codigo ?? "erro";
+    motivos.set(codigo, (motivos.get(codigo) ?? 0) + 1);
+  }
 
-  // O FCM aceita até 500 por chamada.
-  for (let i = 0; i < tokens.length; i += 500) {
-    const lote = tokens.slice(i, i + 500);
-    const resposta = await getMessaging(await app()).sendEachForMulticast({
-      ...mensagem,
-      tokens: lote,
-    });
-    enviados += resposta.successCount;
-
-    const mortos: string[] = [];
-    resposta.responses.forEach((r, idx) => {
-      if (r.success) return;
-      const codigo = r.error?.code ?? "erro";
-      motivos.set(codigo, (motivos.get(codigo) ?? 0) + 1);
-      // token inválido ou aparelho que não existe mais: desativa
-      if (
-        codigo === "messaging/registration-token-not-registered" ||
-        codigo === "messaging/invalid-registration-token" ||
-        codigo === "messaging/invalid-argument"
-      ) {
-        mortos.push(lote[idx]!);
-      }
-    });
-
-    if (mortos.length) {
-      const { data: baixas, error: erroLimpeza } = await caller.rpc(
-        "deactivate_push_tokens" as never,
-        { p_tokens: mortos } as never,
-      );
-      if (!erroLimpeza) removidos += (baixas as number) ?? 0;
-    }
+  let removidos = 0;
+  if (mortos.length) {
+    const { data: baixas, error: erroLimpeza } = await caller.rpc(
+      "deactivate_push_tokens" as never,
+      { p_tokens: mortos } as never,
+    );
+    if (!erroLimpeza) removidos = (baixas as number) ?? 0;
   }
 
   const totalFalhas = [...motivos.values()].reduce((a, b) => a + b, 0);
@@ -213,20 +310,23 @@ export async function enviarTeste(caller: DB, userId: string) {
     );
   }
 
-  const { getMessaging } = await import("firebase-admin/messaging");
-  const resposta = await getMessaging(await app()).sendEachForMulticast({
-    tokens: aparelhos.map((a) => a.token),
-    notification: {
-      title: "CarBlock — teste de notificação",
-      body: "Se você está vendo isto, as notificações estão funcionando.",
-    },
-    webpush: {
-      notification: { icon: "/icon-192.png" },
-      fcmOptions: { link: "/tarefas" },
-    },
-  });
+  const cred = lerCredencial() ?? (await credencialDoBanco());
+  if (!cred) {
+    throw new AppError(
+      "O envio de notificações ainda não está instalado: falta a conta de serviço do Firebase.",
+    );
+  }
 
-  return { enviados: resposta.successCount, total: aparelhos.length };
+  const resultados = await enviarFcm(
+    cred,
+    aparelhos.map((a) => a.token),
+    "CarBlock — teste de notificação",
+    "Se você está vendo isto, as notificações estão funcionando.",
+    { url: "/tarefas", tipo: "teste" },
+    "/tarefas",
+  );
+
+  return { enviados: resultados.filter((r) => r.ok).length, total: aparelhos.length };
 }
 
 /**
