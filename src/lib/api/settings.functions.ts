@@ -445,6 +445,20 @@ export const listServiceCatalogFn = createServerFn({ method: "GET" })
     }),
   );
 
+/** Exclui um item do catálogo — recusa se algum revendedor já usa. */
+export const deleteServiceItemFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("delete_service_item" as never, {
+        p_id: data.id,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r;
+    }),
+  );
+
 export const saveServiceItemFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: Record<string, unknown>) => i)
