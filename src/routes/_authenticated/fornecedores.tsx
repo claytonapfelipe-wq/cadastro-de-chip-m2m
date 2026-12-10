@@ -143,27 +143,34 @@ function FornecedoresPage() {
   const saveM = useMutation({
     mutationFn: async (f: FormState) => {
       const { stock_alert_enabled, min_stock, cancellation_email, ...dados } = f;
+      // O cadastro é o que importa: nada depois dele pode impedir o salvamento.
+      // Estoque mínimo e e-mail de cancelamento são opcionais e são gravados
+      // em RPC à parte; se falharem, o fornecedor continua salvo.
       const r = await save({ data: dados });
-      // O aviso de estoque é gravado em RPC própria; se ela falhar, o
-      // fornecedor já está salvo e a mensagem diz exatamente isso.
+      const avisos: string[] = [];
       try {
         await salvarAlerta({
           data: { id: r.id, enabled: stock_alert_enabled, min_stock },
         });
+      } catch {
+        avisos.push("estoque mínimo");
+      }
+      try {
         await salvarEmailCancelamento({
           data: { id: r.id, email: cancellation_email.trim() || null },
         });
-      } catch (e) {
-        throw new Error(
-          `Fornecedor salvo, mas o aviso de estoque não foi gravado: ${
-            e instanceof Error ? e.message : "erro"
-          }. Abra o fornecedor de novo e salve.`,
-        );
+      } catch {
+        avisos.push("e-mail de cancelamento");
       }
-      return r;
+      return { ...r, avisos };
     },
-    onSuccess: (_d, f) => {
-      toast.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
+    onSuccess: (d, f) => {
+      const avisos = (d as { avisos?: string[] }).avisos ?? [];
+      if (avisos.length)
+        toast.warning(
+          `${f.id ? "Fornecedor atualizado" : "Fornecedor cadastrado"}, mas não foi possível gravar: ${avisos.join(" e ")}. Tente de novo mais tarde.`,
+        );
+      else toast.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
       qc.invalidateQueries({ queryKey: ["stock-summary"] });
