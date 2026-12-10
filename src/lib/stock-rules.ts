@@ -21,7 +21,8 @@ export const stockPairSchema = z.object({
   minimo_proprio: z.number().int().nullable().default(null),
   minimo_herdado: z.boolean().default(true),
   alerta_ligado: z.boolean().default(true),
-  situacao: z.enum(["ok", "atencao", "abaixo", "zerado"]),
+  nao_pedir: z.boolean().default(false),
+  situacao: z.enum(["ok", "atencao", "abaixo", "zerado", "sem_pedido"]),
   falta: z.number().int(),
   sugestao_pedido: z.number().int(),
   pedido_pendente: z.boolean().default(false),
@@ -91,6 +92,7 @@ export const STOCK_SITUACAO_LABEL: Record<StockPair["situacao"], string> = {
   atencao: "Atenção",
   abaixo: "Abaixo do mínimo",
   zerado: "Zerado",
+  sem_pedido: "Sem novos pedidos",
 };
 
 /** Verde ok, âmbar atenção, vermelho abaixo, vermelho escuro zerado. */
@@ -99,6 +101,7 @@ export const STOCK_SITUACAO_CLASSE: Record<StockPair["situacao"], string> = {
   atencao: "border-l-4 border-l-amber-500 bg-amber-50/60 dark:bg-amber-950/20",
   abaixo: "border-l-4 border-l-red-500 bg-red-50/60 dark:bg-red-950/20",
   zerado: "border-l-4 border-l-red-800 bg-red-100/70 dark:bg-red-950/40",
+  sem_pedido: "border-l-4 border-l-slate-400 bg-slate-50/60 dark:bg-slate-900/30",
 };
 
 /**
