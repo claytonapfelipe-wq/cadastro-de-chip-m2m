@@ -16,6 +16,7 @@ import {
   Users,
   Undo2,
   CalendarClock,
+  PackagePlus,
 } from "lucide-react";
 import {
   myTasksFn,
@@ -71,6 +72,9 @@ const TIPO: Record<string, { label: string; Icon: typeof PhoneCall; cor: string 
   },
   conferir_ativacao: { label: "Ativação", Icon: Power, cor: "status-ativo" },
   conferir_reativacao: { label: "Reativação", Icon: RotateCcw, cor: "status-reativacao" },
+  estoque_baixo: { label: "Estoque", Icon: PackagePlus, cor: "status-em_cancelamento" },
+  agenda_vencida: { label: "Agenda vencida", Icon: CalendarClock, cor: "status-cancelado" },
+  agenda_hoje: { label: "Agenda de hoje", Icon: CalendarClock, cor: "status-aguardando_ativacao" },
   manual: { label: "Tarefa", Icon: ListChecks, cor: "status-aguardando_ativacao" },
 };
 

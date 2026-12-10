@@ -21,7 +21,15 @@ export const saveTaskSchema = z.object({
   title: z.string().trim().min(3, "Descreva a tarefa em pelo menos 3 caracteres.").max(160),
   detail: z.string().trim().max(600).optional(),
   kind: z
-    .enum(["conferir_cancelamento", "conferir_ativacao", "conferir_reativacao", "manual"])
+    .enum([
+      "conferir_cancelamento",
+      "conferir_ativacao",
+      "conferir_reativacao",
+      "estoque_baixo",
+      "agenda_vencida",
+      "agenda_hoje",
+      "manual",
+    ])
     .default("manual"),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data.").optional(),
   // Opcional: no modelo de equipe a tarefa não tem dono fixo.

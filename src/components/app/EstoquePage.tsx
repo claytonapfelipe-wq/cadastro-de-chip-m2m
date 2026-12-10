@@ -8,12 +8,17 @@ import {
   Clock,
   PackageCheck,
   PackagePlus,
+  BellOff,
+  BellRing,
+  Plus,
   RefreshCw,
   Warehouse,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
 import {
   ackStockRequestFn,
+  saveNoNewOrdersFn,
   saveStockMinFn,
   stockBoardFn,
   stockRequestsListFn,
@@ -22,12 +27,12 @@ import {
   STOCK_SITUACAO_CLASSE,
   STOCK_SITUACAO_LABEL,
   agruparPorFornecedor,
-  textoPedido,
   type StockRequestRow,
   type StockPair,
 } from "@/lib/stock-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+import { chipFilterSchema } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -69,6 +74,7 @@ function Barra({ par }: { par: StockPair }) {
 function LinhaEstoque({ par }: { par: StockPair }) {
   const qc = useQueryClient();
   const pedir = useServerFn(ackStockRequestFn);
+  const semNovosPedidos = useServerFn(saveNoNewOrdersFn);
   const salvarMin = useServerFn(saveStockMinFn);
   const [min, setMin] = useState("");
 
@@ -82,8 +88,12 @@ function LinhaEstoque({ par }: { par: StockPair }) {
     mutationFn: () =>
       pedir({ data: { alert_key: par.alert_key, quantity: par.sugestao_pedido, note: null } }),
     onSuccess: (r: { quantity: number; carrier_name: string | null }) => {
-      toast.success(`Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}.`);
+      toast.success(
+        `Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}. ` +
+          "O aviso de estoque fica pausado por 5 dias úteis.",
+      );
       atualizar();
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível registrar."),
   });
@@ -104,6 +114,28 @@ function LinhaEstoque({ par }: { par: StockPair }) {
       atualizar();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
+  });
+
+  const semPedido = useMutation({
+    mutationFn: (ligar: boolean) =>
+      semNovosPedidos({
+        data: {
+          supplier_id: par.supplier_id,
+          carrier_id: par.carrier_id ?? null,
+          no_new_orders: ligar,
+        },
+      }),
+    onSuccess: (_r, ligar) => {
+      toast.success(
+        ligar
+          ? "Esta linha não recebe mais aviso de estoque mínimo."
+          : "Aviso de estoque mínimo voltou a valer para esta linha.",
+      );
+      atualizar();
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+    },
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar essa opção."),
   });
 
   const podeEditarMin = min.trim() !== "" && /^\d+$/.test(min.trim());
@@ -194,23 +226,57 @@ function LinhaEstoque({ par }: { par: StockPair }) {
         </div>
 
         <div className="flex shrink-0 flex-col gap-1.5">
-          <Button size="sm" onClick={() => pedido.mutate()} disabled={pedido.isPending}>
+          <Button
+            size="sm"
+            onClick={() => pedido.mutate()}
+            disabled={pedido.isPending}
+            title="Registra o pedido e pausa o aviso por 5 dias úteis"
+          >
             <PackagePlus className="mr-1.5 h-4 w-4" />
-            Pedido feito
+            {pedido.isPending ? "Registrando…" : "Pedido feito"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-xs"
+            asChild
+            title="Abre o cadastro de chip já com este fornecedor e operadora"
+          >
+            <Link
+              to="/chips"
+              search={
+                chipFilterSchema.parse({
+                  status: "todos",
+                  supplier: par.supplier_id,
+                  carrier: par.carrier_id ?? "",
+                }) as never
+              }
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              Adicionar estoque
+            </Link>
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            className="text-xs"
-            title="Copia o texto pronto para mandar ao fornecedor"
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(textoPedido(par))
-                .then(() => toast.success("Texto do pedido copiado."))
-                .catch(() => toast.error("O navegador não deixou copiar."));
-            }}
+            className="text-[11px] text-muted-foreground"
+            disabled={semPedido.isPending}
+            onClick={() => semPedido.mutate(!par.nao_pedir)}
+            title={
+              par.nao_pedir
+                ? "Voltar a avisar quando o estoque ficar baixo"
+                : "Só estamos mantendo estas linhas ativas: para de avisar estoque mínimo"
+            }
           >
-            Copiar pedido
+            {par.nao_pedir ? (
+              <>
+                <BellRing className="mr-1 h-3 w-3" /> Reativar aviso
+              </>
+            ) : (
+              <>
+                <BellOff className="mr-1 h-3 w-3" /> Não pedir esta linha
+              </>
+            )}
           </Button>
         </div>
       </div>

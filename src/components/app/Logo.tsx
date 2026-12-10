@@ -12,7 +12,26 @@
  * encolher e as duas linhas da marca batiam na borda do menu de 256px,
  * sendo cortadas no meio da palavra ("Carblock Rastreadore").
  */
-export function Logo({ inverted = false }: { inverted?: boolean }) {
+export function Logo({
+  inverted = false,
+  compacto = false,
+}: {
+  inverted?: boolean;
+  /** Só o símbolo: é o que cabe no menu recolhido. */
+  compacto?: boolean;
+}) {
+  if (compacto) {
+    return (
+      <img
+        src="/carblock-simbolo.png"
+        alt="CarBlock Rastreadores"
+        width={36}
+        height={36}
+        title="Carblock Rastreadores"
+        className="h-9 w-9 shrink-0 object-contain"
+      />
+    );
+  }
   return (
     <div className="flex items-center gap-2.5">
       <img

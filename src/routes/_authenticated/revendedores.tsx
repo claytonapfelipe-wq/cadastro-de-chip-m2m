@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -134,6 +134,11 @@ function RevendedoresPage() {
   const q = useQuery({ queryKey: ["resellers"], queryFn: () => listar() });
 
   const [form, setForm] = useState<Form | null>(null);
+  const formRef = useRef<HTMLDivElement | null>(null);
+  // Sempre que o formulário abre (novo ou já cadastrado), a tela vai até ele.
+  useEffect(() => {
+    if (form) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [form?.id, form === null]);
   const [erro, setErro] = useState("");
   const [competence, setCompetence] = useState(currentCompetence());
 
@@ -192,6 +197,30 @@ function RevendedoresPage() {
           Novo revendedor
         </Button>
       </div>
+
+      {/* O formulário abre aqui em cima, à vista. Antes ele nascia depois da
+          lista inteira e a pessoa tinha de rolar até o fim para achar. */}
+      {form && (
+        <div ref={formRef}>
+          <ResellerForm
+            form={form}
+            onChange={setForm}
+            onClose={() => {
+              setForm(null);
+              setErro("");
+            }}
+            onSave={() => {
+              setErro("");
+              m.mutate(form);
+            }}
+            saving={m.isPending}
+            error={erro}
+            onChanged={recarregar}
+            competence={competence}
+            competenceOnChange={setCompetence}
+          />
+        </div>
+      )}
 
       {/* Painel geral */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -339,25 +368,7 @@ function RevendedoresPage() {
         </div>
       )}
 
-      {form && (
-        <ResellerForm
-          form={form}
-          onChange={setForm}
-          onClose={() => {
-            setForm(null);
-            setErro("");
-          }}
-          onSave={() => {
-            setErro("");
-            m.mutate(form);
-          }}
-          saving={m.isPending}
-          error={erro}
-          onChanged={recarregar}
-          competence={competence}
-          competenceOnChange={setCompetence}
-        />
-      )}
+
     </div>
   );
 }

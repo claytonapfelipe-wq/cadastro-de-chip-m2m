@@ -21,6 +21,8 @@ import {
   Moon,
   Sun,
   ScrollText,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings as SettingsIcon,
   Truck,
   Warehouse,
@@ -105,7 +107,7 @@ const DENTRO_DE_CONFIGURACOES = new Set(
   NAV.filter((n) => n.dentroDeConfiguracoes && n.to).map((n) => n.to as string),
 );
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({ onNavigate, recolhido = false }: { onNavigate?: () => void; recolhido?: boolean }) {
   const { me } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
@@ -115,7 +117,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
         // quem NÃO abre Configurações (o colaborador). Para o administrador
         // eles aparecem como cartões na tela de Configurações.
         const items = NAV.filter(n => n.group === group && mostrarNoMenu(n, me.role));
-        return items.length ? <section key={group} className="space-y-1"><p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>{items.map((n) => {
+        return items.length ? <section key={group} className={recolhido ? "space-y-1 border-t border-white/10 pt-2" : "space-y-1"}>{!recolhido && <p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>}{items.map((n) => {
         const Icon = n.icon;
         if (!n.to)
           return (
@@ -141,15 +143,18 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             key={n.label}
             to={n.to}
             onClick={onNavigate}
-            className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+            title={recolhido ? n.label : undefined}
+            className={`flex items-center rounded-md py-2 text-sm font-medium transition-colors ${
+              recolhido ? "justify-center px-0" : "gap-3 px-3"
+            } ${
               active
                 ? "bg-sidebar-primary text-sidebar-primary-foreground"
                 : "text-[#D1D5DB] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             }`}
           >
-            <Icon className="h-4 w-4" />
-            <span className="flex-1">{n.label}</span>
-            {n.comingSoon && <span className="text-[10px] opacity-75">Em breve</span>}
+            <Icon className="h-4 w-4 shrink-0" />
+            {!recolhido && <span className="flex-1">{n.label}</span>}
+            {n.comingSoon && !recolhido && <span className="text-[10px] opacity-75">Em breve</span>}
           </Link>
         );
       })}</section> : null; })}
@@ -184,6 +189,15 @@ function Shell() {
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Menu recolhido: so os icones, mais espaço para a tela. A escolha fica
+  // guardada no navegador e vale nas próximas visitas.
+  const [recolhido, setRecolhido] = useState(
+    () => typeof localStorage !== "undefined" && localStorage.getItem("carblock-menu-recolhido") === "1",
+  );
+  useEffect(() => {
+    document.documentElement.classList.toggle("menu-recolhido", recolhido);
+    localStorage.setItem("carblock-menu-recolhido", recolhido ? "1" : "0");
+  }, [recolhido]);
   const path = useRouterState({ select: s => s.location.pathname });
   useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),1000); return () => window.clearInterval(timer); }, []);
   function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
@@ -199,14 +213,42 @@ function Shell() {
   }
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
   return (
-    <div className="min-h-screen bg-background lg:pl-64">
+    <div className={`min-h-screen bg-background ${recolhido ? "lg:pl-20" : "lg:pl-64"}`}>
       <RouteProgress active={carregando} />
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col app-sidebar p-4 lg:flex">
-        <div className="mb-8 px-2 pt-2">
-          <Logo inverted />
+      <aside
+        className={`fixed inset-y-0 left-0 hidden flex-col app-sidebar p-4 lg:flex ${
+          recolhido ? "w-20 px-2" : "w-64"
+        }`}
+      >
+        <div className={`mb-8 pt-2 ${recolhido ? "flex justify-center" : "px-2"}`}>
+          {recolhido ? <Logo inverted compacto /> : <Logo inverted />}
         </div>
-        <div className="flex-1 overflow-y-auto"><NavList /></div>
-        <div className="mt-auto border-t border-white/10 pt-4 px-2"><p className="truncate text-sm font-semibold">{me.full_name}</p><p className="sidebar-muted text-xs">{roleLabel}</p><div className="mt-3 flex gap-2"><Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={toggleTheme} title="Alternar tema" aria-label="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>}</Button><Button variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={logout}><LogOut className="h-4 w-4"/> Sair</Button></div></div>
+        <div className="flex-1 overflow-y-auto">
+          <NavList recolhido={recolhido} />
+        </div>
+        <div className={`mt-auto border-t border-white/10 pt-4 ${recolhido ? "px-0" : "px-2"}`}>
+          {!recolhido && (
+            <>
+              <p className="truncate text-sm font-semibold">{me.full_name}</p>
+              <p className="sidebar-muted text-xs">{roleLabel}</p>
+            </>
+          )}
+          <div className={`mt-3 flex gap-2 ${recolhido ? "flex-col items-center" : ""}`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-white hover:bg-white/10 hover:text-white"
+              onClick={() => setRecolhido((v) => !v)}
+              title={recolhido ? "Expandir o menu" : "Recolher o menu"}
+              aria-label={recolhido ? "Expandir o menu" : "Recolher o menu"}
+              aria-expanded={!recolhido}
+            >
+              {recolhido ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </Button>
+            <Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white" onClick={toggleTheme} title="Alternar tema" aria-label="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>}</Button>
+            <Button variant="ghost" size={recolhido ? "icon" : "sm"} className="text-white hover:bg-white/10 hover:text-white" onClick={logout} title="Sair" aria-label="Sair"><LogOut className="h-4 w-4"/>{!recolhido && " Sair"}</Button>
+          </div>
+        </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur sm:px-6">
         <Sheet open={open} onOpenChange={setOpen}>
