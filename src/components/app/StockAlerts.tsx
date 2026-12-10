@@ -17,6 +17,7 @@ import { formatDateTimeBR } from "@/lib/datetime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
 
 /**
  * Central de alertas — o sino do topo.
@@ -431,6 +432,15 @@ export function StockAlertBell() {
                 </ul>
               </div>
             )}
+          </div>
+
+          {/* Notificações deste aparelho: aqui é o lugar que TODO mundo vê,
+              inclusive o colaborador — que não abre Configurações. */}
+          <div className="mt-3 border-t pt-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Notificações deste aparelho
+            </p>
+            <CartaoAparelho compacto />
           </div>
 
           <div className="mt-3 border-t pt-2">
