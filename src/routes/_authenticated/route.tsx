@@ -32,6 +32,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getMeFn } from "@/lib/api/app.functions";
 import { can, type Permission } from "@/lib/user-rules";
+import { mostrarNoMenu, configuracaoEmFoco } from "@/lib/nav-visibility";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
@@ -76,6 +77,9 @@ type NavItem = {
   to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/estoque" | "/cancelamentos" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
   perm?: Permission;
   comingSoon?: boolean;
+  /** Dentro de Configurações: some do menu para o administrador, mas o
+   *  colaborador continua vendo, porque ele não entra em Configurações. */
+  dentroDeConfiguracoes?: boolean;
 };
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
@@ -86,21 +90,32 @@ const NAV: NavItem[] = [
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
   { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores" },
   { label: "Conferências", group: "Operação", icon: ClipboardCheck, to: "/conferencias", perm: "conferencias.editar" },
-  { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar" },
   { label: "Importar / Exportar", group: "Operação", icon: FileSpreadsheet, to: "/importacao", perm: "chips.editar" },
-  { label: "Tarefas do dia", group: "Operação", icon: ClipboardList, to: "/tarefas" },
-  { label: "Minha agenda", group: "Operação", icon: CalendarClock, to: "/agenda" },
+  { label: "Tarefas do dia", group: "Operação", icon: ClipboardList, to: "/tarefas", dentroDeConfiguracoes: true },
+  { label: "Minha agenda", group: "Operação", icon: CalendarClock, to: "/agenda", dentroDeConfiguracoes: true },
+  { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar", dentroDeConfiguracoes: true },
+  { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar", dentroDeConfiguracoes: true },
+  { label: "Histórico", group: "Operação", icon: ScrollText, to: "/auditoria", dentroDeConfiguracoes: true },
   { label: "Configurações", group: "Administração", icon: SettingsIcon, to: "/configuracoes", perm: "configuracoes.gerenciar" },
-  { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar" },
-  { label: "Histórico", group: "Operação", icon: ScrollText, to: "/auditoria" },
 ];
+
+/** Tudo que fica dentro de Configurações — usado para marcar o menu como ativo
+ *  quando a pessoa está numa dessas telas. */
+const DENTRO_DE_CONFIGURACOES = new Set(
+  NAV.filter((n) => n.dentroDeConfiguracoes && n.to).map((n) => n.to as string),
+);
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { me } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <nav className="space-y-5" aria-label="Menu principal">
-      {["Operação","Cadastros","Administração"].map(group => { const items = NAV.filter(n => n.group === group && (!n.perm || can(me.role,n.perm))); return items.length ? <section key={group} className="space-y-1"><p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>{items.map((n) => {
+      {["Operação","Cadastros","Administração"].map(group => {
+        // Itens que moraram para dentro de Configurações só ficam no menu de
+        // quem NÃO abre Configurações (o colaborador). Para o administrador
+        // eles aparecem como cartões na tela de Configurações.
+        const items = NAV.filter(n => n.group === group && mostrarNoMenu(n, me.role));
+        return items.length ? <section key={group} className="space-y-1"><p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>{items.map((n) => {
         const Icon = n.icon;
         if (!n.to)
           return (
@@ -117,7 +132,10 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
               </span>
             </div>
           );
-        const active = path.startsWith(n.to);
+        const active =
+          n.to === "/configuracoes"
+            ? configuracaoEmFoco(path, [...DENTRO_DE_CONFIGURACOES])
+            : path.startsWith(n.to);
         return (
           <Link
             key={n.label}
@@ -172,7 +190,11 @@ function Shell() {
   function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
   const sync = useEstadoSincronizacao();
   const matches = NAV.filter(n => n.to && (!n.perm || can(me.role,n.perm)) && n.label.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR").trim()));
-  const title = NAV.find(n => n.to === path)?.label ?? "Cadastro de Chips M2M";
+  // O título do cabeçalho acompanha a tela, inclusive as que moram dentro de
+  // Configurações — o caminho continua o de antes, nada mudou de endereço.
+  const title = path.startsWith("/configuracoes")
+    ? "Configurações"
+    : (NAV.find(n => n.to === path)?.label ?? "Cadastro de Chips M2M");
   async function logout() {
     await supabase.auth.signOut();
     navigate({ to: "/auth", search: { motivo: undefined } });
