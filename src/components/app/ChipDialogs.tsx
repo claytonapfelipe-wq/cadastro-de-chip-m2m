@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { customersFn, customerIdentityFn } from "@/lib/api/customers.functions";
 import { normalizeDocument } from "@/lib/customer-rules";
+import { format, parseISO } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn, myProfileFn } from "@/lib/api/chips.functions";
@@ -213,7 +214,28 @@ export function ChipFormDialog({
               <div>
                 <Label htmlFor="chip-deadline">Limite de ativação (opcional)</Label>
                 <Input id="chip-deadline" type="date" value={f.activation_deadline_override||(f.purchase_date?activationDeadline(f.purchase_date):"")} onChange={e=>setF({...f,activation_deadline_override:e.target.value})}/>
-                <Button type="button" variant="outline" size="sm" onClick={()=>setF({...f,activation_deadline_override:""})}>Usar 90 dias automáticos</Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  title="Preenche a data com 90 dias a partir da compra"
+                  onClick={() => {
+                    // Antes este botão só apagava a data manual e deixava o
+                    // campo em branco — o dono digitava e nada aparecia.
+                    const base = f.purchase_date || todayBR();
+                    const alvo = activationDeadline(base);
+                    if (!alvo) {
+                      toast.error("Informe a data de compra para calcular os 90 dias.");
+                      return;
+                    }
+                    setF({ ...f, activation_deadline_override: alvo });
+                    toast.success(
+                      `Data preenchida: ${format(parseISO(alvo), "dd/MM/yyyy")} (90 dias).`,
+                    );
+                  }}
+                >
+                  Usar 90 dias
+                </Button>
                 <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":f.purchase_date?"Cálculo automático (compra + 90 dias)":"Informe a compra ou uma data manual"}</p>
               </div>
               <div>
@@ -222,7 +244,25 @@ export function ChipFormDialog({
                   {initial ? CHIP_LABELS[initial.status] : "Aguardando ativação"}
                 </div>
               </div>
-              <div><Label htmlFor="chip-effective">Data efetiva de ativação</Label><Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/><p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p></div>
+              <div>
+                <Label htmlFor="chip-effective">Data efetiva de ativação</Label>
+                <div className="flex items-center gap-2">
+                  <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/>
+                  {f.activation_date && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-xs"
+                      title="Deixa a data em branco (linha ainda não ativada)"
+                      onClick={() => setF({ ...f, activation_date: "" })}
+                    >
+                      Limpar data
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p>
+              </div>
               {initial && (
                 <>
                   <div>Envio de cancelamento: {formatDateTimeBR(initial.cancellation_sent_at)}</div>
