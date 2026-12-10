@@ -271,6 +271,33 @@ export async function saveStockMin(
   return stockBoardSchema.parse(data);
 }
 
+/**
+ * "Não fazemos novos pedidos desta linha": tira o aviso de estoque mínimo
+ * do par (ou do fornecedor inteiro, quando carrier_id é nulo).
+ */
+export async function saveNoNewOrders(
+  caller: DB,
+  userId: string,
+  raw: { supplier_id: string; carrier_id: string | null; no_new_orders: boolean },
+) {
+  await requireActiveUser(caller, userId);
+  const i = z
+    .object({
+      supplier_id: z.string().uuid(),
+      carrier_id: z.string().uuid().nullable(),
+      no_new_orders: z.boolean(),
+    })
+    .parse(raw);
+  const { data, error } = await caller.rpc("save_no_new_orders" as never, {
+    p_supplier_id: i.supplier_id,
+    p_carrier_id: i.carrier_id,
+    p_no_new_orders: i.no_new_orders,
+    p_actor: userId,
+  } as never);
+  if (error) throw dbError(error);
+  return data as { ok: boolean; no_new_orders: boolean };
+}
+
 /** "Pedido feito": tira o aviso do sino e segura novo aviso por 2 horas. */
 export async function ackStockRequest(
   caller: DB,
