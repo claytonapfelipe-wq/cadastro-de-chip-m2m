@@ -157,10 +157,13 @@ export async function saveSupplierStockAlert(
 ) {
   await requireActiveUser(caller, userId);
   const i = supplierStockAlertSchema.parse(raw);
+  // O servidor chama esta RPC sem JWT do usuário, então auth.uid() chega nulo.
+  // Mandar o ator explicitamente é o que faz a função reconhecer quem salvou.
   const { error } = await caller.rpc("save_supplier_stock_alert", {
     p_id: i.id,
     p_enabled: i.enabled,
     p_min_stock: i.min_stock,
+    p_actor: userId,
   });
   if (error) throw dbError(error);
   return { id: i.id, enabled: i.enabled, min_stock: i.min_stock };
@@ -435,10 +438,13 @@ export async function setSupplierCancellationEmail(
     })
     .parse(raw);
 
-  const { error } = await caller
-    .from("suppliers")
-    .update({ cancellation_email: i.email || null, updated_by: userId, updated_at: new Date().toISOString() } as never)
-    .eq("id", i.id);
+  // Grava por RPC: a tabela suppliers não tem política de UPDATE, então o
+  // update direto barrava o salvamento do fornecedor inteiro com 42501.
+  const { error } = await caller.rpc("save_supplier_cancellation_email" as never, {
+    p_id: i.id,
+    p_email: i.email,
+    p_actor: userId,
+  } as never);
   if (error) throw dbError(error);
   return { id: i.id, email: i.email || null };
 }
