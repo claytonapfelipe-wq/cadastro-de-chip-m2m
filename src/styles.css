@@ -152,6 +152,21 @@
 .app-sidebar { background:#0B0C10; color:#fff; }
 .app-sidebar .sidebar-muted { color:#9CA3AF; }
 .app-sidebar nav a:focus-visible { outline:2px solid #7070FF; outline-offset:2px; }
+
+/* Menu lateral: rola com a roda do mouse, mas sem a barra cinza à mostra.
+   A rolagem continua funcionando (roda, teclado, arrastar no celular);
+   o que sai é só o desenho da barra, que brigava com o fundo escuro. */
+.app-sidebar,
+.app-sidebar * {
+  scrollbar-width: none;        /* Firefox */
+  -ms-overflow-style: none;     /* Edge antigo */
+}
+.app-sidebar::-webkit-scrollbar,
+.app-sidebar *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;                /* Chrome, Edge, Safari */
+}
 .status-ativo { background:#E3FCEF!important;color:#00875A!important;border-color:transparent!important; }
 .status-aguardando_ativacao { background:#E8EDFF!important;color:#3248AD!important;border-color:transparent!important; }
 .status-em_cancelamento { background:#FFF0DF!important;color:#9A4A00!important;border-color:transparent!important; }
