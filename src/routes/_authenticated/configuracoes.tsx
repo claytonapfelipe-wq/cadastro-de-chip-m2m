@@ -12,6 +12,13 @@ import {
   Send,
   Save,
   Coins,
+  Users,
+  CalendarClock,
+  CalendarOff,
+  ScrollText,
+  Settings2,
+  ChevronLeft,
+  type LucideIcon,
 } from "lucide-react";
 import {
   getSettingsFn,
@@ -49,7 +56,7 @@ import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";
 import { PrecificacaoDeLinhas } from "@/components/app/Precificacao";
-import { can } from "@/lib/user-rules";
+import { can, type Permission } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +85,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: Configuracoes,
 });
 
+/** Abas que moram dentro desta tela. */
 const ABAS = [
   { id: "notificacoes", label: "Notificações", Icon: Bell },
   { id: "email", label: "E-mail", Icon: Mail },
@@ -86,22 +94,156 @@ const ABAS = [
   { id: "precos", label: "Preços", Icon: Coins },
 ] as const;
 
+type AbaId = (typeof ABAS)[number]["id"];
+
+/** O que cada aba resolve — é o texto que aparece no cartão. */
+const DESCRICAO_ABA: Record<AbaId, string> = {
+  notificacoes: "Quem recebe os avisos e o resumo diário",
+  email: "Servidor, remetente, senha e teste de envio",
+  pwa: "Instalação no celular e notificação por push",
+  tarefas: "O que o sistema cria sozinho e com que prazo",
+  precos: "Tabela da empresa, custo e venda das linhas",
+};
+
+/**
+ * Telas que moraram para dentro de Configurações.
+ *
+ * O endereço de cada uma continua o mesmo (a sincronização, os avisos e os
+ * atalhos do Dashboard não mudam). O que muda é só onde ela é encontrada:
+ * em vez de um botão para cada coisa na lateral, um cartão aqui.
+ */
+const TELAS: {
+  to: "/usuarios" | "/tarefas" | "/agenda" | "/auditoria" | "/feriados";
+  label: string;
+  descricao: string;
+  Icon: LucideIcon;
+  perm?: Permission;
+}[] = [
+  { to: "/usuarios", label: "Colaboradores", descricao: "Criar acesso, papel, CPF e pedidos de aprovação", Icon: Users, perm: "usuarios.gerenciar" },
+  { to: "/tarefas", label: "Tarefas do dia", descricao: "O que a equipe precisa conferir hoje", Icon: ClipboardList },
+  { to: "/agenda", label: "Minha agenda", descricao: "Seus lembretes, rotinas semanais e mensais", Icon: CalendarClock },
+  { to: "/feriados", label: "Feriados", descricao: "Dias sem tarefa automática e sem resumo", Icon: CalendarOff, perm: "feriados.gerenciar" },
+  { to: "/auditoria", label: "Histórico", descricao: "Quem alterou o quê, e quando", Icon: ScrollText },
+];
+
+/** Um cartão clicável da grade — mesmo desenho do painel inicial. */
+function Cartao({
+  titulo,
+  descricao,
+  Icon,
+  to,
+  busca,
+  onClick,
+}: {
+  titulo: string;
+  descricao: string;
+  Icon: LucideIcon;
+  to?: string;
+  busca?: Record<string, unknown>;
+  onClick?: () => void;
+}) {
+  const corpo = (
+    <Card className="h-full border transition-shadow hover:shadow-md">
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold leading-tight">{titulo}</p>
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{descricao}</p>
+          </div>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+            <Icon className="h-4 w-4" />
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+  if (to)
+    return (
+      <Link to={to as never} search={(busca ?? {}) as never}>
+        {corpo}
+      </Link>
+    );
+  return (
+    <button type="button" onClick={onClick} className="h-full text-left">
+      {corpo}
+    </button>
+  );
+}
+
 export function Configuracoes() {
-  const [aba, setAba] = useState<(typeof ABAS)[number]["id"]>("notificacoes");
+  // null = a grade de cartões. Ao escolher, abre aquele conteúdo aqui mesmo,
+  // sem trocar de tela.
+  const [aba, setAba] = useState<AbaId | null>(null);
   const getSettings = useServerFn(getSettingsFn);
 
-  const q = useQuery({ queryKey: ["configuracoes"], queryFn: () => getSettings({}) });
+  const q = useQuery({
+    queryKey: ["configuracoes"],
+    // A grade de cartões não precisa dos dados: só carrega ao abrir uma aba.
+    queryFn: () => getSettings({}),
+    enabled: aba !== null,
+  });
+
+  const { me } = Route.useRouteContext();
+  const aberta = aba ? ABAS.find((a) => a.id === aba) : null;
+
+  /* ---------------- Grade de cartões (tela inicial de Configurações) ------ */
+  if (!aba) {
+    const cartoes = [
+      ...TELAS.map((t) => ({ ...t, tipo: "tela" as const })),
+      ...ABAS.map((a) => ({
+        to: undefined as undefined,
+        label: a.label,
+        descricao: DESCRICAO_ABA[a.id],
+        Icon: a.Icon,
+        id: a.id,
+        tipo: "aba" as const,
+      })),
+    ].filter((c) => c.tipo === "aba" || !c.perm || can(me.role, c.perm));
+
+    return (
+      <div className="space-y-6">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Administração
+          </p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight">Configurações</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Tudo que é do sistema em um só lugar. Escolha um cartão.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {cartoes.map((c) =>
+            c.tipo === "tela" ? (
+              <Cartao
+                key={c.label}
+                titulo={c.label}
+                descricao={c.descricao}
+                Icon={c.Icon}
+                to={c.to}
+              />
+            ) : (
+              <Cartao
+                key={c.label}
+                titulo={c.label}
+                descricao={c.descricao}
+                Icon={c.Icon}
+                onClick={() => setAba(c.id)}
+              />
+            ),
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Administração
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight">Configurações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Tudo que é do sistema em um só lugar: avisos, e-mail, aplicativo e tarefas.
-        </p>
+        <Button variant="ghost" size="sm" className="-ml-2 mb-1" onClick={() => setAba(null)}>
+          <ChevronLeft className="mr-1 h-4 w-4" /> Configurações
+        </Button>
+        <h1 className="text-2xl font-bold tracking-tight">{aberta?.label}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{DESCRICAO_ABA[aba]}</p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b pb-2">
