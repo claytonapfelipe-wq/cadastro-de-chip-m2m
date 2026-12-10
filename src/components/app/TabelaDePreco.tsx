@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Save, Table2, Plus, Package, Wrench } from "lucide-react";
+import { Save, Table2, Plus, Package, Wrench, Pencil, Eye, EyeOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   getPriceTableFn,
   savePriceTableFn,
   listServiceCatalogFn,
   saveServiceItemFn,
+  deleteServiceItemFn,
 } from "@/lib/api/settings.functions";
 import { BAND_LABELS } from "@/lib/reseller-calculator";
 import { Spinner } from "@/components/app/Loading";
@@ -51,6 +52,7 @@ export function TabelaDePreco() {
   const salvar = useServerFn(savePriceTableFn);
   const catalogoFn = useServerFn(listServiceCatalogFn);
   const salvarItem = useServerFn(saveServiceItemFn);
+  const excluirItem = useServerFn(deleteServiceItemFn);
 
   const q = useQuery({ queryKey: ["tabela-preco"], queryFn: () => ler({}) });
   const catalogo = useQuery({ queryKey: ["catalogo-servicos"], queryFn: () => catalogoFn({}) });
@@ -69,23 +71,46 @@ export function TabelaDePreco() {
   });
 
   const [novo, setNovo] = useState({ name: "", category: "servico", value: "" });
+  // Editar um item do catálogo: o banco já sabia (save_service_item aceita id),
+  // faltava o botão na tela.
+  const [editando, setEditando] = useState<{
+    id: string;
+    name: string;
+    category: string;
+    value: string;
+  } | null>(null);
   const mItem = useMutation({
-    mutationFn: () =>
+    mutationFn: (dados: {
+      id?: string;
+      name: string;
+      category: string;
+      default_cents: number;
+      active: boolean;
+    }) =>
       salvarItem({
-        data: {
-          name: novo.name,
-          category: novo.category,
-          default_cents: centavos(novo.value),
-          charge_kind: "mensal",
-          active: true,
-        },
+        data: { ...dados, charge_kind: "mensal" },
       }),
-    onSuccess: () => {
-      toast.success("Serviço adicionado ao catálogo.");
+    onSuccess: (_r, dados) => {
+      toast.success(dados.id ? "Serviço atualizado." : "Serviço adicionado ao catálogo.");
       setNovo({ name: "", category: "servico", value: "" });
+      setEditando(null);
       qc.invalidateQueries({ queryKey: ["catalogo-servicos"] });
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const excluir = useMutation({
+    mutationFn: (id: string) => excluirItem({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Serviço excluído do catálogo.");
+      qc.invalidateQueries({ queryKey: ["catalogo-servicos"] });
+    },
+    onError: (e: Error) =>
+      toast.error(
+        e.message.includes("em uso")
+          ? "Este serviço está em uso no cadastro de um revendedor. Inative em vez de excluir."
+          : e.message,
+      ),
   });
 
   if (q.isPending || !tabela) return <Spinner label="Carregando a tabela…" />;
@@ -205,27 +230,134 @@ export function TabelaDePreco() {
             <Spinner label="Carregando…" />
           ) : (
             <div className="space-y-1">
-              {(catalogo.data ?? []).map((s) => (
-                <div
-                  key={s.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-sm"
-                >
-                  <span className="flex items-center gap-2">
-                    {s.category === "modulo" ? (
-                      <Package className="h-4 w-4 text-muted-foreground" />
+              {(catalogo.data ?? []).map((s) => {
+                const emEdicao = editando?.id === s.id;
+                return (
+                  <div key={s.id} className="rounded-lg border p-2 text-sm">
+                    {emEdicao ? (
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Input
+                          aria-label="Nome"
+                          value={editando.name}
+                          maxLength={60}
+                          onChange={(e) => setEditando({ ...editando, name: e.target.value })}
+                        />
+                        <select
+                          aria-label="Tipo"
+                          className="h-10 rounded-md border bg-background px-3 text-sm"
+                          value={editando.category}
+                          onChange={(e) => setEditando({ ...editando, category: e.target.value })}
+                        >
+                          <option value="modulo">Módulo</option>
+                          <option value="servico">Serviço</option>
+                          <option value="outro">Outro</option>
+                        </select>
+                        <Input
+                          aria-label="Valor mensal"
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={editando.value}
+                          onChange={(e) => setEditando({ ...editando, value: e.target.value })}
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            disabled={mItem.isPending || editando.name.trim().length < 2}
+                            onClick={() =>
+                              mItem.mutate({
+                                id: s.id,
+                                name: editando.name.trim(),
+                                category: editando.category,
+                                default_cents: centavos(editando.value),
+                                active: s.active,
+                              })
+                            }
+                          >
+                            <Save className="mr-1 h-3.5 w-3.5" /> Salvar
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setEditando(null)}>
+                            Cancelar
+                          </Button>
+                        </div>
+                      </div>
                     ) : (
-                      <Wrench className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {s.category === "modulo" ? (
+                            <Package className="h-4 w-4 text-muted-foreground" />
+                          ) : (
+                            <Wrench className="h-4 w-4 text-muted-foreground" />
+                          )}
+                          <span className={s.active ? "font-medium" : "font-medium line-through opacity-60"}>
+                            {s.name}
+                          </span>
+                          <Badge variant="outline">
+                            {s.category === "modulo" ? "módulo" : "serviço"}
+                          </Badge>
+                          {!s.active && <Badge variant="secondary">inativo</Badge>}
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <span className="tabular-nums text-muted-foreground">
+                            R$ {reais(s.default_cents)} / {s.charge_kind === "mensal" ? "mês" : "unidade"}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            title="Editar nome, tipo e valor"
+                            onClick={() =>
+                              setEditando({
+                                id: s.id,
+                                name: s.name,
+                                category: s.category,
+                                value: (s.default_cents / 100).toFixed(2),
+                              })
+                            }
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            title={s.active ? "Inativar: some dos novos cadastros" : "Reativar"}
+                            disabled={mItem.isPending}
+                            onClick={() =>
+                              mItem.mutate({
+                                id: s.id,
+                                name: s.name,
+                                category: s.category,
+                                default_cents: s.default_cents,
+                                active: !s.active,
+                              })
+                            }
+                          >
+                            {s.active ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs text-destructive"
+                            title="Excluir do catálogo"
+                            disabled={mItem.isPending}
+                            onClick={() => {
+                              if (!confirm(`Excluir "${s.name}" do catálogo?`)) return;
+                              excluir.mutate(s.id);
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </span>
+                      </div>
                     )}
-                    <span className="font-medium">{s.name}</span>
-                    <Badge variant="outline">
-                      {s.category === "modulo" ? "módulo" : "serviço"}
-                    </Badge>
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    R$ {reais(s.default_cents)} / {s.charge_kind === "mensal" ? "mês" : "unidade"}
-                  </span>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -255,7 +387,14 @@ export function TabelaDePreco() {
             />
             <Button
               variant="outline"
-              onClick={() => mItem.mutate()}
+              onClick={() =>
+                mItem.mutate({
+                  name: novo.name.trim(),
+                  category: novo.category,
+                  default_cents: centavos(novo.value),
+                  active: true,
+                })
+              }
               disabled={mItem.isPending || novo.name.trim().length < 2}
             >
               <Plus className="mr-1.5 h-4 w-4" /> Adicionar
