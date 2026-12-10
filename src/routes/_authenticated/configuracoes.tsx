@@ -57,6 +57,7 @@ import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";
 import { PrecificacaoDeLinhas } from "@/components/app/Precificacao";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
+import { RecadoParaEquipe } from "@/components/app/RecadoParaEquipe";
 import { can, type Permission } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -597,7 +598,12 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
   return (
     <div className="space-y-4">
       <CartaoAparelho />
-      {can(me.role, "usuarios.gerenciar") && <PainelAvisoTeste />}
+      {can(me.role, "usuarios.gerenciar") && (
+        <>
+          <RecadoParaEquipe />
+          <PainelAvisoTeste />
+        </>
+      )}
       <CartaoFirebaseWeb />
       <CartaoContaServico />
       <CartaoTestePush />
