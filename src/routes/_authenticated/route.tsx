@@ -34,7 +34,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getMeFn } from "@/lib/api/app.functions";
 import { can, type Permission } from "@/lib/user-rules";
 import { mostrarNoMenu, configuracaoEmFoco } from "@/lib/nav-visibility";
-import { formatDateTimeBR } from "@/lib/datetime";
+import { agoraDataHora } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { BuscaGlobal } from "@/components/app/BuscaGlobal";
@@ -308,7 +308,11 @@ function Shell() {
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <BotaoInstalar />
           <StockAlertBell />
-          <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">{formatDateTimeBR(now)}:{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",second:"2-digit"}).format(now).padStart(2,"0")}</span>
+          {/* Data em cima, hora embaixo. */}
+          <span className="hidden shrink-0 flex-col items-end leading-tight text-muted-foreground sm:flex">
+            <span className="text-[11px] tabular-nums">{agoraDataHora(now).data}</span>
+            <span className="text-xs font-semibold tabular-nums">{agoraDataHora(now).hora}</span>
+          </span>
           <button
             type="button"
             onClick={sync.verificarAgora}
