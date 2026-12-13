@@ -147,7 +147,7 @@ export function Agenda() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           { k: "abertos", label: "Em aberto", n: linhas.filter((t) => t.status === "pendente").length, Icon: CalendarClock },
           { k: "atrasados", label: "Atrasados", n: atrasadas.length, Icon: Clock },
