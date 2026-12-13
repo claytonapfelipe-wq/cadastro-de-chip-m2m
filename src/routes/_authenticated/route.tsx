@@ -38,6 +38,7 @@ import { formatDateTimeBR } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { BuscaGlobal } from "@/components/app/BuscaGlobal";
+import { BotaoInstalar } from "@/components/app/BotaoInstalar";
 import { useAvisosEmTempoReal, liberarSom } from "@/lib/realtime";
 import { useEstadoSincronizacao, ROTULO_SYNC } from "@/lib/use-sync";
 import { Spinner, RouteProgress } from "@/components/app/Loading";
@@ -302,6 +303,7 @@ function Shell() {
         <span className="truncate text-sm font-semibold sm:text-base">{title}</span>
         <BuscaGlobal />
         <div className="ml-auto flex items-center gap-2 md:gap-3">
+          <BotaoInstalar compacto={false} />
           <StockAlertBell />
           <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">{formatDateTimeBR(now)}:{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",second:"2-digit"}).format(now).padStart(2,"0")}</span>
           <button

@@ -1,16 +1,20 @@
 {
+  "id": "/?app=carblock",
   "name": "CarBlock Chips M2M",
   "short_name": "CarBlock",
   "description": "Sistema interno de controle de chips M2M da CarBlock Rastreadores.",
   "start_url": "/painel",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "theme_color": "#111827",
   "background_color": "#ffffff",
   "lang": "pt-BR",
   "dir": "ltr",
-  "categories": ["business", "productivity"],
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -42,13 +46,32 @@
       "name": "Conferências",
       "short_name": "Conferências",
       "description": "Cancelamentos aguardando conferência",
-      "url": "/conferencias"
+      "url": "/conferencias",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "Chips",
       "short_name": "Chips",
       "description": "Estoque de chips",
-      "url": "/chips"
+      "url": "/chips",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
   ]
 }
