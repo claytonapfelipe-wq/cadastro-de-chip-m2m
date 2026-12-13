@@ -298,7 +298,31 @@ function Shell() {
             <div className="mb-8 px-2 pt-2">
               <Logo inverted />
             </div>
-            <NavList onNavigate={() => setOpen(false)} /><div className="mt-4 flex gap-2"><Button variant="outline" onClick={toggleTheme} title="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>} Tema</Button><Button variant="outline" onClick={logout}>Sair</Button></div>
+            <NavList onNavigate={() => setOpen(false)} />
+            {/* No menu escuro, "variant outline" ficava com o fundo claro do
+                app e virava dois retângulos brancos. Aqui seguem o menu:
+                só a linha branca em volta, com o fundo aparecendo no hover,
+                igual aos botões do pé do menu no computador. */}
+            <div className="mt-4 flex gap-2 border-t border-white/10 pt-4">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title="Alternar tema"
+                className="btn-icone-menu gap-2 border border-white/20 px-3 py-2 text-sm"
+              >
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                Tema
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                title="Sair"
+                className="btn-icone-menu gap-2 border border-white/20 px-3 py-2 text-sm"
+              >
+                <LogOut className="h-4 w-4" />
+                Sair
+              </button>
+            </div>
           </SheetContent>
         </Sheet>
         <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base">
