@@ -369,7 +369,7 @@ function FornecedoresPage() {
 
       {rows.length > 0 && (
         <>
-          <Card className="hidden md:block">
+          <Card className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader>
                 <TableRow>

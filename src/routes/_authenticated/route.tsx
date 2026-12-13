@@ -39,6 +39,7 @@ import { Logo } from "@/components/app/Logo";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { BuscaGlobal } from "@/components/app/BuscaGlobal";
 import { BotaoInstalar } from "@/components/app/BotaoInstalar";
+import { AvisoAtivarNotificacoes } from "@/components/app/AvisoAtivarNotificacoes";
 import { useAvisosEmTempoReal, liberarSom } from "@/lib/realtime";
 import { useEstadoSincronizacao, ROTULO_SYNC } from "@/lib/use-sync";
 import { Spinner, RouteProgress } from "@/components/app/Loading";
@@ -285,7 +286,7 @@ function Shell() {
           </div>
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-20 flex h-16 items-center gap-1.5 border-b bg-card/95 px-3 backdrop-blur sm:gap-3 sm:px-6">
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu">
@@ -300,10 +301,12 @@ function Shell() {
             <NavList onNavigate={() => setOpen(false)} /><div className="mt-4 flex gap-2"><Button variant="outline" onClick={toggleTheme} title="Alternar tema">{dark ? <Sun className="h-4 w-4"/> : <Moon className="h-4 w-4"/>} Tema</Button><Button variant="outline" onClick={logout}>Sair</Button></div>
           </SheetContent>
         </Sheet>
-        <span className="truncate text-sm font-semibold sm:text-base">{title}</span>
+        <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base">
+          {title}
+        </span>
         <BuscaGlobal />
-        <div className="ml-auto flex items-center gap-2 md:gap-3">
-          <BotaoInstalar compacto={false} />
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
+          <BotaoInstalar />
           <StockAlertBell />
           <span className="hidden text-xs tabular-nums text-muted-foreground sm:block">{formatDateTimeBR(now)}:{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",second:"2-digit"}).format(now).padStart(2,"0")}</span>
           <button
@@ -329,18 +332,29 @@ function Shell() {
             </span>
           </button>
         </div>
-        <div className="hidden text-right sm:block lg:hidden">
+        {/* No celular o cabeçalho só tem o essencial: menu, busca, instalar
+            e sino. Nome, cargo e Sair ficam no menu lateral (gaveta). */}
+        <div className="hidden text-right xl:block">
           <div className="text-sm font-semibold leading-tight">{me.full_name}</div>
           <div className="text-xs text-muted-foreground">@{me.username}</div>
         </div>
-        <Badge variant={me.role === "administrador" ? "default" : "secondary"}>{roleLabel}</Badge>
-        <Button variant="outline" size="sm" className="lg:hidden" onClick={logout}>
+        <Badge variant={me.role === "administrador" ? "default" : "secondary"} className="hidden xl:inline-flex">
+          {roleLabel}
+        </Badge>
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden xl:inline-flex"
+          onClick={logout}
+        >
           <LogOut className="mr-1.5 h-4 w-4" /> Sair
         </Button>
       </header>
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+      {/* Avisa quem chegou num aparelho novo e ainda não ligou as notificações. */}
+      <AvisoAtivarNotificacoes />
     </div>
   );
 }

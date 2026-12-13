@@ -97,7 +97,7 @@ export function PrecificacaoDeLinhas() {
         </CardHeader>
         <CardContent className="space-y-4">
           {semValor.data && (
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3">
               {[
                 { n: semValor.data.total, l: "linhas na base" },
                 { n: semValor.data.sem_custo, l: "sem valor de compra" },

@@ -302,16 +302,29 @@ export function StockAlertBell() {
       </Button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-lg border bg-card p-3 shadow-lg">
-          <div className="mb-2 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold">Central de alertas</p>
-              <p className="text-xs text-muted-foreground">{alertCountLabel(total)}</p>
+        <>
+          {/* No celular, o painel toma a tela toda: antes ele abria pequeno,
+              ancorado no sino, e só metade cabia. */}
+          <div
+            className="fixed inset-0 z-40 bg-black/40 sm:hidden"
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] w-full flex-col rounded-t-2xl border bg-card p-4 shadow-2xl sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[80vh] sm:w-[min(26rem,calc(100vw-2rem))] sm:rounded-lg sm:p-3"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Central de alertas"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Central de alertas</p>
+                <p className="text-xs text-muted-foreground">{alertCountLabel(total)}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)} className="shrink-0">
+                Fechar
+              </Button>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Fechar
-            </Button>
-          </div>
 
           {total === 0 && acknowledged.length === 0 && (
             <p className="py-4 text-center text-sm text-muted-foreground">
@@ -392,7 +405,7 @@ export function StockAlertBell() {
             </button>
           )}
 
-          <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
             {grupos.map((g) => (
               <div key={g.kind}>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -459,7 +472,7 @@ export function StockAlertBell() {
             </Button>
 
             {verHistorico && (
-              <div className="mt-1 max-h-56 space-y-1 overflow-y-auto">
+              <div className="mt-1 max-h-56 space-y-1 overflow-y-auto overscroll-contain">
                 {historico.isPending ? (
                   <p className="py-2 text-center text-xs text-muted-foreground">Carregando…</p>
                 ) : !(historico.data ?? []).length ? (
@@ -486,7 +499,7 @@ export function StockAlertBell() {
           <Button
             variant="outline"
             size="sm"
-            className="mt-2 w-full"
+            className="mt-2 w-full shrink-0"
             onClick={() => {
               setOpen(false);
               void navigate({ to: "/painel" });
@@ -494,7 +507,8 @@ export function StockAlertBell() {
           >
             Ver dashboard
           </Button>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

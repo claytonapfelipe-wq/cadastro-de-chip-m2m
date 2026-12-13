@@ -503,7 +503,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
           {alcance.isPending ? (
             <Spinner label="Contando…" />
           ) : (
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3">
               {[
                 { n: alcance.data?.colaboradores ?? 0, l: "colaboradores ativos" },
                 { n: alcance.data?.com_email ?? 0, l: "com e-mail cadastrado" },
@@ -570,7 +570,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
           {alcance.isPending ? (
             <Spinner label="Contando…" />
           ) : (
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="grid grid-cols-1 gap-3 text-center sm:grid-cols-3">
               {[
                 { n: alcance.data?.colaboradores ?? 0, l: "colaboradores ativos" },
                 { n: alcance.data?.com_email ?? 0, l: "com e-mail" },
