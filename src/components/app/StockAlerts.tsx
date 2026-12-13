@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -273,6 +274,16 @@ export function StockAlertBell() {
   const historico = useHistoricoAvisos(open && verHistorico);
   const navigate = useNavigate();
 
+  // Com o painel aberto no celular, o fundo não rola.
+  useEffect(() => {
+    if (!open) return;
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = anterior;
+    };
+  }, [open]);
+
   if (isPending) return null;
 
   const total = alerts.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
@@ -301,12 +312,14 @@ export function StockAlertBell() {
         )}
       </Button>
 
-      {open && (
+      {open && createPortal(
         <>
           {/* No celular, o painel toma a tela toda: antes ele abria pequeno,
-              ancorado no sino, e só metade cabia. */}
+              ancorado no sino, e só metade cabia.
+              Vai por portal porque o cabeçalho tem desfoque de fundo, e isso
+              prendia o "fixed" ao cabeçalho em vez de à tela. */}
           <div
-            className="fixed inset-0 z-40 bg-black/40 sm:hidden"
+            className="fixed inset-0 z-[45] bg-black/40 sm:hidden"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
@@ -508,7 +521,8 @@ export function StockAlertBell() {
             Ver dashboard
           </Button>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
