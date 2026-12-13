@@ -50,7 +50,7 @@ describe("botão instalar app", () => {
   it("aparece quando o app ainda não está instalado", () => {
     fingirAparelho(ANDROID);
     render(<BotaoInstalar />);
-    expect(screen.getByRole("button", { name: /instalar app/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /instalar o aplicativo/i })).toBeTruthy();
   });
 
   it("some quando o app já está aberto instalado (tela cheia)", () => {
@@ -75,7 +75,7 @@ describe("botão instalar app", () => {
   it("no iPhone mostra o caminho do Compartilhar", () => {
     fingirAparelho(IPHONE);
     render(<BotaoInstalar />);
-    fireEvent.click(screen.getByRole("button", { name: /instalar app/i }));
+    fireEvent.click(screen.getByRole("button", { name: /instalar o aplicativo/i }));
     expect(screen.getByText(/Instalar no iPhone ou iPad/)).toBeTruthy();
     expect(screen.getByText(/Compartilhar/)).toBeTruthy();
     expect(screen.getByText(/Adicionar à Tela de Início/)).toBeTruthy();
@@ -86,7 +86,7 @@ describe("botão instalar app", () => {
   it("no Android mostra o caminho do menu do navegador", () => {
     fingirAparelho(ANDROID);
     render(<BotaoInstalar />);
-    fireEvent.click(screen.getByRole("button", { name: /instalar app/i }));
+    fireEvent.click(screen.getByRole("button", { name: /instalar o aplicativo/i }));
     expect(screen.getByText(/Android \(Chrome\)/)).toBeTruthy();
     expect(screen.getByText(/Instalar aplicativo/)).toBeTruthy();
     // a instrução de iPhone não deve aparecer
@@ -96,7 +96,7 @@ describe("botão instalar app", () => {
   it("fecha ao tocar em Entendi", () => {
     fingirAparelho(IPHONE);
     render(<BotaoInstalar />);
-    fireEvent.click(screen.getByRole("button", { name: /instalar app/i }));
+    fireEvent.click(screen.getByRole("button", { name: /instalar o aplicativo/i }));
     fireEvent.click(screen.getByRole("button", { name: /entendi/i }));
     expect(screen.queryByText(/Instalar no iPhone ou iPad/)).toBeNull();
   });
