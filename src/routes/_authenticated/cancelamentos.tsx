@@ -254,8 +254,8 @@ function Cancelamentos() {
               Nenhuma linha disponível com esse filtro.
             </p>
           ) : (
-            <div className="max-h-[28rem] overflow-y-auto rounded-lg border">
-              <table className="w-full text-left text-sm">
+            <div className="max-h-[28rem] overflow-x-auto overflow-y-auto rounded-lg border">
+              <table className="w-full min-w-[36rem] text-left text-sm">
                 <thead className="sticky top-0 bg-card">
                   <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                     <th className="w-10 p-2">
