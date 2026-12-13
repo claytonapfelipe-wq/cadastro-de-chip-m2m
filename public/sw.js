@@ -11,11 +11,13 @@
  * era aceito pelo Firebase (o servidor recebia "sucesso"), mas o aviso nunca
  * aparecia no aparelho — era o sintoma de "ativou e não chega nada".
  */
-const CACHE = "carblock-static-v2";
+const CACHE = "carblock-static-v3";
 const ESTATICOS = [
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
+  "/icon-maskable-192.png",
+  "/icon-maskable-512.png",
   "/apple-touch-icon.png",
 ];
 
