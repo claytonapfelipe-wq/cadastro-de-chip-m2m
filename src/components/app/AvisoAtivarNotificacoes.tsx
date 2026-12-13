@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { BellRing, X, Check, Smartphone, Monitor } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -82,9 +83,9 @@ export function AvisoAtivarNotificacoes() {
     setVisivel(false);
   }
 
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-[55] p-3 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:p-0">
-      <div className="mx-auto w-full max-w-sm rounded-xl border border-primary/30 bg-card p-4 shadow-2xl">
+  return createPortal(
+    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4">
+      <div className="w-full max-w-sm rounded-xl border border-primary/30 bg-card p-4 shadow-2xl">
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <BellRing className="h-5 w-5" />
@@ -147,6 +148,7 @@ export function AvisoAtivarNotificacoes() {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
