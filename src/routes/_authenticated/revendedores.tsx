@@ -933,7 +933,7 @@ function MovementPanel({
       </div>
 
       {(hist.data?.length ?? 0) > 0 && (
-        <div className="max-h-48 overflow-y-auto rounded-md border">
+        <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
