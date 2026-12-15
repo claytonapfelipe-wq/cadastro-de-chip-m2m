@@ -18,6 +18,8 @@ import {
   Undo2,
   CalendarClock,
   PackagePlus,
+  RefreshCw,
+  Wrench,
 } from "lucide-react";
 import {
   myTasksFn,
@@ -28,6 +30,7 @@ import {
   releaseTaskFn,
   taskFilterSchema,
   confirmTaskResultFn,
+  gerarPendenciasFn,
 } from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
 import { Card, CardContent } from "@/components/ui/card";
@@ -91,7 +94,7 @@ export function Tarefas() {
 
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-  const [situacao, setSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas">(
+  const [situacao, setSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas" | "sistema">(
     "abertas",
   );
   const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string } | null>(null);
@@ -181,6 +184,30 @@ export function Tarefas() {
     onError: (e: Error) => setErro(e.message),
   });
 
+  const gerarPendencias = useServerFn(gerarPendenciasFn);
+  const mPendencias = useMutation({
+    mutationFn: () => gerarPendencias({}),
+    onSuccess: (r) => {
+      recarregar();
+      setErro(null);
+      const partes: string[] = [];
+      if (r.sem_venda) partes.push(`${r.sem_venda} sem valor de venda`);
+      if (r.sem_imei) partes.push(`${r.sem_imei} sem IMEI`);
+      if (r.imei_repetido) partes.push(`${r.imei_repetido} IMEI repetido`);
+      if (r.prazo_vencido) partes.push(`${r.prazo_vencido} com prazo vencido`);
+      if (r.sem_cpf) partes.push(`CPF faltando: ${r.sem_cpf}`);
+      const resumo = partes.length ? partes.join(" · ") : "nada pendente";
+      const mexidas = [
+        r.criadas ? plural(r.criadas, "tarefa nova", "tarefas novas") : "",
+        r.fechadas ? `${plural(r.fechadas, "fechada", "fechadas")} por já estar resolvida` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      setAviso(`Pendências do sistema: ${resumo}.${mexidas ? " " + mexidas + "." : ""}`);
+    },
+    onError: (e: Error) => setErro(e.message),
+  });
+
   const c = q.data?.counts;
   const n = (k: string) => (c as unknown as Record<string, number>)?.[k] ?? 0;
 
@@ -194,6 +221,17 @@ export function Tarefas() {
           <>
             <Button variant="outline" onClick={() => mSync.mutate()} disabled={mSync.isPending}>
               {mSync.isPending ? "Gerando…" : "Gerar tarefas de hoje"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => mPendencias.mutate()}
+              disabled={mPendencias.isPending}
+              title="Recalcula as pendências do sistema: valor de venda, IMEI, CPF e prazos"
+            >
+              <RefreshCw
+                className={"mr-1.5 h-4 w-4 " + (mPendencias.isPending ? "animate-spin" : "")}
+              />
+              {mPendencias.isPending ? "Conferindo…" : "Conferir pendências do sistema"}
             </Button>
             <Button variant="outline" asChild>
               <Link to="/agenda">
@@ -251,14 +289,29 @@ export function Tarefas() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           { k: "pendentes", label: "Na equipe", Icon: Users, cls: "" },
           { k: "sem_dono", label: "Sem dono ainda", Icon: Hand, cls: "text-primary" },
           { k: "comigo", label: "Comigo", Icon: ClipboardList, cls: "" },
           { k: "atrasadas", label: "Atrasadas", Icon: AlertTriangle, cls: "text-destructive" },
-        ].map(({ k, label, Icon, cls }) => (
-          <Card key={k}>
+          {
+            k: "do_sistema",
+            label: "Pendências do sistema",
+            Icon: Wrench,
+            cls: "text-amber-600 dark:text-amber-400",
+            filtro: "sistema" as const,
+          },
+        ].map(({ k, label, Icon, cls, filtro }) => (
+          <Card
+            key={k}
+            className={
+              (filtro && situacao === filtro
+                ? "ring-2 ring-amber-400 "
+                : "") + (filtro ? "cursor-pointer transition hover:border-amber-400/60" : "")
+            }
+            onClick={filtro ? () => setSituacao(filtro) : undefined}
+          >
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">{label}</span>
@@ -280,6 +333,7 @@ export function Tarefas() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="abertas">Todas abertas (equipe)</SelectItem>
+            <SelectItem value="sistema">Pendências do sistema</SelectItem>
             <SelectItem value="minhas">Só comigo</SelectItem>
             <SelectItem value="concluidas">Concluídas</SelectItem>
             <SelectItem value="todas">Tudo</SelectItem>
@@ -292,6 +346,24 @@ export function Tarefas() {
           </span>
         )}
       </div>
+
+      {situacao === "sistema" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+          <Wrench className="h-4 w-4 shrink-0" />
+          <span>
+            <b>O que falta fazer no sistema.</b> São pendências que o próprio sistema
+            encontrou — valor de venda, IMEI, CPF, prazo de ativação. Nenhuma tem dono:
+            pegue a que for fazer e ela fica sua até concluir.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSituacao("abertas")}
+            className="text-amber-800/80 underline-offset-2 hover:underline dark:text-amber-300/80"
+          >
+            ver todas
+          </button>
+        </div>
+      )}
 
       {q.isPending ? (
         <Spinner label="Carregando tarefas…" />
@@ -320,9 +392,21 @@ export function Tarefas() {
         <div className="space-y-2">
           {q.data.rows.map((t) => {
             const tipo = TIPO[t.kind] ?? TIPO["manual"]!;
+            // Pendência criada pelo próprio sistema: destaque âmbar na borda
+            // para ela não se perder no meio das rotinas da equipe.
+            const doSistema = Boolean(t.source_key?.startsWith("sistema:"));
             const atrasada = t.status === "pendente" && t.due_date < hoje;
             return (
-              <Card key={t.id} className={atrasada ? "border-destructive/40" : ""}>
+              <Card
+                key={t.id}
+                className={
+                  atrasada
+                    ? "border-destructive/40"
+                    : doSistema
+                      ? "border-amber-300/70 dark:border-amber-900/50"
+                      : ""
+                }
+              >
                 <CardContent className="flex flex-wrap items-center gap-3 p-4">
                   <span className={"rounded-xl p-2 " + tipo.cor}>
                     <tipo.Icon className="h-4 w-4" />
@@ -331,6 +415,11 @@ export function Tarefas() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{t.title}</span>
                       <Badge variant="secondary">{tipo.label}</Badge>
+                      {t.source_key?.startsWith("sistema:") && (
+                        <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100 dark:bg-amber-900/40 dark:text-amber-200">
+                          <Wrench className="mr-1 h-3 w-3" /> Sistema
+                        </Badge>
+                      )}
                       {atrasada && <Badge variant="destructive">Atrasada</Badge>}
                       {t.status === "concluida" && (
                         <Badge variant="outline" className="border-green-600 text-green-700">

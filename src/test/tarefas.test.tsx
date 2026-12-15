@@ -25,6 +25,17 @@ vi.mock("@/lib/api/tasks.functions", () => ({
   releaseTaskFn: mocks.release,
   jornadaHojeFn: vi.fn(async () => ({ pode_gerar_tarefa: true, dia_util: true, feriado: null })),
   confirmTaskResultFn: vi.fn(async () => ({ ok: true, acao: "chip_cancelado" })),
+  // Recalcular as pendências do próprio sistema (valor de venda, IMEI, CPF).
+  gerarPendenciasFn: vi.fn(async () => ({
+    criadas: 0,
+    atualizadas: 0,
+    fechadas: 0,
+    sem_venda: 0,
+    sem_imei: 0,
+    imei_repetido: 0,
+    prazo_vencido: 0,
+    sem_cpf: null,
+  })),
   taskFilterSchema: { parse: (v: { situacao?: string }) => ({ situacao: v.situacao ?? "abertas" }) },
 }));
 
