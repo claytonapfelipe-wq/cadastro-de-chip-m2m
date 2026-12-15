@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { registerServiceWorker } from "@/lib/pwa";
+import { useMarca } from "@/lib/use-marca";
 
 function NotFoundComponent() {
   return (
@@ -115,16 +116,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   // Configuração pública do Firebase para o navegador. Só entra o que é
   // público por natureza (apiKey do app web, projeto, senderId, vapidKey);
   // nenhuma chave privada de servidor passa por aqui.
+  //
+  // Duas leituras públicas, feitas juntas no servidor: as chaves do push e a
+  // marca (nome, cores e imagens). A marca indo no HTML evita a piscada da
+  // cor antiga antes da consulta chegar.
   loader: async () => {
-    try {
-      const { pushConfig } = await import("@/lib/api/settings.server");
-      return { push: await pushConfig() };
-    } catch (e) {
-      // Nunca derruba a página por causa do push: a própria tela de
-      // configurações busca as chaves de novo quando precisar.
-      console.error("[push] pacote inicial falhou:", e instanceof Error ? e.message : e);
-      return { push: null };
-    }
+    const { pushConfig, marcaConfig } = await import("@/lib/api/settings.server");
+    const [push, marca] = await Promise.all([
+      pushConfig().catch((e: unknown) => {
+        // Nunca derruba a página por causa do push: a própria tela de
+        // configurações busca as chaves de novo quando precisar.
+        console.error("[push] pacote inicial falhou:", e instanceof Error ? e.message : e);
+        return null;
+      }),
+      marcaConfig().catch((e: unknown) => {
+        console.error("[marca] pacote inicial falhou:", e instanceof Error ? e.message : e);
+        return null;
+      }),
+    ]);
+    return { push, marca };
   },
   shellComponent: RootShell,
   component: RootComponent,
@@ -135,8 +145,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function RootShell({ children }: { children: ReactNode }) {
   // Configuração de push lida no servidor e entregue ao navegador.
   // Vai como JSON no HTML; sem as chaves, sai vazio e o botão explica o que falta.
-  const ctx = Route.useRouteContext?.() as { push?: unknown } | undefined;
+  const ctx = Route.useRouteContext?.() as { push?: unknown; marca?: unknown } | undefined;
   const pushJson = JSON.stringify(ctx?.push ?? null).replace(/</g, "\\u003c");
+  // A marca vai junto: é ela que pinta o menu e os botões na primeira pintura.
+  const marcaJson = JSON.stringify(ctx?.marca ?? null).replace(/</g, "\\u003c");
 
   return (
     <html lang="pt-BR">
@@ -145,6 +157,17 @@ function RootShell({ children }: { children: ReactNode }) {
         <script
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: `window.__CARBLOCK_PUSH__=${pushJson}` }}
+        />
+        <script dangerouslySetInnerHTML={{ __html: `window.__CARBLOCK_MARCA__=${marcaJson}` }} />
+        {/*
+          A marca aplicada na visita anterior, escrita ANTES do corpo pintar.
+          É o que evita a piscada da cor padrão: sem isso o menu apareceria
+          na cor antiga por um instante e só depois trocaria.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var m=JSON.parse(localStorage.getItem("carblock-marca-css")||"null");if(m&&m.css){var s=document.createElement("style");s.id="carblock-marca";s.textContent=m.css;document.head.appendChild(s);}if(m&&m.favicon){document.addEventListener("DOMContentLoaded",function(){var l=document.querySelector('link[rel="icon"]');if(l)l.href=m.favicon;});}}catch(e){}`,
+          }}
         />
       </head>
       <body>
@@ -173,9 +196,22 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <AplicarMarcaDaEmpresa />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );
+}
+
+/**
+ * Aplica a marca em qualquer tela: login, painel, tudo.
+ *
+ * Precisa ficar DENTRO do QueryClientProvider — ele usa o cache de consultas.
+ * Chamado no RootComponent, fora do provider, a página inteira quebrava com
+ * "No QueryClient set". Como não desenha nada, basta ser um componente.
+ */
+function AplicarMarcaDaEmpresa() {
+  useMarca();
+  return null;
 }

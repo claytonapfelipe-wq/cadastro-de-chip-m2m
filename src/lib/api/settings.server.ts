@@ -28,7 +28,27 @@ export type Settings = {
   email: { remetente: string; nome_remetente: string; assunto_resumo: string };
   firebase: { projeto: string; ativo: boolean };
   tarefas: { gerar_automatico: boolean; avisar_colaborador: boolean };
+  marca: Marca;
   smtp: Partial<SmtpConfig>;
+};
+
+/**
+ * A marca do sistema, guardada em `app_settings.marca`.
+ *
+ * Nome, cores e as imagens da identidade. Trocar aqui muda a tela inteira
+ * (menu, botões, login e o ícone do app) sem mexer no código.
+ */
+export type Marca = {
+  nome_fantasia: string;
+  subtitulo: string;
+  /** Cor dos botões e dos destaques, em #RRGGBB. */
+  cor_primaria: string;
+  /** Cor do menu lateral, em #RRGGBB. */
+  cor_menu: string;
+  logo_interno: string | null;
+  logo_login: string | null;
+  fundo_login: string | null;
+  favicon: string | null;
 };
 
 export async function getSettings(caller: DB) {
@@ -39,7 +59,7 @@ export async function getSettings(caller: DB) {
 
 export async function saveSettings(
   caller: DB,
-  section: "notificacoes" | "email" | "firebase" | "tarefas",
+  section: "notificacoes" | "email" | "firebase" | "tarefas" | "marca",
   value: Record<string, unknown>,
 ) {
   const { error } = await caller.rpc("save_settings" as never, {
@@ -395,4 +415,86 @@ export async function saveFirebaseWebConfig(
   } as never);
   if (error) fail(error);
   return data as unknown as { ok: boolean; projeto: string };
+}
+
+/* ============================================================================
+ * Marca — nome, cores e imagens da identidade
+ *
+ * Sai no HTML junto com a página, como já acontece com as chaves do push.
+ * Assim a tela de entrada e o menu já aparecem com a cor certa, sem piscar
+ * a cor antiga enquanto a consulta chega.
+ * ========================================================================== */
+
+/** Marca usada quando o banco não responde — é a CarBlock como está hoje. */
+export const MARCA_PADRAO: Marca = {
+  nome_fantasia: "Carblock Rastreadores",
+  subtitulo: "Cadastro de Chips M2M",
+  cor_primaria: "#161622",
+  cor_menu: "#101A38",
+  logo_interno: null,
+  logo_login: null,
+  fundo_login: null,
+  favicon: null,
+};
+
+/**
+ * Lê a marca do banco pela API REST.
+ *
+ * Mesmo caminho do push: evita depender do cliente do servidor e nunca
+ * derruba a página — sem resposta, devolve o padrão.
+ */
+export async function marcaConfig(): Promise<Marca> {
+  const { url, chave } = await conexao();
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/marca_publica`, {
+      method: "POST",
+      headers: {
+        apikey: chave,
+        Authorization: `Bearer ${chave}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) {
+      console.error("[marca] leitura falhou:", r.status);
+      return MARCA_PADRAO;
+    }
+    const j = (await r.json()) as Partial<Marca> | null;
+    if (!j) return MARCA_PADRAO;
+    return normMarca(j);
+  } catch (e) {
+    console.error("[marca] sem resposta:", e instanceof Error ? e.message : e);
+    return MARCA_PADRAO;
+  }
+}
+
+/** Junta o que veio do banco com o padrão, campo por campo. */
+export function normMarca(v: Partial<Marca> | null | undefined): Marca {
+  const cor = (c: unknown, def: string) =>
+    typeof c === "string" && /^#[0-9A-Fa-f]{6}$/.test(c) ? c.toUpperCase() : def;
+  const arte = (u: unknown) => (typeof u === "string" && u.trim() ? u.trim() : null);
+  const texto = (t: unknown, def: string) =>
+    typeof t === "string" && t.trim() ? t.trim().slice(0, 60) : def;
+
+  return {
+    nome_fantasia: texto(v?.nome_fantasia, MARCA_PADRAO.nome_fantasia),
+    subtitulo: texto(v?.subtitulo, MARCA_PADRAO.subtitulo),
+    cor_primaria: cor(v?.cor_primaria, MARCA_PADRAO.cor_primaria),
+    cor_menu: cor(v?.cor_menu, MARCA_PADRAO.cor_menu),
+    logo_interno: arte(v?.logo_interno),
+    logo_login: arte(v?.logo_login),
+    fundo_login: arte(v?.fundo_login),
+    favicon: arte(v?.favicon),
+  };
+}
+
+/** Grava a marca (só administrador: a RPC confere por dentro). */
+export async function saveMarca(caller: DB, value: Partial<Marca>) {
+  const { error } = await caller.rpc("save_settings" as never, {
+    p_section: "marca",
+    p_value: value,
+  } as never);
+  if (error) fail(error);
+  return normMarca(value as Marca);
 }

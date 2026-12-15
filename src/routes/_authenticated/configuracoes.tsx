@@ -17,6 +17,7 @@ import {
   CalendarOff,
   ScrollText,
   Settings2,
+  Palette,
   ChevronLeft,
   type LucideIcon,
 } from "lucide-react";
@@ -58,6 +59,7 @@ import { TabelaDePreco } from "@/components/app/TabelaDePreco";
 import { PrecificacaoDeLinhas } from "@/components/app/Precificacao";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
 import { RecadoParaEquipe } from "@/components/app/RecadoParaEquipe";
+import { AbaPersonalizacao } from "@/components/app/Personalizacao";
 import { can, type Permission } from "@/lib/user-rules";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -94,6 +96,7 @@ const ABAS = [
   { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
   { id: "tarefas", label: "Tarefas", Icon: ClipboardList },
   { id: "precos", label: "Preços", Icon: Coins },
+  { id: "personalizacao", label: "Personalização", Icon: Palette },
 ] as const;
 
 type AbaId = (typeof ABAS)[number]["id"];
@@ -105,6 +108,7 @@ const DESCRICAO_ABA: Record<AbaId, string> = {
   pwa: "Instalação no celular e notificação por push",
   tarefas: "O que o sistema cria sozinho e com que prazo",
   precos: "Tabela da empresa, custo e venda das linhas",
+  personalizacao: "Nome, cores, logo e ícone do sistema",
 };
 
 /**
@@ -300,6 +304,8 @@ export function Configuracoes() {
         </div>
       ) : aba === "pwa" ? (
         <AbaPwa firebase={q.data.firebase} />
+      ) : aba === "personalizacao" ? (
+        <AbaPersonalizacao />
       ) : (
         <AbaTarefas value={q.data.tarefas} />
       )}
