@@ -97,7 +97,7 @@ export function PainelAvisoTeste() {
         },
       }),
     onSuccess: (r) => {
-      const partes = [`Aviso enviado para ${r.recebedores} pessoa(s).`];
+      const partes = [`Aviso enviado para ${plural(r.recebedores, "pessoa")}.`];
       if (r.push) {
         partes.push(
           `Celular: ${r.push.enviados} de ${r.push.enviados + (r.push.falhas?.quantidade ?? 0)} aparelhos receberam.`,
@@ -109,7 +109,7 @@ export function PainelAvisoTeste() {
       if (r.aviso_push) partes.push(r.aviso_push);
       if (r.sem_aparelho) {
         partes.push(
-          `${r.sem_aparelho} pessoa(s) escolhida(s) ainda não autorizou o celular — vai só no sistema.`,
+          `${plural(r.sem_aparelho, "pessoa escolhida", "pessoas escolhidas")} ainda não autorizou o celular — vai só no sistema.`,
         );
       }
       setResultado(partes.join(" "));
@@ -168,8 +168,8 @@ export function PainelAvisoTeste() {
                 <Users className="h-4 w-4" /> Todos os colaboradores
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">
-                {alvos.data?.length ?? 0} pessoa(s) ativa(s) · {quantosAparelhos} celular(es)
-                autorizado(s)
+                {plural(alvos.data?.length ?? 0, "pessoa ativa", "pessoas ativas")} ·{" "}
+                {plural(quantosAparelhos, "celular autorizado", "celulares autorizados")}
               </span>
             </button>
             <button

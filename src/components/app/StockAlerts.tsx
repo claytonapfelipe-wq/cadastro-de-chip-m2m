@@ -234,7 +234,7 @@ export function useAvisosDoAdmin() {
       atualizar();
       toast.success(
         r.marcados > 0
-          ? `${r.marcados} aviso(s) foram para o histórico.`
+          ? `${plural(r.marcados, "aviso foi", "avisos foram")} para o histórico.`
           : "Não havia nada por ler.",
       );
     },
@@ -410,16 +410,16 @@ export function StockAlertBell() {
               <ListChecks className="h-4 w-4 shrink-0 text-primary" />
               <span className="flex-1">
                 <span className="font-medium">
-                  {tarefas.data?.pendentes} tarefa(s) da equipe em aberto
+                  {plural(tarefas.data?.pendentes, "tarefa")} da equipe em aberto
                 </span>
                 {(tarefas.data?.sem_dono ?? 0) > 0 && (
                   <span className="block text-xs text-primary">
-                    {tarefas.data?.sem_dono} ainda sem dono — qualquer um pode assumir
+                    {tarefas.data?.sem_dono} sem dono — qualquer um pode assumir
                   </span>
                 )}
                 {(tarefas.data?.atrasadas ?? 0) > 0 && (
                   <span className="block text-xs text-destructive">
-                    {tarefas.data?.atrasadas} atrasada(s)
+                    {plural(tarefas.data?.atrasadas, "atrasada")}
                   </span>
                 )}
               </span>

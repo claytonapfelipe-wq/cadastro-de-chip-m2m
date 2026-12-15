@@ -545,7 +545,7 @@ function Painel() {
               ))}
             </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              {(d?.tarefas.concluidas_semana ?? 0).toLocaleString("pt-BR")} concluída(s) nos
+              {plural(d?.tarefas.concluidas_semana ?? 0, "concluída", "concluídas")} nos
               últimos 7 dias.
             </p>
           </CardContent>
@@ -580,7 +580,7 @@ function Painel() {
               ))}
             </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              {(d?.cancelamento.processos ?? 0).toLocaleString("pt-BR")} processo(s) aguardando
+              {plural(d?.cancelamento.processos ?? 0, "processo")} aguardando
               conferência de 72h.
             </p>
           </CardContent>

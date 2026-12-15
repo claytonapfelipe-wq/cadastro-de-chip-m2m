@@ -46,6 +46,6 @@ describe("aviso de teste do administrador", () => {
 
   it("avisa quantos celulares estao autorizados", async () => {
     montar();
-    expect(await screen.findByText(/1 celular\(es\) autorizado/i)).toBeTruthy();
+    expect(await screen.findByText(/1 celular autorizado/i)).toBeTruthy();
   });
 });

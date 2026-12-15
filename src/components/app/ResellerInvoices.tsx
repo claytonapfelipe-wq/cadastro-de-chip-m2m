@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -56,7 +57,7 @@ export function InvoiceCyclePanel({ competence }: { competence: string }) {
     onSuccess: (r) => {
       setErro("");
       setAviso(
-        `${r.generated} fatura(s) geradas para ${competence}. ` +
+        `${plural(r.generated, "fatura gerada", "faturas geradas")} para ${competence}. ` +
           `Vencimento em ${formatarData(r.due_date)}. Total ${formatBRL(r.total_cents)}.` +
           (r.skipped_paid > 0 ? ` ${r.skipped_paid} já estavam pagas e foram preservadas.` : ""),
       );
@@ -154,7 +155,7 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
           Faturas de {competence}
           {(q.data?.length ?? 0) > 0 && (
             <span className="ml-2 text-sm font-normal text-muted-foreground">
-              {q.data?.length} fatura(s)
+              {plural(q.data?.length ?? 0, "fatura")}
             </span>
           )}
         </h3>
