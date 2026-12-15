@@ -728,15 +728,28 @@ function Painel() {
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="text-sm font-semibold">Cancelamentos e reativações</p>
+                <p className="text-sm font-semibold">Cancelamentos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">
                   {reais(f.taxa_cancelamento_cents)}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {f.cancelamentos_com_taxa} {f.cancelamentos_com_taxa === 1 ? "linha" : "linhas"} com
-                  taxa · {f.substituicoes}{" "}
-                  {f.substituicoes === 1 ? "substituição" : "substituições"}
-                  sem custo
+                  {f.cancelamentos_com_taxa}{" "}
+                  {f.cancelamentos_com_taxa === 1 ? "linha" : "linhas"} ×{" "}
+                  {reais(f.taxa_unitaria_cents)} · {f.substituicoes}{" "}
+                  {f.substituicoes === 1 ? "substituição" : "substituições"} sem custo
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-sm font-semibold">Reativações</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                  {reais(f.taxa_reativacao_cents)}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {f.reativacoes_com_taxa}{" "}
+                  {f.reativacoes_com_taxa === 1 ? "linha reativada" : "linhas reativadas"} ×{" "}
+                  {reais(f.taxa_reativacao_unitaria_cents)}
                 </p>
               </CardContent>
             </Card>
@@ -753,7 +766,7 @@ function Painel() {
             </Card>
           </div>
 
-          {(f.linhas_sem_custo > 0 || f.linhas_sem_venda > 0) && (
+          {(f.linhas_sem_custo > 0 || f.vinculadas_sem_venda > 0) && (
             <Alert>
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription className="text-sm">
@@ -763,16 +776,25 @@ function Painel() {
                     {f.linhas_sem_custo === 1 ? "linha" : "linhas"} sem custo cadastrado.{" "}
                   </>
                 )}
-                {f.linhas_sem_venda > 0 && (
+                {f.vinculadas_sem_venda > 0 && (
                   <>
-                    <strong>{f.linhas_sem_venda.toLocaleString("pt-BR")}</strong> sem valor de
+                    <strong>{f.vinculadas_sem_venda.toLocaleString("pt-BR")}</strong>{" "}
+                    {f.vinculadas_sem_venda === 1 ? "linha em uso" : "linhas em uso"} sem valor de
                     venda.
                   </>
                 )}{" "}
                 Enquanto isso o lucro aparece menor do que é de verdade.
-                <Button asChild size="sm" variant="outline" className="ml-2">
-                  <Link to="/configuracoes">Preencher</Link>
-                </Button>
+                {f.vinculadas_sem_venda > 0 ? (
+                  <Button asChild size="sm" variant="outline" className="ml-2">
+                    <Link to="/chips" search={{ sem_venda: "true" } as never}>
+                      Ver as linhas
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="ml-2">
+                    <Link to="/configuracoes">Preencher</Link>
+                  </Button>
+                )}
               </AlertDescription>
             </Alert>
           )}

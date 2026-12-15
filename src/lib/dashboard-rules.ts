@@ -61,8 +61,15 @@ export const dashboardFinanceiroSchema = z.object({
   lucro_ativo_cents: z.number(),
   linhas_sem_custo: z.number().int(),
   linhas_sem_venda: z.number().int(),
+  /** Linhas em uso (cliente ou revendedor) sem valor de venda: o que trava o lucro. */
+  vinculadas_sem_venda: z.number().int().default(0),
   taxa_cancelamento_cents: z.number(),
   cancelamentos_com_taxa: z.number().int(),
+  /** A taxa unitária do momento (hoje R$ 15,00), para a tela mostrar "× N". */
+  taxa_unitaria_cents: z.number().default(1500),
+  taxa_reativacao_cents: z.number().default(0),
+  reativacoes_com_taxa: z.number().int().default(0),
+  taxa_reativacao_unitaria_cents: z.number().default(1500),
   substituicoes: z.number().int(),
   fatura_revendedores_cents: z.number(),
   faturas_abertas: z.number().int(),

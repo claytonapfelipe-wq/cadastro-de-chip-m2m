@@ -354,6 +354,18 @@ function ChipsPage() {
             <SelectItem value="sim">Só sem IMEI</SelectItem>
           </SelectContent>
         </Select>
+        <Select
+          value={filter.sem_venda === "true" ? "sim" : "todos"}
+          onValueChange={(v) => patch({ sem_venda: v === "sim" ? "true" : "" })}
+        >
+          <SelectTrigger aria-label="Filtrar por valor de venda">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Venda: todas</SelectItem>
+            <SelectItem value="sim">Só sem valor de venda</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={filter.sort} onValueChange={(v) => patch({ sort: v as ChipFilter["sort"] })}>
           <SelectTrigger aria-label="Ordenação">
             <SelectValue />
@@ -406,6 +418,22 @@ function ChipsPage() {
             <button
               type="button"
               onClick={() => patch({ sem_imei: "", status: "todos" })}
+              className="text-amber-800/80 underline-offset-2 hover:underline dark:text-amber-300/80"
+            >
+              limpar
+            </button>
+          </div>
+        )}
+        {filter.sem_venda === "true" && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Mostrando só as linhas <b>em uso sem valor de venda</b> — sem ele o
+              lucro não fecha no painel
+            </span>
+            <button
+              type="button"
+              onClick={() => patch({ sem_venda: "" })}
               className="text-amber-800/80 underline-offset-2 hover:underline dark:text-amber-300/80"
             >
               limpar

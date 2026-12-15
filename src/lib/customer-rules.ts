@@ -1,3 +1,4 @@
+import { parseMoney } from "./money";
 import { z } from "zod";
 export function normalizeDocument(v: string) {
   return v.replace(/\D/g, "");
@@ -68,9 +69,38 @@ export const assignmentSchema = z
       .max(32)
       .refine((v) => !v || /^\d{0,32}$/.test(v), "O IMEI é só de números.")
       .optional(),
+    /**
+     * Valor mensal da venda em reais (texto do jeito que a pessoa digita).
+     * Obrigatório ao vincular a um cliente: sem ele o lucro não fecha no
+     * painel. É a ÚNICA trava do sistema, a pedido do dono.
+     */
+    sale: z.string().trim().max(20).optional(),
+    /** Se a linha já tem valor de venda gravado, o campo pode vir vazio. */
+    currentSale: z.boolean().optional(),
     confirm: z.literal(true),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    // Desvincular (sem cliente) nunca exige valor.
+    if (!v.customer) return;
+    const r = parseMoney(v.sale);
+    if (r === "invalido") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["sale"],
+        message: "Valor de venda inválido. Use, por exemplo, 29,90.",
+      });
+      return;
+    }
+    // Vazio só passa quando a linha JÁ tem valor gravado (vem em `currentSale`).
+    if (r === null && !v.currentSale) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["sale"],
+        message: "Informe o valor mensal da venda desta linha. Sem ele o lucro não fecha no painel.",
+      });
+    }
+  });
 export const customerRow = z.object({
   id: z.string(),
   name: z.string(),

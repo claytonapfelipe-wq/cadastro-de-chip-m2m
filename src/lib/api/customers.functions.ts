@@ -132,3 +132,68 @@ export const imeiEmUsoFn = createServerFn({ method: "GET" })
       };
     }),
   );
+
+/** Reserva a tela deste cadastro. Devolve quem está com ela (pode ser você). */
+export const claimEditFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { kind: string; id: string }) =>
+    z.object({ kind: z.string().min(1), id: z.string().uuid() }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("claim_edit" as never, {
+        p_kind: data.kind,
+        p_id: data.id,
+        p_actor: context.userId,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        livre: boolean;
+        holder_id: string;
+        holder_name: string;
+        desde: string;
+        expira_em_segundos: number;
+      };
+    }),
+  );
+
+/** Solta a tela ao fechar. */
+export const releaseEditFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { kind: string; id: string }) =>
+    z.object({ kind: z.string().min(1), id: z.string().uuid() }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { error } = await context.supabase.rpc("release_edit" as never, {
+        p_kind: data.kind,
+        p_id: data.id,
+        p_actor: context.userId,
+      } as never);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }),
+  );
+
+/** Quem está com telas abertas agora. */
+export const editingNowFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { kind?: string } | undefined) =>
+    z.object({ kind: z.string().optional() }).parse(i ?? {}),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("edit_locks_now" as never, {
+        p_kind: data.kind ?? null,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        kind: string;
+        id: string;
+        holder: string;
+        holder_id: string;
+        desde: string;
+        segundos: number;
+      }[];
+    }),
+  );
