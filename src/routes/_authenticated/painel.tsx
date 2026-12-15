@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -455,7 +456,7 @@ function Painel() {
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{g.nome}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          {g.operadoras.length} operadora(s)
+                          {plural(g.operadoras.length, "operadora")}
                         </p>
                       </div>
                       <Badge variant="secondary" className="shrink-0 tabular-nums">
@@ -594,7 +595,7 @@ function Painel() {
               <h2 className="text-lg font-semibold">Conferências pendentes</h2>
               <p className="text-sm text-muted-foreground">
                 {pendentes.data
-                  ? `${pendentes.data.pending} pendente(s) · ${pendentes.data.overdue} atrasada(s)`
+                  ? `${plural(pendentes.data.pending, "pendente")} · ${plural(pendentes.data.overdue, "atrasada")}`
                   : "Acompanhamento de cancelamentos"}
               </p>
             </div>
@@ -732,7 +733,9 @@ function Painel() {
                   {reais(f.taxa_cancelamento_cents)}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {f.cancelamentos_com_taxa} linha(s) com taxa · {f.substituicoes} substituição(ões)
+                  {f.cancelamentos_com_taxa} {f.cancelamentos_com_taxa === 1 ? "linha" : "linhas"} com
+                  taxa · {f.substituicoes}{" "}
+                  {f.substituicoes === 1 ? "substituição" : "substituições"}
                   sem custo
                 </p>
               </CardContent>
@@ -744,7 +747,7 @@ function Painel() {
                   {reais(f.fatura_revendedores_cents)}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {f.faturas_abertas} em aberto · {f.revendedores_ativos} revendedor(es) ativo(s)
+                  {f.faturas_abertas} em aberto · {plural(f.revendedores_ativos, "revendedor ativo", "revendedores ativos")}
                 </p>
               </CardContent>
             </Card>
@@ -756,8 +759,8 @@ function Painel() {
               <AlertDescription className="text-sm">
                 {f.linhas_sem_custo > 0 && (
                   <>
-                    <strong>{f.linhas_sem_custo.toLocaleString("pt-BR")}</strong> linha(s) sem
-                    custo cadastrado.{" "}
+                    <strong>{f.linhas_sem_custo.toLocaleString("pt-BR")}</strong>{" "}
+                    {f.linhas_sem_custo === 1 ? "linha" : "linhas"} sem custo cadastrado.{" "}
                   </>
                 )}
                 {f.linhas_sem_venda > 0 && (

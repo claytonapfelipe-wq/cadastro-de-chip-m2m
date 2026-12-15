@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -99,10 +100,10 @@ export function PainelAvisoTeste() {
       const partes = [`Aviso enviado para ${r.recebedores} pessoa(s).`];
       if (r.push) {
         partes.push(
-          `Celular: ${r.push.enviados} de ${r.push.enviados + (r.push.falhas?.quantidade ?? 0)} aparelho(s) receberam.`,
+          `Celular: ${r.push.enviados} de ${r.push.enviados + (r.push.falhas?.quantidade ?? 0)} aparelhos receberam.`,
         );
         if (r.push.removidos) {
-          partes.push(`${r.push.removidos} aparelho(s) antigos foram descartados.`);
+          partes.push(`${plural(r.push.removidos, "aparelho antigo", "aparelhos antigos")} ${r.push.removidos === 1 ? "foi descartado" : "foram descartados"}.`);
         }
       }
       if (r.aviso_push) partes.push(r.aviso_push);

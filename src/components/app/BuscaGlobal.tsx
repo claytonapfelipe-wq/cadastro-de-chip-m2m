@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -169,7 +170,7 @@ export function BuscaGlobal() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{c.nome}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">
-                      {[docCurto(c.document), c.email, c.phone, `${c.linhas} linha(s)`]
+                      {[docCurto(c.document), c.email, c.phone, plural(c.linhas, "linha")]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -195,7 +196,7 @@ export function BuscaGlobal() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{r.nome}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">
-                      {[docCurto(r.document), r.email, r.phone, `${r.linhas} linha(s)`]
+                      {[docCurto(r.document), r.email, r.phone, plural(r.linhas, "linha")]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

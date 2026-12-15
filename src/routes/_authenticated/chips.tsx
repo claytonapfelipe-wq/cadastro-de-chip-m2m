@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  AlertTriangle,
   Cpu,
   History,
   Loader2,
@@ -34,6 +35,7 @@ import {
 import { can } from "@/lib/user-rules";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { plural } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -381,14 +383,37 @@ function ChipsPage() {
           </AlertDescription>
         </Alert>
       )}
-      <div aria-live="polite" className="text-sm text-muted-foreground">
+      <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
         {filter.sem_imei === "true" && (
-          <span className="mr-2 inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-            só os <b className="mx-1">sem IMEI</b> — é o que falta completar
-          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Mostrando só os chips <b>sem IMEI</b> em{" "}
+              {filter.status === "todos" ? "todas as situações" : CHIP_LABELS[filter.status]}
+            </span>
+            {/* O filtro sozinho mostra todas as situações, inclusive cancelado e
+                inativo. Quem quer o que falta completar de verdade quer os
+                ativos — por isso o atalho, em vez de obrigar a caçar o filtro. */}
+            {filter.status !== "ativo" && (
+              <button
+                type="button"
+                onClick={() => patch({ status: "ativo" })}
+                className="rounded border border-amber-400/60 px-1.5 py-0.5 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40"
+              >
+                ver só os ativos
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => patch({ sem_imei: "", status: "todos" })}
+              className="text-amber-800/80 underline-offset-2 hover:underline dark:text-amber-300/80"
+            >
+              limpar
+            </button>
+          </div>
         )}
-        {data.total} chip(s) encontrado(s)
-        {q.isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin" />}
+        <span className="text-muted-foreground">{plural(data.total, "chip")}</span>
+        {q.isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
       {!data.rows.length ? (
         <div className="border-y py-14 text-center">

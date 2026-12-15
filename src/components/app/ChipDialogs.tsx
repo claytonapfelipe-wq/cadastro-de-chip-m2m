@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -372,7 +373,7 @@ export function ChipFormDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>Linha já cadastrada</AlertDialogTitle>
             <AlertDialogDescription>
-              A linha {f.msisdn} já pertence a {duplicateIds?.length} outro(s) chip(s), incluindo
+              A linha {f.msisdn} já pertence a {plural(duplicateIds?.length, "outro chip", "outros chips")}, incluindo
               cancelados. Confirma cadastrar ou salvar esta linha repetida?
             </AlertDialogDescription>
           </AlertDialogHeader>

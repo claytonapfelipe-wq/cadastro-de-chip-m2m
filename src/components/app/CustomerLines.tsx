@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -154,7 +155,7 @@ export function CustomerLines({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Linhas vinculadas a este cliente</h2>
           <span className="text-xs text-muted-foreground">
-            {linked.data?.total ?? 0} linha(s)
+            {plural(linked.data?.total ?? 0, "linha")}
           </span>
         </div>
 
