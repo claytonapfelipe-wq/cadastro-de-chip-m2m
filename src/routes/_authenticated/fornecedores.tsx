@@ -6,12 +6,14 @@ import { useMemo, useState } from "react";
 import { Loader2, Pencil, Plus, Power, PowerOff, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import {
+  chipsPorFornecedorFn,
   listSuppliersFn,
   saveSupplierFn,
   saveSupplierStockAlertFn,
   setSupplierActiveFn,
 } from "@/lib/api/suppliers.functions";
 import { CarrierPicker } from "@/components/app/CarrierPicker";
+import { ContadorFornecedor, DetalheChipsFornecedor } from "@/components/app/ContadorFornecedor";
 import { StockAlertField } from "@/components/app/StockAlertField";
 import { setSupplierCancellationEmailFn } from "@/lib/api/suppliers.functions";
 import { can } from "@/lib/user-rules";
@@ -122,6 +124,14 @@ function FornecedoresPage() {
   const salvarAlerta = useServerFn(saveSupplierStockAlertFn);
   const salvarEmailCancelamento = useServerFn(setSupplierCancellationEmailFn);
   const q = useQuery({ queryKey: ["fornecedores"], queryFn: () => list() });
+  // Contadores de chips: vêm de uma consulta à parte para a lista de
+  // fornecedores abrir na hora, sem esperar a contagem dos chips.
+  const contar = useServerFn(chipsPorFornecedorFn);
+  const contagens = useQuery({
+    queryKey: ["fornecedores-chips"],
+    queryFn: () => contar(),
+    staleTime: 30_000,
+  });
   const [form, setForm] = useState<FormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Supplier | null>(null);
@@ -132,6 +142,10 @@ function FornecedoresPage() {
   const carriers = q.data?.carriers ?? [];
   const carrierName = useMemo(() => new Map(carriers.map((c) => [c.id, c.name])), [carriers]);
   const rows = useMemo(() => filterSuppliers(q.data?.suppliers ?? [], search), [q.data, search]);
+  const contagemDe = useMemo(
+    () => new Map((contagens.data ?? []).map((c) => [c.supplier_id, c])),
+    [contagens.data],
+  );
   const all = q.data?.suppliers ?? [];
   const stats = {
     total: all.length,
@@ -375,6 +389,7 @@ function FornecedoresPage() {
                 <TableRow>
                   <TableHead>Empresa</TableHead>
                   <TableHead>Contato</TableHead>
+                  <TableHead>Chips</TableHead>
                   <TableHead>Operadoras</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
@@ -399,6 +414,12 @@ function FornecedoresPage() {
                       <div className="text-muted-foreground">
                         {[s.phone, s.email].filter(Boolean).join(" · ") || ""}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      <ContadorFornecedor
+                        contagem={contagemDe.get(s.id)}
+                        carregando={contagens.isLoading}
+                      />
                     </TableCell>
                     <TableCell className="max-w-xs">{chips(s)}</TableCell>
                     <TableCell>
@@ -435,6 +456,10 @@ function FornecedoresPage() {
                       {s.active ? "Ativo" : "Inativo"}
                     </Badge>
                   </div>
+                  <ContadorFornecedor
+                    contagem={contagemDe.get(s.id)}
+                    carregando={contagens.isLoading}
+                  />
                   {chips(s)}
                   {actions(s)}
                 </CardContent>
@@ -449,6 +474,9 @@ function FornecedoresPage() {
           <DialogHeader>
             <DialogTitle>{form?.id ? "Editar fornecedor" : "Novo fornecedor"}</DialogTitle>
           </DialogHeader>
+          {form && form.id && (
+            <DetalheChipsFornecedor supplierId={form.id} />
+          )}
           {form && (
             <form
               className="space-y-4"
