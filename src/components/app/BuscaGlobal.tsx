@@ -24,6 +24,7 @@ const MODULOS: { label: string; to: string }[] = [
   { label: "Chips M2M", to: "/chips" },
   { label: "Estoque", to: "/estoque" },
   { label: "Cancelamentos", to: "/cancelamentos" },
+  { label: "Reativação", to: "/reativacao" },
   { label: "Fornecedores", to: "/fornecedores" },
   { label: "Clientes", to: "/clientes" },
   { label: "Revendedores", to: "/revendedores" },

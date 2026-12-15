@@ -12,6 +12,7 @@ import {
   CalendarClock,
   ClipboardCheck,
   Ban,
+  RotateCcw,
   ClipboardList,
   Cpu,
   FileSpreadsheet,
@@ -78,7 +79,7 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/estoque" | "/cancelamentos" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/estoque" | "/cancelamentos" | "/reativacao" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
   perm?: Permission;
   comingSoon?: boolean;
   /** Dentro de Configurações: some do menu para o administrador, mas o
@@ -100,6 +101,7 @@ const NAV: NavItem[] = [
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
   { label: "Estoque", group: "Operação", icon: Warehouse, to: "/estoque", perm: "chips.editar" },
   { label: "Cancelamentos", group: "Operação", icon: Ban, to: "/cancelamentos", perm: "chips.editar" },
+  { label: "Reativação", group: "Operação", icon: RotateCcw, to: "/reativacao", perm: "chips.editar" },
   { label: "Fornecedores", group: "Cadastros", icon: Truck, to: "/fornecedores", perm: "fornecedores.editar" },
   { label: "Clientes", group: "Cadastros", icon: Building2, to: "/clientes", perm: "clientes.editar" },
   { label: "Revendedores", group: "Cadastros", icon: Store, to: "/revendedores" },

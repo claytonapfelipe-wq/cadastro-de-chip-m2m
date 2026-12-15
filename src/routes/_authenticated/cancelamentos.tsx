@@ -22,6 +22,13 @@ import { formatDateTimeBR } from "@/lib/datetime";
 import { cn, plural } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Clock } from "lucide-react";
+import {
+  cancelamentosPainelFn,
+  pedidoLinhasFn,
+  linhasEmCancelamentoFn,
+} from "@/lib/api/reativacao.functions";
+import { reais } from "@/lib/dashboard-rules";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,6 +82,27 @@ function Cancelamentos() {
   const [confirmar, setConfirmar] = useState(false);
 
   const sup = useQuery({ queryKey: ["fornecedores"], queryFn: () => lista() });
+
+  const painel = useServerFn(cancelamentosPainelFn);
+  const linhasDoPedido = useServerFn(pedidoLinhasFn);
+  const emCancelamento = useServerFn(linhasEmCancelamentoFn);
+  const [pedidoAberto, setPedidoAberto] = useState<string | null>(null);
+
+  const p = useQuery({
+    queryKey: ["cancel-painel"],
+    queryFn: () => painel({}),
+    refetchInterval: 60_000,
+  });
+  const esperando = useQuery({
+    queryKey: ["linhas-em-cancelamento"],
+    queryFn: () => emCancelamento({}),
+    refetchInterval: 60_000,
+  });
+  const detalhe = useQuery({
+    queryKey: ["pedido-linhas", pedidoAberto],
+    queryFn: () => linhasDoPedido({ data: { batch: pedidoAberto! } }),
+    enabled: Boolean(pedidoAberto),
+  });
   const cand = useQuery({
     queryKey: ["cancel-candidatos", supplier, carrier, q],
     queryFn: () =>
@@ -150,6 +178,74 @@ function Cancelamentos() {
           Peça o cancelamento de várias linhas de uma vez. A linha sai na hora dos ativos e vai
           para a conferência de 72h — com o registro de quem pediu.
         </p>
+      </div>
+
+      {/* dashboard: os quatro números que o dono pediu, e mais o que ajuda a decidir */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          {
+            label: "Aguardando cancelamento",
+            valor: p.data?.aguardando_cancelamento ?? 0,
+            sub: p.data?.aguardando_prazo_vencido
+              ? `${plural(p.data.aguardando_prazo_vencido, "linha já", "linhas já")} pode conferir`
+              : "todas dentro do prazo",
+            alerta: Boolean(p.data?.aguardando_prazo_vencido),
+            cls: "text-amber-700 dark:text-amber-400",
+          },
+          {
+            label: "Canceladas",
+            valor: p.data?.canceladas ?? 0,
+            sub: p.data?.canceladas_30d
+              ? `${plural(p.data.canceladas_30d, "linha nos últimos 30 dias", "linhas nos últimos 30 dias")}`
+              : "nenhuma nos últimos 30 dias",
+            alerta: false,
+            cls: "",
+          },
+          {
+            label: "Pendentes de ativação",
+            valor: p.data?.pendentes_ativacao ?? 0,
+            sub: p.data?.pendentes_ativacao_prazo_vencido
+              ? `${plural(p.data.pendentes_ativacao_prazo_vencido, "fora do prazo", "fora do prazo")}`
+              : "todas dentro do prazo",
+            alerta: Boolean(p.data?.pendentes_ativacao_prazo_vencido),
+            cls: "text-primary",
+          },
+          {
+            label: "Disponíveis para reativar",
+            valor: p.data?.disponiveis_reativacao ?? 0,
+            sub: p.data?.reativacao_solicitada
+              ? `${plural(p.data.reativacao_solicitada, "reativação pedida", "reativações pedidas")}`
+              : "nenhuma pedida",
+            alerta: false,
+            cls: "",
+            link: true,
+          },
+        ].map(({ label, valor, sub, alerta, cls, link }) => (
+          <Card key={label} className={alerta ? "border-amber-300/70 dark:border-amber-900/50" : ""}>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className={"mt-2 text-3xl font-bold tabular-nums " + cls}>
+                {p.isPending ? "—" : valor.toLocaleString("pt-BR")}
+              </p>
+              <p
+                className={
+                  "mt-1 text-[11px] " +
+                  (alerta ? "font-semibold text-amber-700 dark:text-amber-400" : "text-muted-foreground")
+                }
+              >
+                {p.isPending ? "" : sub}
+              </p>
+              {link && valor > 0 && (
+                <a
+                  href="/reativacao"
+                  className="mt-1 inline-block text-[11px] font-semibold underline underline-offset-2"
+                >
+                  abrir reativação
+                </a>
+              )}
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* filtros */}
@@ -332,6 +428,7 @@ function Cancelamentos() {
                     <th className="p-2 text-right">Linhas</th>
                     <th className="p-2 text-right">Confirmadas</th>
                     <th className="p-2 text-right">Aguardando</th>
+                    <th className="p-2">Conferir em</th>
                     <th className="p-2">Quem pediu</th>
                     <th className="p-2">E-mail</th>
                   </tr>
@@ -354,6 +451,19 @@ function Cancelamentos() {
                         <td className="p-2 text-right tabular-nums text-amber-700 dark:text-amber-400">
                           {b.aguardando}
                         </td>
+                        <td className="p-2">
+                          {b.aguardando > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setPedidoAberto(pedidoAberto === b.id ? null : b.id)}
+                              className="text-xs font-semibold text-amber-700 underline underline-offset-2 hover:no-underline dark:text-amber-400"
+                            >
+                              {pedidoAberto === b.id ? "fechar linhas" : "ver as linhas"}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">tudo conferido</span>
+                          )}
+                        </td>
                         <td className="p-2 text-xs">{b.asked_by_name ?? "—"}</td>
                         <td className="p-2">
                           <span
@@ -371,6 +481,136 @@ function Cancelamentos() {
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* As linhas do pedido escolhido: linha, ICCID e quando conferir. */}
+          {pedidoAberto && (
+            <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+              <h3 className="mb-2 text-sm font-semibold">Linhas deste pedido</h3>
+              {detalhe.isPending ? (
+                <Skeleton className="h-24 rounded-lg" />
+              ) : !detalhe.data?.length ? (
+                <p className="text-sm text-muted-foreground">Este pedido não tem linhas.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="p-2">Linha</th>
+                        <th className="p-2">ICCID</th>
+                        <th className="p-2">Situação</th>
+                        <th className="p-2">Conferir em</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detalhe.data.map((l) => (
+                        <tr key={l.id} className="border-b last:border-0">
+                          <td className="whitespace-nowrap p-2 font-medium tabular-nums">
+                            {l.msisdn ?? "—"}
+                          </td>
+                          <td className="break-all p-2 text-xs tabular-nums">{l.iccid}</td>
+                          <td className="whitespace-nowrap p-2">
+                            <span
+                              className={
+                                "text-xs font-semibold " +
+                                (l.status === "em_cancelamento"
+                                  ? l.ja_podia_conferir
+                                    ? "text-amber-700 dark:text-amber-400"
+                                    : "text-muted-foreground"
+                                  : l.status === "cancelado"
+                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    : "text-primary")
+                              }
+                            >
+                              {l.status_label}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap p-2 text-xs">
+                            {l.status === "em_cancelamento" && l.conferir_em ? (
+                              l.ja_podia_conferir ? (
+                                <span className="font-semibold text-amber-700 dark:text-amber-400">
+                                  já pode conferir
+                                </span>
+                              ) : (
+                                formatDateTimeBR(l.conferir_em)
+                              )
+                            ) : l.conferido_em ? (
+                              formatDateTimeBR(l.conferido_em)
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Linhas aguardando o fornecedor. A maioria veio da importação, não de um
+          pedido feito pela tela — por isso aparecem aqui, com o prazo de
+          conferência de cada uma. */}
+      <Card>
+        <CardContent className="p-4">
+          <h2 className="mb-3 flex items-center gap-2 font-semibold">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            Linhas aguardando o fornecedor
+            {esperando.data?.length ? (
+              <Badge variant="secondary">{esperando.data.length}</Badge>
+            ) : null}
+          </h2>
+          {esperando.isPending ? (
+            <Skeleton className="h-24 rounded-lg" />
+          ) : !esperando.data?.length ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Nenhuma linha aguardando cancelamento.
+            </p>
+          ) : (
+            <div className="max-h-[420px] overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="sticky top-0 bg-card">
+                  <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="p-2">Linha</th>
+                    <th className="p-2">ICCID</th>
+                    <th className="p-2">Fornecedor</th>
+                    <th className="p-2">Pedido em</th>
+                    <th className="p-2">Conferir em</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {esperando.data.map((l) => (
+                    <tr key={l.id} className="border-b last:border-0">
+                      <td className="whitespace-nowrap p-2 font-medium tabular-nums">
+                        {l.msisdn ?? "—"}
+                      </td>
+                      <td className="break-all p-2 text-xs tabular-nums">{l.iccid}</td>
+                      <td className="whitespace-nowrap p-2 text-xs">
+                        {l.fornecedor}
+                        <span className="block text-muted-foreground">{l.operadora}</span>
+                      </td>
+                      <td className="whitespace-nowrap p-2 text-xs">
+                        {l.sent_at ? formatDateTimeBR(l.sent_at) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap p-2 text-xs">
+                        {l.ja_podia_conferir ? (
+                          <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            já pode conferir
+                          </span>
+                        ) : l.conferir_em ? (
+                          formatDateTimeBR(l.conferir_em)
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
