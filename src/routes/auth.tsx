@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useMarca } from "@/lib/use-marca";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: z.object({ motivo: z.string().optional() }),
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
+  const { marca } = useMarca();
   const { motivo } = Route.useSearch();
   const navigate = useNavigate();
   const login = useServerFn(loginFn);
@@ -82,7 +84,7 @@ function AuthPage() {
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: "url('/login-fundo.jpg')" }}
+        style={{ backgroundImage: `url('${marca.fundo_login ?? "/login-fundo.jpg"}')` }}
       />
       <div aria-hidden="true" className="absolute inset-0 bg-[#07070f]/35" />
 
@@ -90,8 +92,8 @@ function AuthPage() {
         {/* Lado da marca: texto ancorado embaixo, como o dono pediu. */}
         <aside className="flex flex-col justify-between p-8 lg:flex-1 lg:p-12 xl:p-16">
           <img
-            src="/carblock-logo.png"
-            alt="Carblock Rastreadores"
+            src={marca.logo_login ?? "/carblock-logo.png"}
+            alt={marca.nome_fantasia}
             width={84}
             height={84}
             className="h-[84px] w-[84px] object-contain rounded-2xl shadow-lg shadow-black/40"
@@ -107,7 +109,7 @@ function AuthPage() {
               Gerencie linhas, clientes e conferências em um único ambiente, com segurança e histórico de cada operação.
             </p>
             <p className="mt-8 text-xs uppercase tracking-[0.2em] text-white/50">
-              Uso interno · CarBlock Rastreadores
+              Uso interno · {marca.nome_fantasia}
             </p>
           </div>
         </aside>

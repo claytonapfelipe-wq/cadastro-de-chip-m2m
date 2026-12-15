@@ -471,3 +471,25 @@ export const saveServiceItemFn = createServerFn({ method: "POST" })
       return r;
     }),
   );
+
+/* ------------------------------ Marca ------------------------------------ */
+
+const marcaSchema = z.object({
+  nome_fantasia: z.string().trim().min(1).max(60),
+  subtitulo: z.string().trim().max(60),
+  cor_primaria: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Cor inválida."),
+  cor_menu: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Cor inválida."),
+  logo_interno: z.string().trim().max(2048).nullable(),
+  logo_login: z.string().trim().max(2048).nullable(),
+  fundo_login: z.string().trim().max(2048).nullable(),
+  favicon: z.string().trim().max(2048).nullable(),
+});
+
+export const saveMarcaFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof marcaSchema>) => marcaSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./settings.server")).saveMarca(context.supabase, data),
+    ),
+  );
