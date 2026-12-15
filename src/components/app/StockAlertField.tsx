@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Loader2, TriangleAlert } from "lucide-react";
+import { BellOff, BellRing, Check, Loader2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { saveStockMinFn, stockBoardFn } from "@/lib/api/suppliers.functions";
+import { saveNoNewOrdersFn, saveStockMinFn, stockBoardFn } from "@/lib/api/suppliers.functions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,7 @@ export function StockAlertField({
 }) {
   const qc = useQueryClient();
   const salvar = useServerFn(saveStockMinFn);
+  const semPedidoFn = useServerFn(saveNoNewOrdersFn);
   const board = useServerFn(stockBoardFn);
   const [porOperadora, setPorOperadora] = useState<Record<string, string>>({});
   const [aberto, setAberto] = useState(false);
@@ -66,6 +67,28 @@ export function StockAlertField({
       toast.success("Mínimo da operadora salvo.");
       void qc.invalidateQueries({ queryKey: ["stock-board"] });
       void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
+  });
+
+  const semPedido = useMutation({
+    mutationFn: (v: { carrier_id: string | null; no_new_orders: boolean }) =>
+      semPedidoFn({
+        data: {
+          supplier_id: supplierId!,
+          carrier_id: v.carrier_id,
+          no_new_orders: v.no_new_orders,
+        },
+      }),
+    onSuccess: (_r, v) => {
+      toast.success(
+        v.no_new_orders
+          ? "Pronto: esta linha não pede mais reposição."
+          : "Esta linha voltou a pedir reposição.",
+      );
+      void qc.invalidateQueries({ queryKey: ["stock-board"] });
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+      void qc.invalidateQueries({ queryKey: ["fornecedores"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
   });
@@ -187,12 +210,42 @@ export function StockAlertField({
                             <Check className="h-3.5 w-3.5" />
                           )}
                         </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={p.nao_pedir ? "secondary" : "ghost"}
+                          className="text-[11px]"
+                          disabled={semPedido.isPending || !p.carrier_id}
+                          onClick={() =>
+                            semPedido.mutate({
+                              carrier_id: p.carrier_id,
+                              no_new_orders: !p.nao_pedir,
+                            })
+                          }
+                          title={
+                            p.nao_pedir
+                              ? "Esta linha voltou a ser comprada: avisar quando o estoque cair"
+                              : "Não compramos mais esta linha: parar de avisar estoque baixo"
+                          }
+                        >
+                          {p.nao_pedir ? (
+                            <>
+                              <BellRing className="mr-1 h-3.5 w-3.5" /> Voltar a pedir
+                            </>
+                          ) : (
+                            <>
+                              <BellOff className="mr-1 h-3.5 w-3.5" /> Não pedir mais
+                            </>
+                          )}
+                        </Button>
                       </div>
                     );
                   })}
                   <p className="text-[11px] text-muted-foreground">
                     Salvar aqui é imediato e vale só para esta operadora. Em branco mantém o
-                    mínimo do fornecedor.
+                    mínimo do fornecedor. <b>Não pedir mais</b> serve para linha que a CarBlock não
+                    compra há tempos: ela para de aparecer como estoque zerado, mas os chips que
+                    existem continuam contando normalmente.
                   </p>
                 </div>
               )}
