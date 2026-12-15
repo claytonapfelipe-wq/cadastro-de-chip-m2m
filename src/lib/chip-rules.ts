@@ -170,6 +170,8 @@ export const chipFilterSchema = z.object({
   carrier: z.string().default(""),
   supplier: z.string().default(""),
   grace: z.enum(["todos", "no_prazo", "proxima", "vencida"]).default("todos"),
+  /** Só os chips sem IMEI: é o que falta para completar o cadastro. */
+  sem_imei: z.enum(["", "true"]).default(""),
   sort: z.enum(["atualizado", "linha", "iccid", "limite", "compra"]).default("atualizado"),
   page: z.number().int().min(0).max(100000).default(0),
 });

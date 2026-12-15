@@ -30,6 +30,7 @@ import {
 } from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
 import { Card, CardContent } from "@/components/ui/card";
+import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -184,32 +185,28 @@ export function Tarefas() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Operação
-          </p>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight">Tarefas do dia</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            O quadro é da equipe: qualquer um pode assumir e concluir. O sistema registra quem fez.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => mSync.mutate()} disabled={mSync.isPending}>
-            {mSync.isPending ? "Gerando…" : "Gerar tarefas de hoje"}
-          </Button>
-          <Button variant="outline" asChild>
-            <Link to="/agenda">
-              <CalendarClock className="mr-1.5 h-4 w-4" /> Minha agenda
-            </Link>
-          </Button>
-          {q.data?.is_admin && (
-            <Button onClick={() => setNova(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Nova tarefa
+      <CabecalhoTela
+        rotulo="Operação"
+        titulo="Tarefas do dia"
+        descricao="O quadro é da equipe: qualquer um pode assumir e concluir. O sistema registra quem fez — nada fica sem responsável."
+        acoes={
+          <>
+            <Button variant="outline" onClick={() => mSync.mutate()} disabled={mSync.isPending}>
+              {mSync.isPending ? "Gerando…" : "Gerar tarefas de hoje"}
             </Button>
-          )}
-        </div>
-      </div>
+            <Button variant="outline" asChild>
+              <Link to="/agenda">
+                <CalendarClock className="mr-1.5 h-4 w-4" /> Minha agenda
+              </Link>
+            </Button>
+            {q.data?.is_admin && (
+              <Button onClick={() => setNova(true)}>
+                <Plus className="mr-1.5 h-4 w-4" /> Nova tarefa
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {jornada.data && !jornada.data.pode_gerar_tarefa && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

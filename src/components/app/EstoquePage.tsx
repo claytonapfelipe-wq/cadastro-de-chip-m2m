@@ -32,6 +32,7 @@ import {
 } from "@/lib/stock-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { chipFilterSchema } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -355,22 +356,21 @@ export function PainelEstoque() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Estoque de chips</h1>
-          <p className="text-sm text-muted-foreground">
-            Uma linha por fornecedor e operadora. Conta só o que serve para vender.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setMostrarOk((v) => !v)}>
-            {mostrarOk ? "Ocultar os em dia" : "Mostrar todos"}
-          </Button>
-          <Button variant="outline" size="icon" onClick={() => q.refetch()} title="Atualizar">
-            <RefreshCw className={cn("h-4 w-4", q.isFetching && "animate-spin")} />
-          </Button>
-        </div>
-      </div>
+      <CabecalhoTela
+        rotulo="Operação"
+        titulo="Estoque"
+        descricao="Uma linha por fornecedor e operadora. Conta só o que serve para vender — ativas e aguardando ativação, sem cliente e sem revendedor."
+        acoes={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setMostrarOk((v) => !v)}>
+              {mostrarOk ? "Ocultar os em dia" : "Mostrar todos"}
+            </Button>
+            <Button variant="outline" size="icon" onClick={() => q.refetch()} title="Atualizar">
+              <RefreshCw className={cn("h-4 w-4", q.isFetching && "animate-spin")} />
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cartoes.map(({ t, v, c, I, a }) => (
