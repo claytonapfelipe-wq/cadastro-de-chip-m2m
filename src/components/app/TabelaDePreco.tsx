@@ -31,6 +31,8 @@ type Tabela = {
   chip_unit_cents: number;
   chip_cost_cents: number;
   cancellation_fee_cents: number;
+  /** Cobrança da operadora por linha reativada (pedido do dono: R$ 10,00). */
+  reactivation_fee_cents: number;
   base_vehicles: number;
   base_cents: number;
   revision: number;
@@ -197,6 +199,20 @@ export function TabelaDePreco() {
               />
               <p className="text-xs text-muted-foreground">
                 Cobrada pela operadora a cada cancelamento. Substituição de linha não cobra.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="tp-reativ">Taxa de reativação</Label>
+              <Input
+                id="tp-reativ"
+                type="number"
+                min={0}
+                step="0.01"
+                value={reais(tabela.reactivation_fee_cents)}
+                onChange={(e) => set("reactivation_fee_cents", centavos(e.target.value))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Cobrada pela operadora a cada linha religada. É diferente da taxa de cancelamento.
               </p>
             </div>
           </div>

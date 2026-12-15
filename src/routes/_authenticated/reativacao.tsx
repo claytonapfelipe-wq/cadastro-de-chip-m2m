@@ -83,7 +83,7 @@ function paraChipRow(l: LinhaReativavel): ChipRow {
   };
 }
 
-function ReativacaoPage() {
+export function ReativacaoPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const lista = useServerFn(linhasParaReativarFn);
@@ -215,9 +215,14 @@ function ReativacaoPage() {
                     ) : (
                       <Badge variant="secondary">Cancelada</Badge>
                     )}
-                    {l.exit_kind === "cancelamento" && (
-                      <span className="text-xs text-amber-700 dark:text-amber-400">
-                        {reais(l.cancellation_fee_cents)} de taxa
+                    {l.exit_kind === "cancelamento" && l.cancellation_fee_cents > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        {reais(l.cancellation_fee_cents)} de cancelamento
+                      </span>
+                    )}
+                    {l.reactivation_fee_cents > 0 && (
+                      <span className="text-xs text-emerald-700 dark:text-emerald-400">
+                        {reais(l.reactivation_fee_cents)} de reativação
                       </span>
                     )}
                   </div>
