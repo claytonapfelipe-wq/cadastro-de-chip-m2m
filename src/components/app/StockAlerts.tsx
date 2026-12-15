@@ -318,14 +318,21 @@ export function StockAlertBell() {
           {/* No celular, o painel toma a tela toda: antes ele abria pequeno,
               ancorado no sino, e só metade cabia.
               Vai por portal porque o cabeçalho tem desfoque de fundo, e isso
-              prendia o "fixed" ao cabeçalho em vez de à tela. */}
+              prendia o "fixed" ao cabeçalho em vez de à tela.
+              O fundo escurecido também vale no computador: é ele que recebe o
+              clique fora do painel (ver o handler abaixo). */}
           <div
-            className="fixed inset-0 z-[45] bg-black/40 sm:hidden"
+            className="fixed inset-0 z-[45] bg-black/20 sm:bg-transparent"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
+          {/* O painel é SEMPRE `fixed` e posicionado por conta própria.
+              Antes ele era `sm:absolute sm:right-0 sm:top-full`: fora do
+              fluxo do cabeçalho, o `top-100%` media contra um pai de altura
+              zero e o painel caía 633px abaixo do topo da tela — abria, mas
+              fora da vista. Medido no navegador antes e depois da correção. */}
           <div
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] w-full flex-col rounded-t-2xl border bg-card p-4 shadow-2xl sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[80vh] sm:w-[min(26rem,calc(100vw-2rem))] sm:rounded-lg sm:p-3"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] w-full flex-col rounded-t-2xl border bg-card p-4 shadow-2xl sm:inset-auto sm:right-4 sm:top-[4.25rem] sm:max-h-[80vh] sm:w-[min(26rem,calc(100vw-2rem))] sm:rounded-lg sm:p-3"
             role="dialog"
             aria-modal="true"
             aria-label="Central de alertas"
