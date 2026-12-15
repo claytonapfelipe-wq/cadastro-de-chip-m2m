@@ -35,6 +35,9 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
       iccid: string | null;
       msisdn: string | null;
       carrier_name: string | null;
+      /** 'sistema:...' quando é uma pendência que o próprio sistema criou. */
+      source_key: string | null;
+      personal: boolean;
     }[];
     counts: {
       pendentes: number;
@@ -42,6 +45,7 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
       hoje: number;
       comigo: number;
       sem_dono: number;
+      do_sistema: number;
       concluidas_hoje: number;
     };
     is_admin: boolean;

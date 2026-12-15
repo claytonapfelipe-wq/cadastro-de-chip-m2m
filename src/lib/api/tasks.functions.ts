@@ -4,7 +4,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { safeOperation } from "./customers.functions";
 
 export const taskFilterSchema = z.object({
-  situacao: z.enum(["abertas", "concluidas", "todas", "minhas"]).default("abertas"),
+  situacao: z
+    .enum(["abertas", "concluidas", "todas", "minhas", "sistema"])
+    .default("abertas"),
 });
 
 export const myTasksFn = createServerFn({ method: "GET" })
@@ -197,4 +199,31 @@ export const confirmTaskResultFn = createServerFn({ method: "POST" })
     safeOperation(async () =>
       (await import("./tasks.server")).confirmTaskResult(context.supabase, context.userId, data),
     ),
+  );
+
+/**
+ * Recalcula as pendências do próprio sistema (valor de venda faltando, IMEI,
+ * CPF…) e as coloca no quadro de Tarefas, sem dono, para qualquer um pegar.
+ *
+ * Idempotente: rodar de novo só atualiza o texto das que já estão abertas.
+ */
+export const gerarPendenciasFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("gerar_tarefas_pendentes" as never, {
+        p_actor: context.userId,
+      } as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        criadas: number;
+        atualizadas: number;
+        fechadas: number;
+        sem_venda: number;
+        sem_imei: number;
+        imei_repetido: number;
+        prazo_vencido: number;
+        sem_cpf: string | null;
+      };
+    }),
   );
