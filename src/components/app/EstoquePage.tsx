@@ -174,8 +174,14 @@ function LinhaEstoque({ par }: { par: StockPair }) {
 
           <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
             <span className="tabular-nums">
-              <strong className="text-base">{par.estoque}</strong>{" "}
-              <span className="text-muted-foreground">de {par.minimo} (mínimo)</span>
+              <strong className="text-base">{par.estoque}</strong>
+              {/* Sem mínimo definido, "de 0 (mínimo)" não informa nada —
+                  diz só quantas linhas existem. */}
+              {par.minimo > 0 ? (
+                <span className="text-muted-foreground"> de {par.minimo} (mínimo)</span>
+              ) : (
+                <span className="text-muted-foreground"> {par.estoque === 1 ? "linha" : "linhas"}</span>
+              )}
             </span>
             <span className="text-emerald-700 dark:text-emerald-400">
               {par.disponiveis} prontas
@@ -194,11 +200,20 @@ function LinhaEstoque({ par }: { par: StockPair }) {
             <Barra par={par} />
           </div>
 
-          {par.falta > 0 && (
-            <p className="mt-1.5 text-xs text-red-700 dark:text-red-400">
-              Falta {par.falta} para o mínimo · sugerido comprar{" "}
-              <strong>{par.sugestao_pedido}</strong>
+          {/* Linha marcada como "não pedimos mais" não pode mandar comprar.
+              Antes ela dizia "Falta 10 · sugerido comprar 20" com o selo SEM
+              NOVOS PEDIDOS ao lado: uma instrução contradizendo a outra. */}
+          {par.nao_pedir ? (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Não compramos mais esta linha — o aviso de estoque está desligado.
             </p>
+          ) : (
+            par.falta > 0 && (
+              <p className="mt-1.5 text-xs text-red-700 dark:text-red-400">
+                Falta {plural(par.falta, "linha")} para o mínimo · sugerido comprar{" "}
+                <strong>{par.sugestao_pedido}</strong>
+              </p>
+            )
           )}
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -227,15 +242,20 @@ function LinhaEstoque({ par }: { par: StockPair }) {
         </div>
 
         <div className="flex shrink-0 flex-col gap-1.5">
-          <Button
-            size="sm"
-            onClick={() => pedido.mutate()}
-            disabled={pedido.isPending}
-            title="Registra o pedido e pausa o aviso por 5 dias úteis"
-          >
-            <PackagePlus className="mr-1.5 h-4 w-4" />
-            {pedido.isPending ? "Registrando…" : "Pedido feito"}
-          </Button>
+          {/* Numa linha sem pedidos, "Pedido feito" pediria reposição de algo
+              que a CarBlock decidiu não comprar mais. Some, e fica só a opção
+              de voltar atrás. */}
+          {!par.nao_pedir && (
+            <Button
+              size="sm"
+              onClick={() => pedido.mutate()}
+              disabled={pedido.isPending}
+              title="Registra o pedido e pausa o aviso por 5 dias úteis"
+            >
+              <PackagePlus className="mr-1.5 h-4 w-4" />
+              {pedido.isPending ? "Registrando…" : "Pedido feito"}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -348,10 +368,17 @@ export function PainelEstoque() {
   ];
 
   const grupos = agruparPorFornecedor(q.data.rows)
-    .map((g) => ({
-      ...g,
-      pares: mostrarOk ? g.pares : g.pares.filter((p) => p.situacao !== "ok"),
-    }))
+    .map((g) => {
+      const visiveis = mostrarOk ? g.pares : g.pares.filter((p) => p.situacao !== "ok");
+      return {
+        ...g,
+        pares: visiveis,
+        // Quantas operadoras ficaram escondidas por estarem em dia. Sem isso o
+        // selo dizia "1 operadora" para um fornecedor que tem duas, e a pessoa
+        // pensava que a outra tinha desaparecido do sistema.
+        ocultas: g.pares.length - visiveis.length,
+      };
+    })
     .filter((g) => g.pares.length > 0);
 
   return (
@@ -424,6 +451,12 @@ export function PainelEstoque() {
                 <Badge variant="outline" className="text-[10px]">
                   {plural(g.pares.length, "operadora")}
                 </Badge>
+                {g.ocultas > 0 && (
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                    + {plural(g.ocultas, "em dia", "em dia")} oculta
+                    {g.ocultas === 1 ? "" : "s"}
+                  </span>
+                )}
               </div>
               <div className="space-y-2">
                 {g.pares.map((p) => (
