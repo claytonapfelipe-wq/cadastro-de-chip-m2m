@@ -112,7 +112,7 @@ export function textoPedido(p: StockPair): string {
   const qtd = Math.max(p.sugestao_pedido, 1);
   const quem = p.contact_name ? ` ${p.contact_name.split(" ")[0]}` : "";
   return (
-    `Olá${quem}! Preciso de ${qtd} linha(s) ${p.carrier_name} ` +
+    `Olá${quem}! Preciso de ${qtd} ${qtd === 1 ? "linha" : "linhas"} ${p.carrier_name} ` +
     `da ${p.supplier_name}. Hoje temos ${p.estoque} em estoque. ` +
     `Pode confirmar disponibilidade e prazo?`
   );

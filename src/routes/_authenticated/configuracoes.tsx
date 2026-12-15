@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -490,7 +491,7 @@ function AbaEmail({ value }: { value: Settings["email"] }) {
     onSuccess: (r) =>
       setMsg(
         r.enviadas
-          ? `Resumo do dia enviado para ${r.enviadas} colaborador(es).`
+          ? `Resumo do dia enviado para ${plural(r.enviadas, "colaborador", "colaboradores")}.`
           : r.motivo ?? "Nada a enviar agora.",
       ),
     onError: (e: Error) => setMsg(e.message),
@@ -648,7 +649,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
           <CardTitle className="text-base">Aparelhos cadastrados</CardTitle>
           <CardDescription>
             Cada celular ou computador que autorizou receber avisos.{" "}
-            {q.data ? `${q.data.filter((d) => d.active).length} ativo(s)` : ""}
+            {q.data ? plural(q.data.filter((d) => d.active).length, "ativo") : ""}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -725,7 +726,7 @@ function CartaoTestePush() {
     onSuccess: (r) =>
       setMsg(
         r.enviados
-          ? `Teste enviado para ${r.enviados} de ${r.total} aparelho(s). Confira o celular.`
+          ? `Teste enviado para ${r.enviados} de ${r.total} aparelhos. Confira o celular.`
           : "O Firebase não entregou o teste. Confira se o aparelho ainda está autorizado.",
       ),
     onError: (e: Error) => setMsg(e.message),
@@ -760,7 +761,7 @@ function CartaoTestePush() {
                 </span>
               )}
               <span className="text-xs text-muted-foreground">
-                {q.data.aparelhos} aparelho(s) autorizado(s)
+                {plural(q.data.aparelhos, "aparelho autorizado", "aparelhos autorizados")}
               </span>
             </div>
 

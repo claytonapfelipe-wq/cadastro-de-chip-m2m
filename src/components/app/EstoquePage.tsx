@@ -31,7 +31,7 @@ import {
   type StockPair,
 } from "@/lib/stock-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { chipFilterSchema } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
       pedir({ data: { alert_key: par.alert_key, quantity: par.sugestao_pedido, note: null } }),
     onSuccess: (r: { quantity: number; carrier_name: string | null }) => {
       toast.success(
-        `Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}. ` +
+        `Pedido registrado: ${plural(r.quantity, "linha")} de ${r.carrier_name ?? "chip"}. ` +
           "O aviso de estoque fica pausado por 5 dias úteis.",
       );
       atualizar();
@@ -396,7 +396,7 @@ export function PainelEstoque() {
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
             <strong>{r.abaixo}</strong> combinação(ões) de fornecedor e operadora no mínimo ou
-            abaixo{r.zerados > 0 ? `, sendo ${r.zerados} zerada(s)` : ""}.
+            abaixo{r.zerados > 0 ? `, sendo ${r.zerados} ${r.zerados === 1 ? "zerada" : "zeradas"}` : ""}.
           </AlertDescription>
         </Alert>
       )}
@@ -422,7 +422,7 @@ export function PainelEstoque() {
                   <span className="text-xs text-muted-foreground">contato: {g.contato}</span>
                 )}
                 <Badge variant="outline" className="text-[10px]">
-                  {g.pares.length} operadora(s)
+                  {plural(g.pares.length, "operadora")}
                 </Badge>
               </div>
               <div className="space-y-2">

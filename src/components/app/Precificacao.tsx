@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -72,7 +73,7 @@ export function PrecificacaoDeLinhas() {
       toast.success(
         r.linhas === 0
           ? "Nenhuma linha entrou no filtro. Confira o recorte escolhido."
-          : `Valores aplicados em ${r.linhas} linha(s).`,
+          : `Valores aplicados em ${plural(r.linhas, "linha")}.`,
       );
       qc.invalidateQueries({ queryKey: ["chips-sem-valor"] });
       qc.invalidateQueries({ queryKey: ["chip-finance"] });

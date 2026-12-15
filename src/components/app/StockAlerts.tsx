@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -54,7 +55,7 @@ export function useAlerts() {
   const pedidoFeito = useMutation({
     mutationFn: (key: string) => pedir({ data: { alert_key: key, quantity: null, note: null } }),
     onSuccess: (r: { quantity: number; carrier_name: string | null }) => {
-      toast.success(`Pedido registrado: ${r.quantity} linha(s) de ${r.carrier_name ?? "chip"}.`);
+      toast.success(`Pedido registrado: ${plural(r.quantity, "linha")} de ${r.carrier_name ?? "chip"}.`);
       recarregar();
     },
     onError: (e) =>
@@ -540,7 +541,7 @@ export function StockAlerts() {
       <AlertTriangle className="h-4 w-4" />
       <AlertTitle>
         {alerts.length === 1 ? "1 alerta pendente" : `${alerts.length} alertas pendentes`}
-        {criticos > 0 ? ` · ${criticos} crítico(s)` : ""}
+        {criticos > 0 ? ` · ${plural(criticos, "crítico", "críticos")}` : ""}
       </AlertTitle>
       <AlertDescription>
         <ul className="mt-1 space-y-1">

@@ -21,7 +21,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { detalheFornecedorFn } from "@/lib/api/suppliers.functions";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import type { ContagemFornecedor } from "@/lib/api/suppliers.server";
 
 /** Situação do chip, como a tela de Chips chama. */
@@ -85,7 +85,7 @@ function Numero({
         supplier: supplierId,
         ...(item.situacao ? { status: item.situacao } : {}),
       }}
-      title={`Ver ${item.rotulo.toLowerCase()} de ${item.valor} chip(s)`}
+      title={`Ver ${plural(item.valor, "chip")} em ${item.rotulo.toLowerCase()}`}
       className="group block rounded-md px-1 py-0.5 text-center transition-colors hover:bg-accent"
     >
       {conteudo}

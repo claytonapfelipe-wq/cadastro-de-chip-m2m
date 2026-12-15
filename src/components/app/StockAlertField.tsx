@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -148,7 +149,7 @@ export function StockAlertField({
                 <TriangleAlert className="h-4 w-4 text-amber-500" />
                 Mínimo diferente por operadora
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {aberto ? "ocultar" : `${doFornecedor.length} operadora(s)`}
+                  {aberto ? "ocultar" : plural(doFornecedor.length, "operadora")}
                 </span>
               </button>
 
@@ -172,7 +173,7 @@ export function StockAlertField({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{p.carrier_name}</p>
                           <p className="text-[11px] text-muted-foreground">
-                            hoje: {p.estoque} linha(s)
+                            hoje: {plural(p.estoque, "linha")}
                             {p.minimo_herdado ? " · usa o mínimo do fornecedor" : " · mínimo próprio"}
                           </p>
                         </div>

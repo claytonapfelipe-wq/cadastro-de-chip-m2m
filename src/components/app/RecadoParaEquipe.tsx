@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -80,7 +81,7 @@ export function RecadoParaEquipe() {
       const partes = [`Mensagem enviada para ${r.recebedores} pessoa(s).`];
       if (r.push) {
         partes.push(
-          `Celular: ${r.push.enviados} aparelho(s) receberam${r.push.falhas ? `, ${r.push.falhas.quantidade} falharam` : ""}.`,
+          `Celular: ${plural(r.push.enviados, "aparelho")} receberam${r.push.falhas ? `, ${r.push.falhas.quantidade} falharam` : ""}.`,
         );
       }
       if (r.aviso_push) partes.push(r.aviso_push);

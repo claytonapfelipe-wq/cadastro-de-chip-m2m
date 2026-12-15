@@ -13,6 +13,7 @@ import { CustomerForm, CustomerDetails } from "@/components/app/CustomerDialogs"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { plural } from "@/lib/utils";
 import {
   Table,
   TableHeader,
@@ -178,7 +179,7 @@ function CustomersPage() {
           </SelectContent>
         </Select>
       </div>
-      <p className="text-sm text-muted-foreground">{q.data.total} cliente(s)</p>
+      <p className="text-sm text-muted-foreground">{plural(q.data.total, "cliente")}</p>
       {!q.data.rows.length && (
         <p className="border-y py-12 text-center text-muted-foreground">
           Nenhum cliente encontrado. Use Novo cliente para cadastrar ou ajuste os filtros.
@@ -221,7 +222,8 @@ function CustomersPage() {
             <div className="break-all text-sm text-muted-foreground">
               {c.document} · {c.email}
               <br />
-              {c.phone} · {c.chip_count} linha(s) · {c.active ? "Ativo" : "Inativo"}
+              {c.phone} · {c.chip_count} {c.chip_count === 1 ? "linha" : "linhas"} ·{" "}
+              {c.active ? "Ativo" : "Inativo"}
             </div>
             <div className="mt-2">{actions(c)}</div>
           </div>

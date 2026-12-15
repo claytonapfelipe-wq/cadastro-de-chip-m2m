@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -460,7 +461,7 @@ function PainelSincronizacao() {
                 role="alert"
                 className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
               >
-                {q.data.resumo.sem_papel} colaborador(es) ativo(s) sem papel definido — não recebem
+                {plural(q.data.resumo.sem_papel, "colaborador ativo", "colaboradores ativos")} sem papel definido — não recebem
                 avisos até o papel ser atribuído.
               </div>
             )}
@@ -494,7 +495,7 @@ function PainelSincronizacao() {
                           )}
                         </td>
                         <td className="p-2 text-muted-foreground">
-                          {c.aparelhos > 0 ? c.aparelhos + " aparelho(s)" : "nenhum ainda"}
+                          {c.aparelhos > 0 ? plural(c.aparelhos, "aparelho") : "nenhum ainda"}
                         </td>
                       </tr>
                     ))}

@@ -19,7 +19,7 @@ import {
 } from "@/lib/api/suppliers.functions";
 import { listSuppliersFn } from "@/lib/api/suppliers.functions";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -126,7 +126,7 @@ function Cancelamentos() {
       }),
     onSuccess: (r) => {
       toast.success(
-        `${r.linhas} linha(s) enviadas para cancelamento${
+        `${plural(r.linhas, "linha enviada", "linhas enviadas")} para cancelamento${
           r.email_status === "na_fila" ? " — e-mail enviado ao fornecedor." : "."
         }`,
       );
@@ -383,7 +383,7 @@ function Cancelamentos() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              Cancelar {marcados.size} linha(s) de {selecionadas[0]?.supplier_name ?? "—"}?
+              Cancelar {plural(marcados.size, "linha")} de {selecionadas[0]?.supplier_name ?? "—"}?
             </DialogTitle>
             <DialogDescription>
               As linhas saem agora dos ativos e entram na conferência de 72 horas. O pedido fica
