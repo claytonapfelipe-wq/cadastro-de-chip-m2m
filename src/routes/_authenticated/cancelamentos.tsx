@@ -242,7 +242,7 @@ function Cancelamentos() {
                 onClick={() => setConfirmar(true)}
               >
                 <Send className="mr-1.5 h-4 w-4" />
-                Cancelar {marcados.size > 0 ? `${marcados.size} ` : ""}selecionada(s)
+                Cancelar {marcados.size > 0 ? plural(marcados.size, "selecionada", "selecionadas") : "nenhuma selecionada"}
               </Button>
             </div>
           </div>

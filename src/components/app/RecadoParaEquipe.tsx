@@ -78,7 +78,7 @@ export function RecadoParaEquipe() {
         },
       }),
     onSuccess: (r) => {
-      const partes = [`Mensagem enviada para ${r.recebedores} pessoa(s).`];
+      const partes = [`Mensagem enviada para ${plural(r.recebedores, "pessoa")}.`];
       if (r.push) {
         partes.push(
           `Celular: ${plural(r.push.enviados, "aparelho")} receberam${r.push.falhas ? `, ${r.push.falhas.quantidade} falharam` : ""}.`,
@@ -86,7 +86,7 @@ export function RecadoParaEquipe() {
       }
       if (r.aviso_push) partes.push(r.aviso_push);
       if (r.sem_aparelho) {
-        partes.push(`${r.sem_aparelho} pessoa(s) ainda não autorizou o celular.`);
+        partes.push(`${plural(r.sem_aparelho, "pessoa")} ainda não autorizou o celular.`);
       }
       if (canais.includes("email")) partes.push("E-mail: entrou na fila de envio.");
       setResultado(partes.join(" "));
@@ -130,7 +130,8 @@ export function RecadoParaEquipe() {
       <CardContent className="space-y-4">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Users className="h-3.5 w-3.5" />
-          {pessoas} pessoa(s) ativa(s) vão receber · {celulares} celular(es) autorizado(s)
+          {plural(pessoas, "pessoa ativa", "pessoas ativas")} vão receber ·{" "}
+          {plural(celulares, "celular autorizado", "celulares autorizados")}
         </p>
 
         <div className="space-y-1.5">

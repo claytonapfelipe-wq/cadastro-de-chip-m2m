@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -287,7 +288,7 @@ export function Tarefas() {
         {!q.isPending && n("concluidas_hoje") > 0 && (
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-green-600" />
-            {n("concluidas_hoje")} concluída(s) hoje pela equipe
+            {plural(n("concluidas_hoje"), "concluída", "concluídas")} hoje pela equipe
           </span>
         )}
       </div>
