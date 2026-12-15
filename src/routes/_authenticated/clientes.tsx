@@ -4,7 +4,10 @@ import { queryOptions, useSuspenseQuery, useMutation, useQueryClient } from "@ta
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Plus, History, Pencil, Power } from "lucide-react";
-import { customersFn, customerActiveFn } from "@/lib/api/customers.functions";
+import { customersFn, customerActiveFn, clientesResumoFn } from "@/lib/api/customers.functions";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { CabecalhoTela, CartaoNumero } from "@/components/app/CabecalhoTela";
 import { customerFilter, type Customer } from "@/lib/customer-rules";
 import { CustomerForm, CustomerDetails } from "@/components/app/CustomerDialogs";
 import { Button } from "@/components/ui/button";
@@ -63,6 +66,12 @@ function CustomersPage() {
     qc = useQueryClient(),
     q = useSuspenseQuery(query(f)),
     act = useServerFn(customerActiveFn);
+  const resumoFn = useServerFn(clientesResumoFn);
+  const resumo = useQuery({
+    queryKey: ["clientes-resumo"],
+    queryFn: () => resumoFn(),
+    staleTime: 30_000,
+  });
   const [form, setForm] = useState<{ initial: Customer | null } | null>(null),
     [details, setDetails] = useState<Customer | null>(null),
     [confirm, setConfirm] = useState<Customer | null>(null);
@@ -120,13 +129,25 @@ function CustomersPage() {
   );
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap justify-between gap-3">
-        <h1 className="text-2xl font-bold">Clientes</h1>
-<ExportDialog module="clientes" filter={f}/> 
-        <Button onClick={() => setForm({ initial: null })}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo cliente
-        </Button>
+      <CabecalhoTela
+        rotulo="Cadastros"
+        titulo="Clientes"
+        descricao="Pessoas e empresas que têm rastreador com chip da CarBlock. O CPF/CNPJ é o que liga o cliente ao chip."
+        acoes={
+          <>
+            <ExportDialog module="clientes" filter={f} />
+            <Button onClick={() => setForm({ initial: null })}>
+              <Plus className="mr-2 h-4 w-4" />
+              Novo cliente
+            </Button>
+          </>
+        }
+      />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <CartaoNumero rotulo="Clientes" valor={resumo.data?.total} nota="cadastrados" carregando={resumo.isLoading} />
+        <CartaoNumero rotulo="Com rastreador" valor={resumo.data?.com_chip} nota="têm chip vinculado" destaque="bom" carregando={resumo.isLoading} />
+        <CartaoNumero rotulo="Sem linha" valor={resumo.data?.sem_chip} nota="nenhum chip vinculado" destaque="atencao" carregando={resumo.isLoading} />
+        <CartaoNumero rotulo="Novos este mês" valor={resumo.data?.novos_mes} nota="desde o dia 1" carregando={resumo.isLoading} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Input

@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/suppliers.functions";
 import { CarrierPicker } from "@/components/app/CarrierPicker";
 import { ContadorFornecedor, DetalheChipsFornecedor } from "@/components/app/ContadorFornecedor";
+import { CabecalhoTela, CartaoNumero } from "@/components/app/CabecalhoTela";
 import { StockAlertField } from "@/components/app/StockAlertField";
 import { setSupplierCancellationEmailFn } from "@/lib/api/suppliers.functions";
 import { can } from "@/lib/user-rules";
@@ -259,35 +260,25 @@ function FornecedoresPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">Fornecedores</h1>
-          <ExportDialog module="fornecedores" filter={search} />
-          <p className="text-sm text-muted-foreground">
-            Fornecedores de chips e as operadoras/MVNOs que cada um atende.
-          </p>
-        </div>
-        <Button onClick={() => open(EMPTY)} className="shrink-0">
-          <Plus className="mr-1.5 h-4 w-4" /> Novo fornecedor
-        </Button>
-      </div>
+      <CabecalhoTela
+        rotulo="Cadastros"
+        titulo="Fornecedores"
+        descricao="Quem vende as linhas para a CarBlock, com contato e a contagem de chips de cada um. O estoque mínimo avisa quando a linha está acabando."
+        acoes={
+          <>
+            <ExportDialog module="fornecedores" filter={search} />
+            <Button onClick={() => open(EMPTY)} className="shrink-0">
+              <Plus className="mr-1.5 h-4 w-4" /> Novo fornecedor
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ["Total", stats.total],
-          ["Ativos", stats.ativos],
-          ["Inativos", stats.inativos],
-          ["Operadoras ativas", stats.operadoras],
-        ].map(([l, v]) => (
-          <Card key={l}>
-            <CardContent className="p-4">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {l}
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">{q.isLoading ? "—" : v}</div>
-            </CardContent>
-          </Card>
-        ))}
+        <CartaoNumero rotulo="Fornecedores" valor={stats.total} carregando={q.isLoading} />
+        <CartaoNumero rotulo="Ativos" valor={stats.ativos} destaque="bom" carregando={q.isLoading} />
+        <CartaoNumero rotulo="Inativos" valor={stats.inativos} carregando={q.isLoading} />
+        <CartaoNumero rotulo="Operadoras ativas" valor={stats.operadoras} carregando={q.isLoading} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_200px_190px]">

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { listChipsFn, chipOptionsFn } from "@/lib/api/chips.functions";
 import { ChipsOverview } from "@/components/app/ChipsOverview";
+import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { ChipFormDialog, ChipActionDialog, ChipHistoryDialog, ChipDiscardDialog, ChipRevertDialog } from "@/components/app/ChipDialogs";
 import {
   CHIP_LABELS,
@@ -262,26 +263,32 @@ function ChipsPage() {
   }
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Chips M2M</h1>
-        <div className="flex gap-2">
-<Button variant="outline" asChild><Link to="/importacao">Importar</Link></Button>
-          <ExportDialog module="chips" filter={filter} xlsxOnly/> 
-          <Button
-            variant="outline"
-            size="icon"
-            title="Atualizar chips"
-            aria-label="Atualizar chips"
-            onClick={refresh}
-          >
-            <RefreshCw className={`h-4 w-4 ${q.isFetching ? "animate-spin" : ""}`} />
-          </Button>
-          <Button onClick={() => setForm({ initial: null })} disabled={!options.data}>
-            <Plus className="mr-2 h-4 w-4" />
-            Novo chip
-          </Button>
-        </div>
-      </div>
+      <CabecalhoTela
+        rotulo="Cadastros"
+        titulo="Chips M2M"
+        descricao="Todas as linhas da CarBlock: situação, fornecedor, operadora e o cliente que está com o chip. O filtro sem IMEI mostra o que falta completar."
+        acoes={
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/importacao">Importar</Link>
+            </Button>
+            <ExportDialog module="chips" filter={filter} xlsxOnly />
+            <Button
+              variant="outline"
+              size="icon"
+              title="Atualizar chips"
+              aria-label="Atualizar chips"
+              onClick={refresh}
+            >
+              <RefreshCw className={`h-4 w-4 ${q.isFetching ? "animate-spin" : ""}`} />
+            </Button>
+            <Button onClick={() => setForm({ initial: null })} disabled={!options.data}>
+              <Plus className="mr-2 h-4 w-4" />
+              Novo chip
+            </Button>
+          </>
+        }
+      />
       <ChipsOverview />
       <Tabs
         value={filter.status}
@@ -333,6 +340,18 @@ function ChipsPage() {
             <SelectItem value="vencida">Vencida</SelectItem>
           </SelectContent>
         </Select>
+        <Select
+          value={filter.sem_imei === "true" ? "sim" : "todos"}
+          onValueChange={(v) => patch({ sem_imei: v === "sim" ? "true" : "" })}
+        >
+          <SelectTrigger aria-label="Filtrar por IMEI">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">IMEI: todos</SelectItem>
+            <SelectItem value="sim">Só sem IMEI</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={filter.sort} onValueChange={(v) => patch({ sort: v as ChipFilter["sort"] })}>
           <SelectTrigger aria-label="Ordenação">
             <SelectValue />
@@ -363,6 +382,11 @@ function ChipsPage() {
         </Alert>
       )}
       <div aria-live="polite" className="text-sm text-muted-foreground">
+        {filter.sem_imei === "true" && (
+          <span className="mr-2 inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            só os <b className="mx-1">sem IMEI</b> — é o que falta completar
+          </span>
+        )}
         {data.total} chip(s) encontrado(s)
         {q.isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin" />}
       </div>

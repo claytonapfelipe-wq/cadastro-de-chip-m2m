@@ -41,6 +41,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -184,19 +185,17 @@ function RevendedoresPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Revendedores</h1>
-          <p className="text-sm text-muted-foreground">
-            Cada revendedor tem as suas faixas de preço. A cobrança acompanha a contagem de
-            veículos do mês.
-          </p>
-        </div>
-        <Button onClick={() => setForm({ ...vazio })}>
-          <Plus className="mr-1 size-4" />
-          Novo revendedor
-        </Button>
-      </div>
+      <CabecalhoTela
+        rotulo="Cadastros"
+        titulo="Revendedores"
+        descricao="Cada revendedor tem as suas faixas de preço. A cobrança acompanha a contagem de veículos do mês, feita entre o dia 8 e o 15."
+        acoes={
+          <Button onClick={() => setForm({ ...vazio })}>
+            <Plus className="mr-1 size-4" />
+            Novo revendedor
+          </Button>
+        }
+      />
 
       {/* O formulário abre aqui em cima, à vista. Antes ele nascia depois da
           lista inteira e a pessoa tinha de rolar até o fim para achar. */}

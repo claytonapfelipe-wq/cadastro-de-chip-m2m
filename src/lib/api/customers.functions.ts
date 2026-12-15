@@ -88,3 +88,20 @@ export const changeHolderFn=createServerFn({method:"POST"}).middleware([requireS
 export const linkedLinesFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string;page:number})=>z.object({id:z.string().uuid(),page:z.number().int().min(0).max(100000)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).linkedLines(context.supabase,context.userId,data.id,data.page)));
 
 export const customerIdentityFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string})=>z.object({id:z.string().uuid()}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).customerIdentity(context.supabase,context.userId,data.id)));
+
+/** Contadores do topo da tela de Clientes. */
+export const clientesResumoFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("clientes_resumo" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as {
+        total: number;
+        ativos: number;
+        com_chip: number;
+        sem_chip: number;
+        novos_mes: number;
+      };
+    }),
+  );
