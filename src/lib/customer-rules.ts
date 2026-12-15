@@ -61,6 +61,13 @@ export const assignmentSchema = z
       .string()
       .transform((v) => v.toUpperCase().replace(/[ -]/g, ""))
       .refine((v) => !v || /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(v), "Placa inválida."),
+    /** IMEI informado no próprio vínculo; vazio mantém o que já existe. */
+    imei: z
+      .string()
+      .trim()
+      .max(32)
+      .refine((v) => !v || /^\d{0,32}$/.test(v), "O IMEI é só de números.")
+      .optional(),
     confirm: z.literal(true),
   })
   .strict();

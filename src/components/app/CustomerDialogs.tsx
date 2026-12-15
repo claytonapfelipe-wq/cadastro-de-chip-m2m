@@ -7,8 +7,10 @@ import {
   customerDetailsFn,
   assignmentSearchFn,
   assignChipFn,
+  imeiEmUsoFn,
 } from "@/lib/api/customers.functions";
 import { customerSchema, assignmentSchema, canChangeChipHolder, HOLDER_BLOCKED_MESSAGE, type Customer } from "@/lib/customer-rules";
+import { TriangleAlert } from "lucide-react";
 import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,6 +130,7 @@ type AssignmentChip = {
   iccid: string;
   vehicle_model: string | null;
   vehicle_plate: string | null;
+  imei?: string | null;
 };
 export function AssignmentDialog({
   chip,
@@ -155,6 +158,17 @@ export function AssignmentDialog({
     queryKey: ["customer-options", q],
     queryFn: () => list({ data: { q, status: "ativos" } }),
   });
+
+  // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
+  // e decide. A regra do sistema é não barrar correção.
+  const [imei, setImei] = useState(chip.imei ?? "");
+  const checarImei = useServerFn(imeiEmUsoFn);
+  const imeiUso = useQuery({
+    queryKey: ["imei-em-uso", imei, chip.id],
+    queryFn: () => checarImei({ data: { imei, chip: chip.id } }),
+    enabled: imei.replace(/[^0-9]/g, "").length >= 8,
+    staleTime: 30_000,
+  });
   const m = useMutation({
     mutationFn: () =>
       act({
@@ -165,6 +179,7 @@ export function AssignmentDialog({
           customer: id === "none" ? null : id,
           model,
           plate,
+          imei,
           confirm: true,
         },
       }),
@@ -217,6 +232,34 @@ export function AssignmentDialog({
         </Select>
         {id !== "none" && (
           <>
+            <Label htmlFor="chip-imei">IMEI do aparelho</Label>
+            <Input
+              id="chip-imei"
+              value={imei}
+              maxLength={32}
+              inputMode="numeric"
+              placeholder="15 dígitos, se tiver em mãos"
+              onChange={(e) => setImei(e.target.value)}
+            />
+            {imeiUso.data && imeiUso.data.em_uso > 0 && (
+              <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                <AlertDescription>
+                  <span className="flex items-start gap-2">
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      Este IMEI já está em {imeiUso.data.em_uso}{" "}
+                      {imeiUso.data.em_uso === 1 ? "outro chip" : "outros chips"}:{" "}
+                      {imeiUso.data.chips
+                        .slice(0, 3)
+                        .map((c) => c.msisdn ?? c.iccid)
+                        .join(", ")}
+                      {imeiUso.data.chips.length > 3 ? "…" : ""}. Confira se é o
+                      aparelho certo antes de salvar — o sistema não bloqueia.
+                    </span>
+                  </span>
+                </AlertDescription>
+              </Alert>
+            )}
             <Label htmlFor="vehicle-model">Modelo do veículo</Label>
             <Input
               id="vehicle-model"
@@ -248,6 +291,7 @@ export function AssignmentDialog({
                 customer: id === "none" ? null : id,
                 model,
                 plate,
+                imei,
                 confirm: true,
               });
               if (!r.success) {
