@@ -475,3 +475,70 @@ export async function setSupplierCancellationEmail(
   if (error) throw dbError(error);
   return { id: i.id, email: i.email || null };
 }
+/* ============================================================================
+ * Contadores de chips por fornecedor
+ *
+ * Lidos ao vivo de `chips` (RPC `chips_por_fornecedor`), não de tabela de
+ * totais: chip que entra por importação, cadastro manual ou SQL aparece na
+ * contagem na hora.
+ * ========================================================================== */
+
+/** Resumo de um fornecedor, como sai da RPC de lista. */
+export type ContagemFornecedor = {
+  supplier_id: string;
+  company_name: string;
+  total: number;
+  ativo: number;
+  disponivel: number;
+  aguardando: number;
+  em_cancelamento: number;
+  cancelado: number;
+  inativo: number;
+  descartado: number;
+  operadoras: {
+    carrier_id: string;
+    carrier_name: string;
+    total: number;
+    ativo: number;
+    disponivel: number;
+    aguardando: number;
+    cancelado: number;
+  }[];
+};
+
+/** Detalhe de um fornecedor: o mesmo resumo, aberto por operadora. */
+export type DetalheFornecedor = Omit<ContagemFornecedor, "operadoras"> & {
+  com_cliente: number;
+  com_revendedor: number;
+  sem_imei: number;
+  sem_custo: number;
+  custo_mes_cents: number;
+  operadoras: {
+    carrier_id: string;
+    carrier_name: string;
+    total: number;
+    ativo: number;
+    disponivel: number;
+    aguardando: number;
+    em_cancelamento: number;
+    cancelado: number;
+    inativo: number;
+    descartado: number;
+  }[];
+};
+
+export async function chipsPorFornecedor(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("chips_por_fornecedor" as never);
+  if (error) throw dbError(error);
+  return (data ?? []) as unknown as ContagemFornecedor[];
+}
+
+export async function detalheFornecedor(caller: DB, userId: string, id: string) {
+  await requireActiveUser(caller, userId);
+  const { data, error } = await caller.rpc("chips_por_fornecedor" as never, {
+    p_supplier_id: id,
+  } as never);
+  if (error) throw dbError(error);
+  return data as unknown as DetalheFornecedor;
+}

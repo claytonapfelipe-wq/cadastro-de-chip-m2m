@@ -284,3 +284,26 @@ export const setSupplierCancellationEmailFn = createServerFn({ method: "POST" })
       ),
     ),
   );
+
+/* ------------------------ Contadores de chips ---------------------------- */
+
+export const chipsPorFornecedorFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).chipsPorFornecedor(context.supabase, context.userId),
+    ),
+  );
+
+export const detalheFornecedorFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./suppliers.server")).detalheFornecedor(
+        context.supabase,
+        context.userId,
+        data.id,
+      ),
+    ),
+  );
