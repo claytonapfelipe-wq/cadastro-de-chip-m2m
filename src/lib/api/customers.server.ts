@@ -1,3 +1,4 @@
+import { parseMoney } from "@/lib/money";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
@@ -57,6 +58,7 @@ export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmen
     p_plate: d.plate,
     p_confirm: d.confirm,
     p_imei: d.imei ?? null,
+    p_sale_cents: parseMoney(d.sale) === "invalido" ? null : parseMoney(d.sale),
   });
   if (r.error) operationError(r.error);
   return { ok: true };

@@ -20,6 +20,9 @@ const base = {
   revision: 1,
   expected: null,
   customer: CLIENTE,
+  // Estas linhas já têm valor de venda gravado: é o caso de vincular uma
+  // linha que veio da importação com custo/venda preenchidos.
+  currentSale: true,
   confirm: true as const,
 };
 

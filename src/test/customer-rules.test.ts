@@ -32,6 +32,8 @@ describe("clientes e vínculos", () => {
       customer: crypto.randomUUID(),
       model: "",
       plate: "ABC1D23",
+      // linha que já tem valor de venda no cadastro
+      currentSale: true,
       confirm: true,
     };
     expect(assignmentSchema.safeParse(d).success).toBe(true);

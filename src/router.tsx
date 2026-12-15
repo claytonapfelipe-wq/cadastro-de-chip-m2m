@@ -9,9 +9,13 @@ export const getRouter = () => {
         // Dados que acabaram de chegar valem por 30s: voltar a uma tela ja
         // visitada nao refaz a busca nem mostra "carregando" de novo.
         staleTime: 30_000,
-        // Nao recarrega tudo so porque a janela ganhou foco: num sistema que
-        // fica aberto o dia todo, isso gerava idas constantes ao servidor.
-        refetchOnWindowFocus: false,
+        // Sincronizacao sempre ativa enquanto a equipe trabalha (pedido do
+        // dono, 15/12/2026): se a pessoa saiu da aba e voltou, o dado pode
+        // ter mudado por outro colaborador. Ao voltar o foco, atualiza — mas
+        // so o que ja passou dos 30s, entao nao vira ida ao servidor a cada
+        // clique na janela.
+        refetchOnWindowFocus: true,
+        refetchIntervalInBackground: false,
         retry: 1,
       },
     },

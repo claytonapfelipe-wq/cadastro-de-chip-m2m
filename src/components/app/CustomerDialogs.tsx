@@ -11,6 +11,9 @@ import {
 } from "@/lib/api/customers.functions";
 import { customerSchema, assignmentSchema, canChangeChipHolder, HOLDER_BLOCKED_MESSAGE, type Customer } from "@/lib/customer-rules";
 import { TriangleAlert } from "lucide-react";
+import { moneyToInput, formatMoney, parseMoney } from "@/lib/money";
+import { useEdicao } from "@/lib/use-edicao";
+import { Users } from "lucide-react";
 import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +54,10 @@ export function CustomerForm({
     phone: initial?.phone ?? "",
   });
   const [error, setError] = useState("");
+
+  // "Tem outro colaborador com este cliente aberto?"
+  const edicao = useEdicao("customer", initial?.id ?? null, Boolean(initial));
+
   const m = useMutation({
     mutationFn: () => save({ data: f }),
     onSuccess: () => {
@@ -70,6 +77,20 @@ export function CustomerForm({
         <DialogHeader>
           <DialogTitle>{initial ? "Editar cliente" : "Novo cliente"}</DialogTitle>
           <DialogDescription>Dados do cliente</DialogDescription>
+        {edicao.outroMexendo && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertDescription>
+              <span className="flex items-start gap-2">
+                <Users className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>{edicao.quem}</strong> está com o cadastro deste cliente
+                  aberto agora. Para não refazer o mesmo trabalho, combine com ele
+                  ou vá para o próximo cliente.
+                </span>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
         </DialogHeader>
         <form
           className="space-y-4"
@@ -131,6 +152,7 @@ type AssignmentChip = {
   vehicle_model: string | null;
   vehicle_plate: string | null;
   imei?: string | null;
+  sale_cents?: number | null;
 };
 export function AssignmentDialog({
   chip,
@@ -162,6 +184,10 @@ export function AssignmentDialog({
   // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
   // e decide. A regra do sistema é não barrar correção.
   const [imei, setImei] = useState(chip.imei ?? "");
+  const [sale, setSale] = useState(moneyToInput(chip.sale_cents));
+
+  // Avisa se outro colaborador está com este mesmo chip aberto.
+  const edicao = useEdicao("chip", chip.id);
   const checarImei = useServerFn(imeiEmUsoFn);
   const imeiUso = useQuery({
     queryKey: ["imei-em-uso", imei, chip.id],
@@ -180,6 +206,8 @@ export function AssignmentDialog({
           model,
           plate,
           imei,
+          sale,
+          currentSale: Boolean(chip.sale_cents),
           confirm: true,
         },
       }),
@@ -208,6 +236,21 @@ export function AssignmentDialog({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {edicao.outroMexendo && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertDescription>
+              <span className="flex items-start gap-2">
+                <Users className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>{edicao.quem}</strong> também está com esta linha aberta
+                  ({edicao.segundos}s). Se ele estiver vinculando, espere ele
+                  terminar ou vá para a próxima para não refazer o mesmo trabalho.
+                </span>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -260,6 +303,26 @@ export function AssignmentDialog({
                 </AlertDescription>
               </Alert>
             )}
+            <Label htmlFor="chip-sale">
+              Valor mensal da venda
+              {!chip.sale_cents && <span className="text-destructive"> *</span>}
+            </Label>
+            <Input
+              id="chip-sale"
+              value={sale}
+              maxLength={20}
+              inputMode="decimal"
+              placeholder="Ex.: 29,90"
+              aria-required={!chip.sale_cents}
+              onChange={(e) => setSale(e.target.value)}
+              className={!chip.sale_cents && !sale.trim() ? "border-destructive" : undefined}
+            />
+            <p className="text-xs text-muted-foreground">
+              {chip.sale_cents
+                ? `Já cadastrado: ${formatMoney(chip.sale_cents)}. Deixe como está ou corrija.`
+                : "Sem este valor o lucro não fecha no painel. É obrigatório para vincular."}
+            </p>
+
             <Label htmlFor="vehicle-model">Modelo do veículo</Label>
             <Input
               id="vehicle-model"
@@ -292,6 +355,8 @@ export function AssignmentDialog({
                 model,
                 plate,
                 imei,
+                sale,
+                currentSale: Boolean(chip.sale_cents),
                 confirm: true,
               });
               if (!r.success) {
