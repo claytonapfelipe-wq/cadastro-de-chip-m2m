@@ -633,19 +633,40 @@ function Cancelamentos() {
 
           <div className="space-y-4">
             {emailCancel ? (
-              <label className="flex items-start gap-2 rounded-lg border p-3">
-                <Checkbox
-                  checked={comEmail}
-                  onCheckedChange={(v) => setComEmail(v === true)}
-                  className="mt-0.5"
-                />
-                <span className="text-sm">
-                  <span className="font-medium">Enviar e-mail de cancelamento</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Para {emailCancel} (setor de cancelamento do fornecedor)
-                  </span>
-                </span>
-              </label>
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm font-medium">
+                  Deseja enviar o e-mail de cancelamento para o fornecedor?
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Vai para {emailCancel} (setor de cancelamento de{" "}
+                  {selecionadas[0]?.supplier_name ?? "o fornecedor"}).
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={comEmail ? "default" : "outline"}
+                    onClick={() => setComEmail(true)}
+                    aria-pressed={comEmail}
+                  >
+                    <Mail className="mr-1.5 h-4 w-4" /> Sim, enviar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={comEmail ? "outline" : "default"}
+                    onClick={() => setComEmail(false)}
+                    aria-pressed={!comEmail}
+                  >
+                    <MailX className="mr-1.5 h-4 w-4" /> Não, só registrar
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {comEmail
+                    ? "O fornecedor vai receber o pedido com a lista das linhas."
+                    : "O pedido fica registrado só aqui no sistema, sem avisar o fornecedor."}
+                </p>
+              </div>
             ) : (
               <Alert>
                 <AlertTriangle className="h-4 w-4" />
@@ -678,7 +699,11 @@ function Cancelamentos() {
               onClick={() => pedido.mutate()}
               disabled={pedido.isPending}
             >
-              {pedido.isPending ? "Enviando…" : `Confirmar cancelamento`}
+              {pedido.isPending
+                ? "Enviando…"
+                : comEmail && emailCancel
+                  ? "Confirmar e enviar e-mail"
+                  : "Confirmar sem enviar e-mail"}
             </Button>
           </DialogFooter>
         </DialogContent>
