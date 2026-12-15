@@ -56,6 +56,7 @@ export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmen
     p_model: d.model,
     p_plate: d.plate,
     p_confirm: d.confirm,
+    p_imei: d.imei ?? null,
   });
   if (r.error) operationError(r.error);
   return { ok: true };

@@ -105,3 +105,30 @@ export const clientesResumoFn = createServerFn({ method: "GET" })
       };
     }),
   );
+
+/** "Este IMEI já está em outro chip?" — só avisa, não bloqueia. */
+export const imeiEmUsoFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { imei: string; chip?: string | null }) =>
+    z.object({ imei: z.string().max(32), chip: z.string().uuid().nullable().optional() }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("imei_em_uso" as never, {
+        p_imei: data.imei,
+        p_chip: data.chip ?? null,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        em_uso: number;
+        chips: {
+          iccid: string;
+          msisdn: string | null;
+          status: string;
+          cliente: string | null;
+          fornecedor: string | null;
+          operadora: string | null;
+        }[];
+      };
+    }),
+  );
