@@ -63,7 +63,7 @@
 
 :root {
   --radius: 0.75rem;
-  --background: #F4F5F7;
+  --background: #F4F6FB;
   --foreground: #333333;
   --card: #FFFFFF;
   --card-foreground: #333333;
@@ -87,13 +87,13 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: #0B0C10;
+  --sidebar: #101A38;
   --sidebar-foreground: #FFFFFF;
-  --sidebar-primary: #7070FF;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #20212B;
+  --sidebar-primary: #FFFFFF;
+  --sidebar-primary-foreground: #16224A;
+  --sidebar-accent: #1D2A52;
   --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #292A35;
+  --sidebar-border: #24325C;
   --sidebar-ring: #7070FF;
   --font-sans-app: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
@@ -123,11 +123,11 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: #0B0C10;
+  --sidebar: #0F1830;
   --sidebar-foreground: #FFFFFF;
-  --sidebar-primary: #7070FF;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #20212B;
+  --sidebar-primary: #FFFFFF;
+  --sidebar-primary-foreground: #16224A;
+  --sidebar-accent: #1B2748;
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: #7070FF;
@@ -149,8 +149,8 @@
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
 .login-institutional { background: linear-gradient(145deg,#050518,#121250); }
-.app-sidebar { background:#0B0C10; color:#fff; }
-.app-sidebar .sidebar-muted { color:#9CA3AF; }
+.app-sidebar { background:var(--sidebar); color:#fff; }
+.app-sidebar .sidebar-muted { color:#93A0BF; }
 .app-sidebar nav a:focus-visible { outline:2px solid #7070FF; outline-offset:2px; }
 
 /* Botão de recolher o menu, no topo ao lado da logo.
@@ -218,4 +218,55 @@
   0%   { transform: translateX(-100%); }
   50%  { transform: translateX(120%); }
   100% { transform: translateX(320%); }
+}
+
+/* Menu lateral no estilo do modelo: o item da tela atual fica branco,
+   com o texto no azul do menu e uma barra da cor da marca à esquerda.
+   Antes era um bloco azul, que ficava pesado no fundo escuro. */
+.menu-ativo {
+  background: #FFFFFF;
+  color: #16224A;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.menu-ativo:hover {
+  background: #FFFFFF;
+  color: #16224A;
+}
+.menu-ativo svg {
+  color: #2F49E0;
+}
+
+/* Avatar redondo com as iniciais, como no pé do menu do modelo. */
+.avatar-iniciais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: linear-gradient(140deg, #2F49E0, #4E7BFF);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+/* Cartão de número do painel: título, legenda e número grande.
+   Usa as cores do tema (var) para funcionar também no tema escuro. */
+.cartao-numero {
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(16, 26, 56, 0.04);
+  transition: box-shadow 0.15s, transform 0.15s, border-color 0.15s;
+}
+.cartao-numero:hover {
+  box-shadow: 0 6px 18px rgba(16, 26, 56, 0.1);
+  border-color: var(--ring);
+}
+.cartao-numero .num-cartao {
+  color: var(--card-foreground);
+}
+.cartao-numero .icone-cartao {
+  background: color-mix(in srgb, var(--ring) 12%, transparent);
+  color: var(--ring);
 }

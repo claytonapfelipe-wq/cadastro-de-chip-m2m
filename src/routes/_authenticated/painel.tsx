@@ -15,6 +15,8 @@ import {
   FileSpreadsheet,
   PackageCheck,
   PackageX,
+  Plus,
+  Upload,
   RotateCcw,
   Send,
   ShieldOff,
@@ -97,40 +99,30 @@ function Grade({ cartoes, colunas = 4 }: { cartoes: Cartao[]; colunas?: number }
       className={
         colunas === 4
           ? "grid grid-cols-2 gap-3 lg:grid-cols-4"
-          : "grid grid-cols-2 gap-3 lg:grid-cols-3"
+          : "grid grid-cols-1 gap-3 sm:grid-cols-3"
       }
     >
-      {cartoes.map(({ titulo, ajuda, valor, Icone, cor, fundo, borda, to, busca }) => {
+      {cartoes.map(({ titulo, ajuda, valor, Icone, cor, to, busca }) => {
         const zero = valor === 0;
         const corpo = (
-          <Card
-            className={`h-full border transition-shadow hover:shadow-md ${
-              zero ? "bg-card" : `${borda} ${fundo}`
-            }`}
-          >
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p
-                    className={`text-sm font-semibold leading-tight ${
-                      zero ? "text-muted-foreground" : ""
-                    }`}
-                  >
-                    {titulo}
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{ajuda}</p>
-                </div>
-                <Icone className={`h-5 w-5 shrink-0 ${zero ? "text-muted-foreground" : cor}`} />
-              </div>
-              <p
-                className={`mt-3 text-3xl font-bold tabular-nums ${
-                  zero ? "text-muted-foreground" : cor
-                }`}
-              >
-                {valor.toLocaleString("pt-BR")}
+          <div className="cartao-numero h-full p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                {titulo}
               </p>
-            </CardContent>
-          </Card>
+              <span className="icone-cartao flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                <Icone className={`h-4 w-4 ${zero ? "opacity-50" : ""}`} />
+              </span>
+            </div>
+            <p
+              className={`num-cartao mt-2 text-[30px] font-bold leading-none tabular-nums ${
+                zero ? "opacity-45" : ""
+              }`}
+            >
+              {valor.toLocaleString("pt-BR")}
+            </p>
+            <p className="mt-2 text-[11px] leading-tight text-muted-foreground">{ajuda}</p>
+          </div>
         );
         return to ? (
           <Link key={titulo} to={to as never} search={(busca ?? {}) as never}>
@@ -140,6 +132,106 @@ function Grade({ cartoes, colunas = 4 }: { cartoes: Cartao[]; colunas?: number }
           <div key={titulo}>{corpo}</div>
         );
       })}
+    </div>
+  );
+}
+
+
+/* ---------------------------------------------------------------------- */
+/* Gráficos do painel: barras e rosca, com os números que já temos         */
+/* ---------------------------------------------------------------------- */
+
+const CORES_ROSCA = ["#2F49E0", "#4E7BFF", "#F5A524", "#E6004C", "#8B93AE", "#22C55E"];
+
+function GraficoRosca({ partes }: { partes: { rotulo: string; valor: number }[] }) {
+  const total = partes.reduce((a, b) => a + b.valor, 0);
+  const raio = 54;
+  const volta = 2 * Math.PI * raio;
+  let corrido = 0;
+
+  return (
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+      <div className="relative h-[140px] w-[140px] shrink-0">
+        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
+          <circle cx="70" cy="70" r={raio} fill="none" stroke="#EDF0F7" strokeWidth="18" />
+          {total > 0 &&
+            partes.map((p, i) => {
+              const fracao = p.valor / total;
+              const dash = fracao * volta;
+              const el = (
+                <circle
+                  key={p.rotulo}
+                  cx="70"
+                  cy="70"
+                  r={raio}
+                  fill="none"
+                  stroke={CORES_ROSCA[i % CORES_ROSCA.length]}
+                  strokeWidth="18"
+                  strokeDasharray={`${dash} ${volta - dash}`}
+                  strokeDashoffset={-corrido}
+                  strokeLinecap="butt"
+                />
+              );
+              corrido += dash;
+              return el;
+            })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-[22px] font-bold leading-none tabular-nums">
+            {total.toLocaleString("pt-BR")}
+          </span>
+          <span className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+            chips
+          </span>
+        </div>
+      </div>
+      <ul className="min-w-0 flex-1 space-y-1.5">
+        {partes.map((p, i) => (
+          <li key={p.rotulo} className="flex items-center gap-2 text-xs">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-sm"
+              style={{ background: CORES_ROSCA[i % CORES_ROSCA.length] }}
+            />
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.rotulo}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{p.valor.toLocaleString("pt-BR")}</span>
+            <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+              {total > 0 ? Math.round((p.valor / total) * 100) : 0}%
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function GraficoBarras({ barras }: { barras: { rotulo: string; valor: number }[] }) {
+  const maior = Math.max(1, ...barras.map((b) => b.valor));
+  return (
+    <div>
+      <div className="flex h-[140px] items-end gap-2">
+        {barras.map((b) => (
+          <div key={b.rotulo} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+            <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
+              {b.valor > 0 ? b.valor.toLocaleString("pt-BR") : ""}
+            </span>
+            <div
+              className="w-full rounded-t-[4px] bg-[#2F49E0]/85 transition-all hover:bg-[#2F49E0]"
+              style={{ height: `${Math.max(3, (b.valor / maior) * 100)}%` }}
+              title={`${b.rotulo}: ${b.valor}`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2">
+        {barras.map((b) => (
+          <span
+            key={b.rotulo}
+            className="min-w-0 flex-1 truncate text-center text-[10px] text-muted-foreground"
+          >
+            {b.rotulo}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -170,23 +262,44 @@ function Painel() {
 
   return (
     <div className="space-y-6">
-      {/* 1. identificação */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Cadastro de Chips M2M
-        </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight">
-          Olá, {me.full_name.split(" ")[0]}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {d?.is_admin
-            ? "Visão completa da operação, com os valores."
-            : "Acompanhe o estoque, as tarefas e os cancelamentos da equipe."}
-        </p>
+      {/* 1. Saudação e linha de ações, como no modelo */}
+      <div className="space-y-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Cadastro de chips M2M
+          </p>
+          <h1 className="mt-1.5 text-[28px] font-bold tracking-tight">
+            Bem-vindo de volta, {me.full_name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {d?.is_admin
+              ? "Visão completa da operação, com os valores."
+              : "Acompanhe o estoque, as tarefas e os cancelamentos da equipe."}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" className="h-9 rounded-lg px-3.5">
+            <Link to="/chips" search={chipFilterSchema.parse({}) as never}>
+              <Plus className="mr-1.5 h-4 w-4" /> Novo chip
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
+            <Link to="/importacao">
+              <Upload className="mr-1.5 h-4 w-4" /> Importar planilha
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
+            <Link to="/clientes">
+              <Building2 className="mr-1.5 h-4 w-4" /> Novo cliente
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
+            <Link to="/revendedores">
+              <Store className="mr-1.5 h-4 w-4" /> Revendedores
+            </Link>
+          </Button>
+        </div>
       </div>
-
-      {/* 2. acesso rápido — antes de qualquer número, como pediu */}
-      <Atalhos />
 
       {/* 3. alertas do sistema */}
       <StockAlerts />
@@ -202,7 +315,70 @@ function Painel() {
         </Alert>
       )}
 
-      {/* 4. o que realmente temos: estoque aberto por fornecedor */}
+      {/* 3. dois cartões como no modelo: situação dos chips e valores do mês */}
+      {d && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="cartao-numero p-4 sm:p-5">
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold">Situação dos chips</h2>
+              <span className="text-[11px] text-muted-foreground">agora</span>
+            </div>
+            <GraficoRosca
+              partes={[
+                { rotulo: "Ativos", valor: d.linhas.ativos },
+                { rotulo: "Aguardando ativação", valor: d.linhas.aguardando },
+                { rotulo: "Inativos", valor: d.linhas.inativos },
+                { rotulo: "Cancelados", valor: d.linhas.cancelados },
+                { rotulo: "Em cancelamento", valor: d.linhas.em_cancelamento },
+                { rotulo: "Descartados", valor: d.linhas.descartados },
+              ].filter((x) => x.valor > 0)}
+            />
+          </div>
+
+          <div className="cartao-numero p-4 sm:p-5">
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold">Estoque por fornecedor</h2>
+              <Link to="/estoque" className="text-[11px] font-medium text-primary hover:underline">
+                Ver estoque
+              </Link>
+            </div>
+            <GraficoBarras
+              barras={fornecedores
+                .slice()
+                .sort((a, b) => b.estoque - a.estoque)
+                .slice(0, 7)
+                .map((g) => ({
+                  rotulo: g.nome.split(" ")[0] ?? g.nome,
+                  valor: g.estoque,
+                }))}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 4. valores do mês, no desenho do "recebido no mês" do modelo */}
+      {f && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { r: "Custo do estoque", v: reais(f.custo_estoque_cents), a: "todas as linhas cadastradas" },
+            { r: "Custo das ativas", v: reais(f.custo_ativo_cents), a: "por mês, linhas ativas" },
+            { r: "Venda das ativas", v: reais(f.venda_ativo_cents), a: "por mês, valor de venda" },
+            { r: "Lucro das ativas", v: reais(f.lucro_ativo_cents), a: "venda menos custo" },
+          ].map(({ r, v, a }) => (
+            <div key={r} className="cartao-numero p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                {r}
+              </p>
+              <p className="num-cartao mt-2 text-[22px] font-bold leading-none tabular-nums">
+                {v}
+              </p>
+              <p className="mt-2 text-[11px] leading-tight text-muted-foreground">{a}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 5. o que realmente temos: estoque aberto por fornecedor */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">O que temos de estoque</h2>
@@ -337,7 +513,7 @@ function Painel() {
         )}
       </section>
 
-      {/* 5. tarefas e cancelamentos */}
+      {/* 6. tarefas e cancelamentos */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardContent className="p-4">

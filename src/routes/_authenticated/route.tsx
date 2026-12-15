@@ -20,6 +20,7 @@ import {
   Menu,
   Moon,
   Sun,
+  UserRound,
   ScrollText,
   PanelLeftClose,
   PanelLeftOpen,
@@ -44,7 +45,6 @@ import { useAvisosEmTempoReal, liberarSom } from "@/lib/realtime";
 import { useEstadoSincronizacao, ROTULO_SYNC } from "@/lib/use-sync";
 import { Spinner, RouteProgress } from "@/components/app/Loading";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -85,6 +85,16 @@ type NavItem = {
    *  colaborador continua vendo, porque ele não entra em Configurações. */
   dentroDeConfiguracoes?: boolean;
 };
+/** Duas primeiras letras do nome, para o avatar do pé do menu. */
+function iniciaisDe(nome: string): string {
+  const partes = (nome || "")
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 2 && !["de", "da", "do", "dos", "das", "e"].includes(p.toLowerCase()));
+  const escolhidas = partes.length >= 2 ? [partes[0], partes[partes.length - 1]] : partes;
+  return escolhidas.map((p) => (p ? (p[0]?.toUpperCase() ?? "") : "")).join("") || "CB";
+}
+
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
@@ -119,7 +129,7 @@ function NavList({ onNavigate, recolhido = false }: { onNavigate?: () => void; r
         // quem NÃO abre Configurações (o colaborador). Para o administrador
         // eles aparecem como cartões na tela de Configurações.
         const items = NAV.filter(n => n.group === group && mostrarNoMenu(n, me.role));
-        return items.length ? <section key={group} className={recolhido ? "space-y-1 border-t border-white/10 pt-2" : "space-y-1"}>{!recolhido && <p className="sidebar-muted px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider">{group}</p>}{items.map((n) => {
+        return items.length ? <section key={group} className={recolhido ? "space-y-1 border-t border-white/10 pt-2" : "space-y-1 pb-1"}>{!recolhido && <p className="sidebar-muted px-3 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em]">{group}</p>}{items.map((n) => {
         const Icon = n.icon;
         if (!n.to)
           return (
@@ -146,21 +156,66 @@ function NavList({ onNavigate, recolhido = false }: { onNavigate?: () => void; r
             to={n.to}
             onClick={onNavigate}
             title={recolhido ? n.label : undefined}
-            className={`flex items-center rounded-md py-2 text-sm font-medium transition-colors ${
+            className={`flex items-center rounded-lg py-2.5 text-[13.5px] font-medium transition-colors ${
               recolhido ? "justify-center px-0" : "gap-3 px-3"
             } ${
               active
-                ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                : "text-[#D1D5DB] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                ? "menu-ativo"
+                : "text-[#B9C2D9] hover:bg-white/[0.07] hover:text-white"
             }`}
           >
-            <Icon className="h-4 w-4 shrink-0" />
+            <Icon
+              className={`h-[18px] w-[18px] shrink-0 ${active ? "" : "opacity-80"}`}
+              strokeWidth={active ? 2.2 : 1.9}
+            />
             {!recolhido && <span className="flex-1">{n.label}</span>}
             {n.comingSoon && !recolhido && <span className="text-[10px] opacity-75">Em breve</span>}
           </Link>
         );
       })}</section> : null; })}
     </nav>
+  );
+}
+
+/** Abas do topo, como no modelo: as telas principais sempre à mão. */
+const ABAS: { to: NavItem["to"]; label: string }[] = [
+  { to: "/painel", label: "Visão geral" },
+  { to: "/chips", label: "Chips" },
+  { to: "/clientes", label: "Clientes" },
+  { to: "/estoque", label: "Estoque" },
+  { to: "/fornecedores", label: "Fornecedores" },
+  { to: "/revendedores", label: "Revendedores" },
+];
+
+function Abas() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <div className="hidden border-b bg-card/95 backdrop-blur lg:block">
+      <nav
+        className="mx-auto flex max-w-[1500px] gap-1 overflow-x-auto px-6"
+        aria-label="Telas principais"
+      >
+        {ABAS.map((a) => {
+          const ativa = path === a.to || (a.to !== "/painel" && path.startsWith(a.to!));
+          return (
+            <Link
+              key={a.to}
+              to={a.to as never}
+              className={`relative whitespace-nowrap px-3 py-3 text-[13px] font-medium transition-colors ${
+                ativa
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {a.label}
+              {ativa && (
+                <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-primary" />
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 
@@ -214,6 +269,7 @@ function Shell() {
     navigate({ to: "/auth", search: { motivo: undefined } });
   }
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
+  const email = (me as { email?: string | null }).email ?? null;
   return (
     <div className={`min-h-screen bg-background ${recolhido ? "lg:pl-20" : "lg:pl-64"}`}>
       <RouteProgress active={carregando} />
@@ -256,31 +312,60 @@ function Shell() {
         <div className="flex-1 overflow-y-auto">
           <NavList recolhido={recolhido} />
         </div>
-        <div className={`mt-auto border-t border-white/10 pt-4 ${recolhido ? "px-0" : "px-2"}`}>
-          {!recolhido && (
-            <>
-              <p className="truncate text-sm font-semibold">{me.full_name}</p>
-              <p className="sidebar-muted text-xs">{roleLabel}</p>
-            </>
+        {/* Pé do menu como no modelo: avatar com as iniciais, nome, e-mail,
+            função e as ações logo abaixo. No menu recolhido fica só o avatar. */}
+        <div className={`mt-auto border-t border-white/10 pt-4 ${recolhido ? "flex flex-col items-center gap-3" : "px-1"}`}>
+          {recolhido ? (
+            <span className="avatar-iniciais h-9 w-9 text-xs" title={me.full_name}>
+              {iniciaisDe(me.full_name)}
+            </span>
+          ) : (
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="avatar-iniciais h-9 w-9 text-[12px]">{iniciaisDe(me.full_name)}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-[13px] font-semibold text-white">{me.full_name}</span>
+                <span className="sidebar-muted block truncate text-[11px]">
+                  {email ?? roleLabel}
+                </span>
+              </span>
+            </div>
           )}
-          <div className={`mt-3 flex items-center gap-2 ${recolhido ? "flex-col" : ""}`}>
+          <div className={recolhido ? "flex flex-col items-center gap-2" : "flex flex-col gap-1"}>
+            {!recolhido && (
+              <Link
+                to="/configuracoes"
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
+              >
+                <UserRound className="h-[17px] w-[17px]" strokeWidth={1.9} />
+                Meu perfil
+              </Link>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
-              className="btn-icone-menu h-9 w-9"
+              className={
+                recolhido
+                  ? "btn-icone-menu h-9 w-9"
+                  : "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
+              }
               title="Alternar tema"
               aria-label="Alternar tema"
             >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {dark ? <Sun className="h-[17px] w-[17px]" /> : <Moon className="h-[17px] w-[17px]" />}
+              {!recolhido && "Tema claro / escuro"}
             </button>
             <button
               type="button"
               onClick={logout}
-              className={recolhido ? "btn-icone-menu h-9 w-9" : "btn-icone-menu gap-2 px-3 py-2 text-sm"}
+              className={
+                recolhido
+                  ? "btn-icone-menu h-9 w-9"
+                  : "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
+              }
               title="Sair"
               aria-label="Sair"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-[17px] w-[17px]" strokeWidth={1.9} />
               {!recolhido && "Sair"}
             </button>
           </div>
@@ -325,7 +410,7 @@ function Shell() {
             </div>
           </SheetContent>
         </Sheet>
-        <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base">
+        <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base lg:hidden">
           {title}
         </span>
         <BuscaGlobal />
@@ -362,22 +447,14 @@ function Shell() {
         </div>
         {/* No celular o cabeçalho só tem o essencial: menu, busca, instalar
             e sino. Nome, cargo e Sair ficam no menu lateral (gaveta). */}
-        <div className="hidden text-right xl:block">
-          <div className="text-sm font-semibold leading-tight">{me.full_name}</div>
-          <div className="text-xs text-muted-foreground">@{me.username}</div>
-        </div>
-        <Badge variant={me.role === "administrador" ? "default" : "secondary"} className="hidden xl:inline-flex">
-          {roleLabel}
-        </Badge>
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden xl:inline-flex"
-          onClick={logout}
+        <span
+          className="avatar-iniciais hidden h-9 w-9 text-[12px] xl:inline-flex"
+          title={`${me.full_name} — ${roleLabel}`}
         >
-          <LogOut className="mr-1.5 h-4 w-4" /> Sair
-        </Button>
+          {iniciaisDe(me.full_name)}
+        </span>
       </header>
+      <Abas />
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
