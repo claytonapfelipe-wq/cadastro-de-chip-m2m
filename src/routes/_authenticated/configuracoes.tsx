@@ -58,6 +58,7 @@ import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";
 import { PrecificacaoDeLinhas } from "@/components/app/Precificacao";
+import { ReajusteDePrecos } from "@/components/app/ReajustePrecos";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
 import { RecadoParaEquipe } from "@/components/app/RecadoParaEquipe";
 import { AbaPersonalizacao } from "@/components/app/Personalizacao";
@@ -301,6 +302,7 @@ export function Configuracoes() {
       ) : aba === "precos" ? (
         <div className="space-y-4">
           <TabelaDePreco />
+          <ReajusteDePrecos />
           <PrecificacaoDeLinhas />
         </div>
       ) : aba === "pwa" ? (

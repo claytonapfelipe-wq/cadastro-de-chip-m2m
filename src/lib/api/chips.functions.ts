@@ -172,3 +172,76 @@ export const chipFinanceSummaryFn = createServerFn({ method: "GET" })
       };
     }),
   );
+
+/* ---------------------------------------------------------------------
+ * Reajuste em massa por operadora (15/12/2026)
+ *
+ * `price_chips_bulk` só define valor. Reajustar parte do valor atual,
+ * mostra o impacto antes e guarda de onde veio — por isso duas chamadas:
+ * a prévia (que não grava) e a aplicação.
+ * ------------------------------------------------------------------- */
+
+export const priceRaisePreviewFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: Record<string, unknown>) => i)
+  .handler(({ data, context }) =>
+    run(async () => {
+      const { data: r, error } = await context.supabase.rpc("price_raise_preview" as never, {
+        p_data: data,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        linhas_no_recorte: number;
+        linhas_a_mudar: number;
+        sem_valor_para_percentual: number;
+        custo_atual_cents: number;
+        custo_novo_cents: number;
+        venda_atual_cents: number;
+        venda_novo_cents: number;
+        amostra: {
+          iccid: string;
+          operadora: string;
+          cost_cents: number | null;
+          novo_custo: number | null;
+          sale_cents: number | null;
+          nova_venda: number | null;
+        }[];
+      };
+    }),
+  );
+
+export const priceRaiseApplyFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: Record<string, unknown>) => i)
+  .handler(({ data, context }) =>
+    run(async () => {
+      const { data: r, error } = await context.supabase.rpc("price_raise_apply" as never, {
+        p_data: data,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as { ok: boolean; linhas: number };
+    }),
+  );
+
+export const chipPriceHistoryFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { limit?: number }) => i)
+  .handler(({ data, context }) =>
+    run(async () => {
+      const { data: r, error } = await context.supabase.rpc("chip_price_history" as never, {
+        p_limit: Math.min(Math.max(data?.limit ?? 50, 1), 200),
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        id: number;
+        campo: string;
+        de_cents: number | null;
+        para_cents: number;
+        modo: string;
+        percentual: number | null;
+        motivo: string | null;
+        created_at: string;
+        iccid: string;
+      }[];
+    }),
+  );
