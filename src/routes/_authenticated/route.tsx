@@ -38,6 +38,14 @@ import { can, type Permission } from "@/lib/user-rules";
 import { mostrarNoMenu, configuracaoEmFoco } from "@/lib/nav-visibility";
 import { agoraDataHora } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { BuscaGlobal } from "@/components/app/BuscaGlobal";
 import { BotaoInstalar } from "@/components/app/BotaoInstalar";
@@ -449,12 +457,66 @@ function Shell() {
         </div>
         {/* No celular o cabeçalho só tem o essencial: menu, busca, instalar
             e sino. Nome, cargo e Sair ficam no menu lateral (gaveta). */}
-        <span
-          className="avatar-iniciais hidden h-9 w-9 text-[12px] xl:inline-flex"
-          title={`${me.full_name} — ${roleLabel}`}
-        >
-          {iniciaisDe(me.full_name)}
-        </span>
+        {/* Menu do usuário na barra superior: clicar nas iniciais abre
+            Meu perfil, tema e sair — antes era só um enfeite sem ação. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="avatar-iniciais hidden h-9 w-9 text-[12px] transition hover:ring-2 hover:ring-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white xl:inline-flex"
+              title={`${me.full_name} — ${roleLabel}`}
+              aria-label="Menu do usuário"
+              aria-haspopup="menu"
+            >
+              {iniciaisDe(me.full_name)}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-64">
+            <DropdownMenuLabel className="font-normal">
+              <span className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-2">
+                  <span className="avatar-iniciais h-8 w-8 text-[11px]">
+                    {iniciaisDe(me.full_name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">
+                      {me.full_name}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {email ?? roleLabel}
+                    </span>
+                  </span>
+                </span>
+                {roleLabel && email ? (
+                  <span className="mt-1 text-xs text-muted-foreground">{roleLabel}</span>
+                ) : null}
+              </span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to="/configuracoes" className="cursor-pointer">
+                <UserRound className="mr-2 h-4 w-4" strokeWidth={1.9} />
+                Meu perfil
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleTheme()} className="cursor-pointer">
+              {dark ? (
+                <Sun className="mr-2 h-4 w-4" />
+              ) : (
+                <Moon className="mr-2 h-4 w-4" />
+              )}
+              Tema claro / escuro
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => void logout()}
+              className="cursor-pointer text-destructive focus:text-destructive"
+            >
+              <LogOut className="mr-2 h-4 w-4" strokeWidth={1.9} />
+              Sair
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       <Abas />
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
