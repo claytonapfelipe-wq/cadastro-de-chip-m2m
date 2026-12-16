@@ -1,0 +1,812 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Calculator,
+  Loader2,
+  Save,
+  TrendingUp,
+} from "lucide-react";
+import {
+  resellerDetailFn,
+  addResellerMovementFn,
+  setResellerChipsFn,
+  saveResellerChargesFn,
+  availableChipsFn,
+  resellerChargesFn,
+  resellerMovementsFn,
+} from "@/lib/api/reseller-operations.functions";
+import { fecharContagemFn } from "@/lib/api/resellers.functions";
+import { toast } from "sonner";
+import { ClipboardCheck } from "lucide-react";
+import type { ResellerDetail } from "@/lib/reseller-contracts";
+import { computeLateCharges, holderDescription } from "@/lib/reseller-contracts";
+import {
+  MODULE_CATALOG,
+  ADDITIONAL_SERVICES,
+  formatBRL,
+} from "@/lib/reseller-calculator";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ResellerInvoiceHistory } from "@/components/app/ResellerInvoices";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
+
+/* ------------------------------------------------------------------ */
+/* Painéis do revendedor: indicadores, movimentação, chips e serviços  */
+/* ------------------------------------------------------------------ */
+
+export function ResellerPanels({
+  resellerId,
+  onChanged,
+  competence,
+  competenceOnChange,
+}: {
+  resellerId: string;
+  onChanged: () => void;
+  competence: string;
+  competenceOnChange: (c: string) => void;
+}) {
+  const detalhe = useServerFn(resellerDetailFn);
+  const q = useQuery({
+    queryKey: ["reseller-detail", resellerId, competence],
+    queryFn: () => detalhe({ data: { reseller: resellerId, competence } }),
+  });
+
+  const d = q.data;
+
+  return (
+    <div className="space-y-4 border-t pt-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h3 className="text-base font-semibold">Painel do revendedor</h3>
+        <div className="space-y-1">
+          <Label htmlFor="p-comp" className="text-xs">
+            Competência
+          </Label>
+          <Input
+            id="p-comp"
+            type="month"
+            value={competence}
+            onChange={(e) => competenceOnChange(e.target.value)}
+            className="h-9 w-40"
+          />
+        </div>
+      </div>
+
+      {q.isPending ? (
+        <p className="text-sm text-muted-foreground">
+          <Loader2 className="mr-1 inline size-3 animate-spin" />
+          Carregando indicadores…
+        </p>
+      ) : q.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{q.error.message}</AlertDescription>
+        </Alert>
+      ) : d ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MiniStat label="Veículos ativos" value={String(d.vehicles)} hint={`base ${d.base_vehicles}`} />
+            <MiniStat
+              label="Entraram no mês"
+              value={`+${d.entered_month}`}
+              hint="veículos"
+              tone="positivo"
+            />
+            <MiniStat
+              label="Saíram no mês"
+              value={`-${d.left_month}`}
+              hint="veículos"
+              tone="negativo"
+            />
+            <MiniStat label="Total do mês" value={formatBRL(d.total_cents)} hint="a cobrar" />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MiniStat label="Chips do revendedor" value={String(d.chips.total)} hint="vinculados" />
+            <MiniStat label="Chips ativos" value={String(d.chips.ativos)} hint="em operação" />
+            <MiniStat label="Cancelados" value={String(d.chips.cancelados)} hint="encerrados" />
+            <MiniStat label="Sem uso" value={String(d.chips.sem_uso)} hint="aguardando ou inativos" />
+          </div>
+
+          <div className="rounded-md bg-muted p-3 text-sm">
+            <div className="flex justify-between">
+              <span>Veículos ({d.vehicles})</span>
+              <span>{formatBRL(d.vehicles_cents)}</span>
+            </div>
+            {d.minimum_applied && (
+              <p className="text-xs text-muted-foreground">Mínimo mensal aplicado.</p>
+            )}
+            <div className="flex justify-between">
+              <span>Serviços adicionais</span>
+              <span>{formatBRL(d.services_cents)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Chips M2M ({d.chips.ativos})</span>
+              <span>{formatBRL(d.chips_cents)}</span>
+            </div>
+            <div className="mt-1 flex justify-between border-t pt-1 font-semibold">
+              <span>Total do mês</span>
+              <span>{formatBRL(d.total_cents)}</span>
+            </div>
+          </div>
+
+          <FecharContagem resellerId={resellerId} competence={competence} onDone={onChanged} />
+
+          <MovementPanel
+            resellerId={resellerId}
+            competence={competence}
+            vehicles={d.vehicles}
+            onChanged={onChanged}
+          />
+          <ChipsPanel resellerId={resellerId} onChanged={onChanged} />
+          <ServicesPanel resellerId={resellerId} onChanged={onChanged} />
+          <ResellerInvoiceHistory resellerId={resellerId} />
+          <LatePanel detail={d} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "positivo" | "negativo";
+}) {
+  return (
+    <div className="rounded-md border p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p
+        className={`text-xl font-bold ${
+          tone === "positivo" ? "text-emerald-600" : tone === "negativo" ? "text-destructive" : ""
+        }`}
+      >
+        {value}
+      </p>
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function MovementPanel({
+  resellerId,
+  competence,
+  vehicles,
+  onChanged,
+}: {
+  resellerId: string;
+  competence: string;
+  vehicles: number;
+  onChanged: () => void;
+}) {
+  const qc = useQueryClient();
+  const mover = useServerFn(addResellerMovementFn);
+  const historico = useServerFn(resellerMovementsFn);
+  const [kind, setKind] = useState<"entrada" | "saida">("entrada");
+  const [qty, setQty] = useState(0);
+  const [reason, setReason] = useState("");
+  const [erro, setErro] = useState("");
+
+  const hist = useQuery({
+    queryKey: ["reseller-movements", resellerId],
+    queryFn: () => historico({ data: { reseller: resellerId } }),
+  });
+
+  const m = useMutation({
+    mutationFn: () =>
+      mover({
+        data: {
+          reseller: resellerId,
+          competence,
+          kind,
+          quantity: qty,
+          reason,
+          notes: "",
+        },
+      }),
+    onSuccess: () => {
+      setQty(0);
+      setReason("");
+      setErro("");
+      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
+      void qc.invalidateQueries({ queryKey: ["reseller-movements", resellerId] });
+      onChanged();
+    },
+    onError: (e) => setErro(e.message),
+  });
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <div>
+        <h4 className="font-semibold">Adicionar e retirar veículos</h4>
+        <p className="text-sm text-muted-foreground">
+          A calculadora soma as entradas e subtrai as saídas. Hoje o revendedor tem{" "}
+          <strong>{vehicles}</strong> {vehicles === 1 ? "veículo" : "veículos"}.
+        </p>
+      </div>
+
+      {erro && (
+        <Alert variant="destructive">
+          <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={kind === "entrada" ? "default" : "outline"}
+            onClick={() => setKind("entrada")}
+          >
+            <ArrowUpRight className="mr-1 size-4" />
+            Entrada
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={kind === "saida" ? "default" : "outline"}
+            onClick={() => setKind("saida")}
+          >
+            <ArrowDownRight className="mr-1 size-4" />
+            Saída
+          </Button>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="mv-qty" className="text-xs">
+            Quantidade
+          </Label>
+          <Input
+            id="mv-qty"
+            type="number"
+            min={1}
+            value={qty || ""}
+            className="h-9 w-28"
+            placeholder="ex.: 20"
+            onChange={(e) => setQty(Math.max(0, Math.trunc(Number(e.target.value))))}
+          />
+        </div>
+        <div className="min-w-40 flex-1 space-y-1">
+          <Label htmlFor="mv-reason" className="text-xs">
+            Motivo (opcional)
+          </Label>
+          <Input
+            id="mv-reason"
+            value={reason}
+            maxLength={160}
+            className="h-9"
+            placeholder={kind === "entrada" ? "Novos clientes" : "Cancelamentos"}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
+        <Button
+          size="sm"
+          disabled={m.isPending || qty < 1}
+          onClick={() => {
+            setErro("");
+            m.mutate();
+          }}
+        >
+          {m.isPending ? "Lançando…" : kind === "entrada" ? "Adicionar" : "Retirar"}
+        </Button>
+      </div>
+
+      {(hist.data?.length ?? 0) > 0 && (
+        <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Competência</TableHead>
+                <TableHead>Movimento</TableHead>
+                <TableHead>Motivo</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(hist.data ?? []).map((mv) => (
+                <TableRow key={mv.id}>
+                  <TableCell className="text-xs">{mv.competence}</TableCell>
+                  <TableCell className="text-xs">
+                    {mv.kind === "entrada" ? (
+                      <span className="text-emerald-600">+{mv.quantity}</span>
+                    ) : (
+                      <span className="text-destructive">-{mv.quantity}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {mv.reason ?? "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChipsPanel({
+  resellerId,
+  onChanged,
+}: {
+  resellerId: string;
+  onChanged: () => void;
+}) {
+  const qc = useQueryClient();
+  const listar = useServerFn(availableChipsFn);
+  const vincular = useServerFn(setResellerChipsFn);
+  const [busca, setBusca] = useState("");
+  const [sel, setSel] = useState<string[]>([]);
+  const [erro, setErro] = useState("");
+
+  const q = useQuery({ queryKey: ["chips-binding"], queryFn: () => listar() });
+
+  const m = useMutation({
+    mutationFn: (vinculo: boolean) =>
+      vincular({ data: { reseller: resellerId, chips: sel, vinculo } }),
+    onSuccess: () => {
+      setSel([]);
+      setErro("");
+      void qc.invalidateQueries({ queryKey: ["chips-binding"] });
+      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
+      onChanged();
+    },
+    onError: (e) => setErro(e.message),
+  });
+
+  const disponiveis = (q.data?.available ?? []).filter((c) => {
+    const t = busca.trim().toLowerCase();
+    if (!t) return true;
+    return c.iccid.toLowerCase().includes(t) || (c.msisdn ?? "").toLowerCase().includes(t);
+  });
+
+  const termo = busca.trim().toLowerCase();
+  const ocupados = (q.data?.taken ?? []).filter((c) => {
+    if (!termo) return false;
+    return c.iccid.toLowerCase().includes(termo) || (c.msisdn ?? "").toLowerCase().includes(termo);
+  });
+
+  const alternar = (id: string) =>
+    setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <div>
+        <h4 className="font-semibold">Chips do revendedor</h4>
+        <p className="text-sm text-muted-foreground">
+          Um chip fica com uma pessoa por vez. Só aparecem para vincular os chips livres —
+          um chip que já está com um cliente ou com outro revendedor precisa ser desvinculado
+          antes.
+        </p>
+      </div>
+
+      {erro && (
+        <Alert variant="destructive">
+          <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="space-y-2">
+        <Label htmlFor="chip-busca" className="text-xs">
+          Buscar chip livre
+        </Label>
+        <Input
+          id="chip-busca"
+          value={busca}
+          maxLength={40}
+          placeholder="ICCID ou linha"
+          onChange={(e) => setBusca(e.target.value)}
+          className="h-9"
+        />
+        <div className="max-h-40 overflow-y-auto rounded-md border p-2">
+          {disponiveis.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum chip livre para vincular.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {disponiveis.slice(0, 100).map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sel.includes(c.id)}
+                    onChange={() => alternar(c.id)}
+                    aria-label={`Selecionar ${c.iccid}`}
+                  />
+                  <span className="font-mono text-xs">{c.iccid}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {c.msisdn ?? "sem linha"} · {c.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Ocupados que casam com a busca: aparecem, mas bloqueados e identificados. */}
+        {ocupados.length > 0 && (
+          <div className="rounded-md border border-dashed p-2">
+            <p className="mb-1 text-xs font-medium text-muted-foreground">
+              Indisponíveis (já vinculados)
+            </p>
+            <ul className="space-y-1">
+              {ocupados.slice(0, 50).map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span className="font-mono text-xs line-through">{c.iccid}</span>
+                  <span className="text-xs">{holderDescription(c)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <Button
+          size="sm"
+          disabled={m.isPending || sel.length === 0}
+          onClick={() => {
+            setErro("");
+            m.mutate(true);
+          }}
+        >
+          {m.isPending ? "Vinculando…" : `Vincular ${sel.length || ""}`.trim()}
+        </Button>
+      </div>
+
+      {sel.length > 0 && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={m.isPending}
+          onClick={() => {
+            setErro("");
+            m.mutate(false);
+          }}
+        >
+          Desvincular selecionados
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function ServicesPanel({
+  resellerId,
+  onChanged,
+}: {
+  resellerId: string;
+  onChanged: () => void;
+}) {
+  const qc = useQueryClient();
+  const carregar = useServerFn(resellerChargesFn);
+  const salvar = useServerFn(saveResellerChargesFn);
+  const [erro, setErro] = useState("");
+  const [aberto, setAberto] = useState(false);
+
+  const q = useQuery({
+    queryKey: ["reseller-charges", resellerId],
+    queryFn: () => carregar({ data: { reseller: resellerId } }),
+  });
+
+  const [estado, setEstado] = useState<Record<string, { qty: number; unit: number }>>({});
+
+  const valorDe = (key: string, padrao: number) => estado[key]?.qty ?? padrao;
+  const unitDe = (key: string, padrao: number) => estado[key]?.unit ?? padrao;
+
+  const atuais = new Map((q.data ?? []).map((c) => [c.key, c]));
+  const base = (key: string, padrao: number) => {
+    const atual = atuais.get(key);
+    return {
+      qty: estado[key]?.qty ?? (atual?.active ? atual.quantity : 0),
+      unit: estado[key]?.unit ?? (atual?.unit_cents ?? padrao),
+    };
+  };
+
+  const m = useMutation({
+    mutationFn: () => {
+      const itens = [
+        ...MODULE_CATALOG.map((x) => ({ ...x, kind: "modulo" as const })),
+        ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "servico" as const })),
+      ].map((item) => {
+        const b = base(item.key, item.defaultCents);
+        return {
+          key: item.key,
+          label: item.label,
+          kind: item.kind,
+          quantity: b.qty,
+          unit_cents: b.unit,
+        };
+      });
+      return salvar({ data: { reseller: resellerId, items: itens } });
+    },
+    onSuccess: () => {
+      setErro("");
+      void qc.invalidateQueries({ queryKey: ["reseller-charges", resellerId] });
+      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
+      onChanged();
+    },
+    onError: (e) => setErro(e.message),
+  });
+
+  const total = [
+    ...MODULE_CATALOG.map((x) => ({ ...x, kind: "modulo" as const })),
+    ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "servico" as const })),
+  ].reduce((soma, item) => {
+    const b = base(item.key, item.defaultCents);
+    return soma + b.qty * b.unit;
+  }, 0);
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between text-left"
+        onClick={() => setAberto((v) => !v)}
+      >
+        <div>
+          <h4 className="font-semibold">Módulos e serviços adicionais</h4>
+          <p className="text-sm text-muted-foreground">
+            Valor fixo mensal, não escala com veículos. Total: {formatBRL(total)}/mês.
+          </p>
+        </div>
+        <Calculator className={`size-4 transition ${aberto ? "rotate-180" : ""}`} />
+      </button>
+
+      {aberto && (
+        <div className="space-y-3">
+          {erro && (
+            <Alert variant="destructive">
+              <AlertDescription>{erro}</AlertDescription>
+            </Alert>
+          )}
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Serviço</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Qtd</TableHead>
+                  <TableHead>Valor (R$)</TableHead>
+                  <TableHead>Subtotal</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[
+                  ...MODULE_CATALOG.map((x) => ({ ...x, kind: "módulo" })),
+                  ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "serviço" })),
+                ].map((item) => {
+                  const b = base(item.key, item.defaultCents);
+                  return (
+                    <TableRow key={item.key}>
+                      <TableCell className="text-sm">{item.label}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{item.kind}</TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={999}
+                          value={b.qty || ""}
+                          className="h-8 w-20"
+                          aria-label={`Quantidade de ${item.label}`}
+                          onChange={(e) =>
+                            setEstado((s) => ({
+                              ...s,
+                              [item.key]: {
+                                qty: Math.max(0, Math.trunc(Number(e.target.value))),
+                                unit: unitDe(item.key, item.defaultCents),
+                              },
+                            }))
+                          }
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={b.unit / 100}
+                          className="h-8 w-24"
+                          aria-label={`Valor de ${item.label}`}
+                          onChange={(e) =>
+                            setEstado((s) => ({
+                              ...s,
+                              [item.key]: {
+                                qty: valorDe(item.key, b.qty),
+                                unit: Math.max(0, Math.round(Number(e.target.value) * 100)),
+                              },
+                            }))
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className="text-sm">{formatBRL(b.qty * b.unit)}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          <Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>
+            <Save className="mr-1 size-4" />
+            {m.isPending ? "Salvando…" : "Salvar serviços"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Quantidade zero significa que o serviço não é cobrado. Este sistema só soma — não
+            emite nota fiscal nem faz gestão financeira.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LatePanel({ detail }: { detail: ResellerDetail }) {
+  const [valor, setValor] = useState(0);
+  const [dias, setDias] = useState(0);
+
+  const r = computeLateCharges(
+    Math.round(valor * 100),
+    dias,
+    detail.fine_percent,
+    detail.interest_percent_month,
+  );
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <div>
+        <h4 className="flex items-center gap-2 font-semibold">
+          <TrendingUp className="size-4" />
+          Simular atraso (inadimplência)
+        </h4>
+        <p className="text-sm text-muted-foreground">
+          Usa a multa de {detail.fine_percent}% e os juros de{" "}
+          {detail.interest_percent_month}% ao mês deste revendedor.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1">
+          <Label htmlFor="late-valor" className="text-xs">
+            Valor em atraso (R$)
+          </Label>
+          <Input
+            id="late-valor"
+            type="number"
+            min={0}
+            step="0.01"
+            value={valor || ""}
+            onChange={(e) => setValor(Math.max(0, Number(e.target.value)))}
+            className="h-9"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="late-dias" className="text-xs">
+            Dias de atraso
+          </Label>
+          <Input
+            id="late-dias"
+            type="number"
+            min={0}
+            value={dias || ""}
+            onChange={(e) => setDias(Math.max(0, Math.trunc(Number(e.target.value))))}
+            className="h-9"
+          />
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Total com encargos</p>
+          <p className="text-lg font-bold">{formatBRL(r.total_cents)}</p>
+        </div>
+      </div>
+      {dias > 0 && (
+        <div className="rounded-md bg-muted p-3 text-sm">
+          <div className="flex justify-between">
+            <span>Valor original</span>
+            <span>{formatBRL(r.amount_cents)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Multa ({detail.fine_percent}%)</span>
+            <span>{formatBRL(r.fine_cents)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Juros ({dias} dias)</span>
+            <span>{formatBRL(r.interest_cents)}</span>
+          </div>
+          <div className="mt-1 flex justify-between border-t pt-1 font-semibold">
+            <span>Total</span>
+            <span>{formatBRL(r.total_cents)}</span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Fecha a contagem do mês deste revendedor.
+ *
+ * O valor não é digitado nem somado à mão: o banco conta os chips ativos do
+ * cadastro, soma as faixas dos veículos, os serviços e os cancelamentos do mês,
+ * e grava esse retrato. Depois do fechamento, mudar o cadastro não altera o
+ * que já foi cobrado.
+ */
+function FecharContagem({
+  resellerId,
+  competence,
+  onDone,
+}: {
+  resellerId: string;
+  competence: string;
+  onDone: () => void;
+}) {
+  const qc = useQueryClient();
+  const fechar = useServerFn(fecharContagemFn);
+  const [aberto, setAberto] = useState(false);
+
+  const m = useMutation({
+    mutationFn: () => fechar({ data: { resellerId, competence } }),
+    onSuccess: (r) => {
+      toast.success(
+        `Contagem de ${competence} fechada: ${r.veiculos} veículos e ${r.chips_ativos} chips ativos.`,
+      );
+      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
+      void qc.invalidateQueries({ queryKey: ["invoices"] });
+      setAberto(false);
+      onDone();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="font-semibold">Fechar a contagem de {competence}</h4>
+          <p className="text-sm text-muted-foreground">
+            Grava o retrato do mês: veículos e valor, chips ativos e valor, serviços e
+            cancelamentos. É esse valor que a fatura usa.
+          </p>
+        </div>
+        {!aberto && (
+          <Button size="sm" onClick={() => setAberto(true)}>
+            <ClipboardCheck className="mr-1 size-4" />
+            Fechar contagem
+          </Button>
+        )}
+      </div>
+
+      {aberto && (
+        <div className="space-y-3 rounded-md bg-muted p-3">
+          <p className="text-sm">
+            Os chips são contados do cadastro, não digitados. Confirme para gravar{" "}
+            <strong>{competence}</strong>.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => m.mutate()} disabled={m.isPending}>
+              {m.isPending ? "Gravando…" : "Confirmar e gravar"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setAberto(false)} disabled={m.isPending}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -30,6 +30,7 @@ import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authent
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
 import { Route as AuthenticatedConfiguracoesEmailRouteImport } from './routes/_authenticated/configuracoes/email'
+import { Route as AuthenticatedRevendedoresIdRouteImport } from './routes/_authenticated/revendedores/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -141,6 +142,12 @@ const AuthenticatedConfiguracoesEmailRoute =
     path: '/email',
     getParentRoute: () => AuthenticatedConfiguracoesRoute,
   } as any)
+const AuthenticatedRevendedoresIdRoute =
+  AuthenticatedRevendedoresIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => AuthenticatedRevendedoresRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -159,10 +166,11 @@ export interface FileRoutesByFullPath {
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/reativacao': typeof AuthenticatedReativacaoRoute
-  '/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/revendedores': typeof AuthenticatedRevendedoresRouteWithChildren
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
+  '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -181,10 +189,11 @@ export interface FileRoutesByTo {
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/reativacao': typeof AuthenticatedReativacaoRoute
-  '/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/revendedores': typeof AuthenticatedRevendedoresRouteWithChildren
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
+  '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -205,10 +214,11 @@ export interface FileRoutesById {
   '/_authenticated/importacao': typeof AuthenticatedImportacaoRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/reativacao': typeof AuthenticatedReativacaoRoute
-  '/_authenticated/revendedores': typeof AuthenticatedRevendedoresRoute
+  '/_authenticated/revendedores': typeof AuthenticatedRevendedoresRouteWithChildren
   '/_authenticated/tarefas': typeof AuthenticatedTarefasRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
   '/_authenticated/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
+  '/_authenticated/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
     | '/tarefas'
     | '/usuarios'
     | '/configuracoes/email'
+    | '/revendedores/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -255,6 +266,7 @@ export interface FileRouteTypes {
     | '/tarefas'
     | '/usuarios'
     | '/configuracoes/email'
+    | '/revendedores/$id'
   id:
     | '__root__'
     | '/'
@@ -278,6 +290,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tarefas'
     | '/_authenticated/usuarios'
     | '/_authenticated/configuracoes/email'
+    | '/_authenticated/revendedores/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -436,6 +449,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfiguracoesEmailRouteImport
       parentRoute: typeof AuthenticatedConfiguracoesRoute
     }
+    '/_authenticated/revendedores/$id': {
+      id: '/_authenticated/revendedores/$id'
+      path: '/$id'
+      fullPath: '/revendedores/$id'
+      preLoaderRoute: typeof AuthenticatedRevendedoresIdRouteImport
+      parentRoute: typeof AuthenticatedRevendedoresRoute
+    }
   }
 }
 
@@ -453,6 +473,20 @@ const AuthenticatedConfiguracoesRouteWithChildren =
     AuthenticatedConfiguracoesRouteChildren,
   )
 
+interface AuthenticatedRevendedoresRouteChildren {
+  AuthenticatedRevendedoresIdRoute: typeof AuthenticatedRevendedoresIdRoute
+}
+
+const AuthenticatedRevendedoresRouteChildren: AuthenticatedRevendedoresRouteChildren =
+  {
+    AuthenticatedRevendedoresIdRoute: AuthenticatedRevendedoresIdRoute,
+  }
+
+const AuthenticatedRevendedoresRouteWithChildren =
+  AuthenticatedRevendedoresRoute._addFileChildren(
+    AuthenticatedRevendedoresRouteChildren,
+  )
+
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
@@ -467,7 +501,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedImportacaoRoute: typeof AuthenticatedImportacaoRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedReativacaoRoute: typeof AuthenticatedReativacaoRoute
-  AuthenticatedRevendedoresRoute: typeof AuthenticatedRevendedoresRoute
+  AuthenticatedRevendedoresRoute: typeof AuthenticatedRevendedoresRouteWithChildren
   AuthenticatedTarefasRoute: typeof AuthenticatedTarefasRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
 }
@@ -486,7 +520,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedImportacaoRoute: AuthenticatedImportacaoRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedReativacaoRoute: AuthenticatedReativacaoRoute,
-  AuthenticatedRevendedoresRoute: AuthenticatedRevendedoresRoute,
+  AuthenticatedRevendedoresRoute: AuthenticatedRevendedoresRouteWithChildren,
   AuthenticatedTarefasRoute: AuthenticatedTarefasRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
 }

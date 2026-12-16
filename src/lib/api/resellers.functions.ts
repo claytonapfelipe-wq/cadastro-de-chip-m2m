@@ -99,3 +99,36 @@ export const enviarRelatorioFn = createServerFn({ method: "POST" })
       return r as unknown as { ok: boolean; para: string; total_cents: number };
     }),
   );
+
+/**
+ * Fecha a contagem do mês com o retrato completo (15/12/2026).
+ *
+ * Os chips NÃO são digitados: são contados do cadastro. O retrato guarda
+ * veículos e valor, chips ativos e valor, serviços, cancelamentos e o total,
+ * para a fatura não "andar" quando o cadastro muda depois do fechamento.
+ */
+export const fecharContagemFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { resellerId: string; competence: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("reseller_count_snapshot" as never, {
+        p_reseller: data.resellerId,
+        p_competence: data.competence,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as {
+        veiculos: number;
+        valor_veiculos_cents: number;
+        minimo_aplicado: boolean;
+        minimo_cents: number;
+        chips_ativos: number;
+        valor_unitario_chip_cents: number;
+        valor_chips_cents: number;
+        servicos_cents: number;
+        cancelamentos: number;
+        valor_cancelamentos_cents: number;
+        total_cents: number;
+      };
+    }),
+  );
