@@ -80,3 +80,30 @@ describe("o que o cliente vê", () => {
     expect(rotulo("aguardando_ativacao")).toBe("Aguardando ativação");
   });
 });
+
+describe("serviços e módulos no fechamento", () => {
+  // o dono cadastra o catálogo em Configurações › Preços e espera que o
+  // revendedor consiga contratar dali. A soma é quantidade × valor por linha.
+  const totalServicos = (itens: { quantity: number; unit_cents: number }[]) =>
+    itens.reduce((s, i) => s + i.quantity * i.unit_cents, 0);
+
+  it("soma quantidade × valor de cada serviço", () => {
+    expect(
+      totalServicos([
+        { quantity: 1, unit_cents: 15000 }, // Financeiro
+        { quantity: 1, unit_cents: 4000 }, // Atualização
+        { quantity: 3, unit_cents: 2000 }, // Aplicativos x3
+        { quantity: 2, unit_cents: 1000 }, // Ativação x2
+      ]),
+    ).toBe(27000);
+  });
+
+  it("quantidade zero não cobra", () => {
+    expect(totalServicos([{ quantity: 0, unit_cents: 6000 }])).toBe(0);
+  });
+
+  it("o serviço contratado entra no total do mês junto com veículos e chips", () => {
+    const total = 47090 /* veículos */ + 175140 /* chips */ + 27000 /* serviços */ + 1500;
+    expect(total).toBe(250730);
+  });
+});

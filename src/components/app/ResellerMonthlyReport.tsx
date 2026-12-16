@@ -252,12 +252,12 @@ export function RelatorioMensal({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => baixar("xlsx")}>
-                <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Planilha (.xlsx)
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => baixar("xlsx")}>
+                <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Baixar planilha Excel
               </Button>
               <Button variant="outline" onClick={() => baixar("pdf")}>
-                <FileText className="mr-1.5 h-4 w-4" /> PDF
+                <FileText className="mr-1.5 h-4 w-4" /> Baixar PDF
               </Button>
               {emailCliente && (
                 <Button onClick={enviarPorEmail} disabled={enviando}>
@@ -266,6 +266,11 @@ export function RelatorioMensal({
                 </Button>
               )}
             </div>
+
+            <p className="text-xs text-muted-foreground">
+              A planilha tem duas abas: o relatório completo e as linhas separadas (ICCID, IMEI,
+              placa, operadora e situação), para o revendedor filtrar no Excel.
+            </p>
 
             {emailCliente ? (
               <p className="flex items-start gap-1.5 rounded-lg border bg-muted p-2 text-xs text-muted-foreground">

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Calculator,
+  ChevronDown,
   Loader2,
   Save,
   TrendingUp,
@@ -19,13 +19,12 @@ import {
   resellerMovementsFn,
 } from "@/lib/api/reseller-operations.functions";
 import { fecharContagemFn } from "@/lib/api/resellers.functions";
+import { listServiceCatalogFn } from "@/lib/api/settings.functions";
 import { toast } from "sonner";
 import { ClipboardCheck } from "lucide-react";
 import type { ResellerDetail } from "@/lib/reseller-contracts";
 import { computeLateCharges, holderDescription } from "@/lib/reseller-contracts";
 import {
-  MODULE_CATALOG,
-  ADDITIONAL_SERVICES,
   formatBRL,
 } from "@/lib/reseller-calculator";
 import { Button } from "@/components/ui/button";
@@ -489,6 +488,17 @@ function ChipsPanel({
   );
 }
 
+/**
+ * Módulos e serviços adicionais deste revendedor.
+ *
+ * O catálogo vem de Configurações › Preços (`service_catalog`), que é onde o
+ * dono cria, edita e desativa o que a CarBlock cobra. Antes esta tela usava uma
+ * lista fixa no código: o que ele criava no catálogo não aparecia aqui, e o que
+ * ele apagava continuava sendo cobrado.
+ *
+ * Cada revendedor pode ter valor diferente do padrão do catálogo (contrato
+ * antigo paga menos), por isso o valor é editável por linha.
+ */
 function ServicesPanel({
   resellerId,
   onChanged,
@@ -499,6 +509,7 @@ function ServicesPanel({
   const qc = useQueryClient();
   const carregar = useServerFn(resellerChargesFn);
   const salvar = useServerFn(saveResellerChargesFn);
+  const catalogoFn = useServerFn(listServiceCatalogFn);
   const [erro, setErro] = useState("");
   const [aberto, setAberto] = useState(false);
 
@@ -506,13 +517,37 @@ function ServicesPanel({
     queryKey: ["reseller-charges", resellerId],
     queryFn: () => carregar({ data: { reseller: resellerId } }),
   });
+  const cat = useQuery({ queryKey: ["service-catalog"], queryFn: () => catalogoFn({}) });
 
   const [estado, setEstado] = useState<Record<string, { qty: number; unit: number }>>({});
 
-  const valorDe = (key: string, padrao: number) => estado[key]?.qty ?? padrao;
-  const unitDe = (key: string, padrao: number) => estado[key]?.unit ?? padrao;
-
   const atuais = new Map((q.data ?? []).map((c) => [c.key, c]));
+
+  // o catálogo ativo, mais o que este revendedor já contratou mesmo que tenha
+  // sido desativado depois (senão o valor sumiria da cobrança sem aviso)
+  const itens = useMemo(() => {
+    const ativos = (cat.data ?? [])
+      .filter((i) => i.active)
+      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+      .map((i) => ({
+        key: i.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
+        label: i.name,
+        kind: i.category === "modulo" ? ("modulo" as const) : ("servico" as const),
+        defaultCents: i.default_cents,
+      }));
+    for (const c of atuais.values()) {
+      if (c.quantity > 0 && !ativos.some((a) => a.key === c.key)) {
+        ativos.push({
+          key: c.key,
+          label: c.label,
+          kind: c.kind === "modulo" ? "modulo" : "servico",
+          defaultCents: c.unit_cents,
+        });
+      }
+    }
+    return ativos;
+  }, [cat.data, q.data]);
+
   const base = (key: string, padrao: number) => {
     const atual = atuais.get(key);
     return {
@@ -522,22 +557,16 @@ function ServicesPanel({
   };
 
   const m = useMutation({
-    mutationFn: () => {
-      const itens = [
-        ...MODULE_CATALOG.map((x) => ({ ...x, kind: "modulo" as const })),
-        ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "servico" as const })),
-      ].map((item) => {
-        const b = base(item.key, item.defaultCents);
-        return {
-          key: item.key,
-          label: item.label,
-          kind: item.kind,
-          quantity: b.qty,
-          unit_cents: b.unit,
-        };
-      });
-      return salvar({ data: { reseller: resellerId, items: itens } });
-    },
+    mutationFn: () =>
+      salvar({
+        data: {
+          reseller: resellerId,
+          items: itens.map((item) => {
+            const b = base(item.key, item.defaultCents);
+            return { key: item.key, label: item.label, kind: item.kind, quantity: b.qty, unit_cents: b.unit };
+          }),
+        },
+      }),
     onSuccess: () => {
       setErro("");
       void qc.invalidateQueries({ queryKey: ["reseller-charges", resellerId] });
@@ -547,13 +576,12 @@ function ServicesPanel({
     onError: (e) => setErro(e.message),
   });
 
-  const total = [
-    ...MODULE_CATALOG.map((x) => ({ ...x, kind: "modulo" as const })),
-    ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "servico" as const })),
-  ].reduce((soma, item) => {
+  const total = itens.reduce((soma, item) => {
     const b = base(item.key, item.defaultCents);
     return soma + b.qty * b.unit;
   }, 0);
+
+  const contratados = itens.filter((i) => base(i.key, i.defaultCents).qty > 0).length;
 
   return (
     <section className="space-y-3 rounded-md border p-4">
@@ -565,10 +593,12 @@ function ServicesPanel({
         <div>
           <h4 className="font-semibold">Módulos e serviços adicionais</h4>
           <p className="text-sm text-muted-foreground">
-            Valor fixo mensal, não escala com veículos. Total: {formatBRL(total)}/mês.
+            {contratados > 0
+              ? `${contratados} contratado${contratados > 1 ? "s" : ""} · ${formatBRL(total)}/mês`
+              : "Nada contratado. Valor fixo mensal, não escala com veículos."}
           </p>
         </div>
-        <Calculator className={`size-4 transition ${aberto ? "rotate-180" : ""}`} />
+        <ChevronDown className={`size-4 transition ${aberto ? "rotate-180" : ""}`} />
       </button>
 
       {aberto && (
@@ -578,80 +608,104 @@ function ServicesPanel({
               <AlertDescription>{erro}</AlertDescription>
             </Alert>
           )}
-          <div className="overflow-x-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Serviço</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Qtd</TableHead>
-                  <TableHead>Valor (R$)</TableHead>
-                  <TableHead>Subtotal</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {[
-                  ...MODULE_CATALOG.map((x) => ({ ...x, kind: "módulo" })),
-                  ...ADDITIONAL_SERVICES.map((x) => ({ ...x, kind: "serviço" })),
-                ].map((item) => {
-                  const b = base(item.key, item.defaultCents);
-                  return (
-                    <TableRow key={item.key}>
-                      <TableCell className="text-sm">{item.label}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{item.kind}</TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min={0}
-                          max={999}
-                          value={b.qty || ""}
-                          className="h-8 w-20"
-                          aria-label={`Quantidade de ${item.label}`}
-                          onChange={(e) =>
-                            setEstado((s) => ({
-                              ...s,
-                              [item.key]: {
-                                qty: Math.max(0, Math.trunc(Number(e.target.value))),
-                                unit: unitDe(item.key, item.defaultCents),
-                              },
-                            }))
-                          }
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={b.unit / 100}
-                          className="h-8 w-24"
-                          aria-label={`Valor de ${item.label}`}
-                          onChange={(e) =>
-                            setEstado((s) => ({
-                              ...s,
-                              [item.key]: {
-                                qty: valorDe(item.key, b.qty),
-                                unit: Math.max(0, Math.round(Number(e.target.value) * 100)),
-                              },
-                            }))
-                          }
-                        />
-                      </TableCell>
-                      <TableCell className="text-sm">{formatBRL(b.qty * b.unit)}</TableCell>
+
+          {cat.isPending ? (
+            <p className="text-sm text-muted-foreground">
+              <Loader2 className="mr-1 inline size-3 animate-spin" /> Carregando o catálogo…
+            </p>
+          ) : itens.length === 0 ? (
+            <Alert>
+              <AlertDescription>
+                Nenhum serviço no catálogo. Cadastre em <strong>Configurações › Preços › Serviços e módulos</strong>.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              <div className="overflow-x-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Serviço</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Qtd</TableHead>
+                      <TableHead>Valor (R$)</TableHead>
+                      <TableHead>Subtotal</TableHead>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-          <Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>
-            <Save className="mr-1 size-4" />
-            {m.isPending ? "Salvando…" : "Salvar serviços"}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Quantidade zero significa que o serviço não é cobrado. Este sistema só soma — não
-            emite nota fiscal nem faz gestão financeira.
-          </p>
+                  </TableHeader>
+                  <TableBody>
+                    {itens.map((item) => {
+                      const b = base(item.key, item.defaultCents);
+                      return (
+                        <TableRow key={item.key}>
+                          <TableCell className="text-sm">{item.label}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {item.kind === "modulo" ? "módulo" : "serviço"}
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={999}
+                              value={b.qty || ""}
+                              className="h-8 w-20"
+                              aria-label={`Quantidade de ${item.label}`}
+                              onChange={(e) =>
+                                setEstado((s) => ({
+                                  ...s,
+                                  [item.key]: {
+                                    qty: Math.max(0, Math.trunc(Number(e.target.value))),
+                                    unit: b.unit,
+                                  },
+                                }))
+                              }
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={b.unit / 100}
+                              className="h-8 w-24"
+                              aria-label={`Valor de ${item.label}`}
+                              onChange={(e) =>
+                                setEstado((s) => ({
+                                  ...s,
+                                  [item.key]: {
+                                    qty: b.qty,
+                                    unit: Math.max(0, Math.round(Number(e.target.value) * 100)),
+                                  },
+                                }))
+                              }
+                            />
+                          </TableCell>
+                          <TableCell className="text-sm tabular-nums">
+                            {formatBRL(b.qty * b.unit)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-3">
+                <span className="text-sm">
+                  Total de serviços e módulos: <strong>{formatBRL(total)}/mês</strong>
+                </span>
+                <Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>
+                  <Save className="mr-1 size-4" />
+                  {m.isPending ? "Salvando…" : "Salvar serviços"}
+                </Button>
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Quantidade zero significa que o serviço não é cobrado. O valor pode ser diferente
+                do catálogo por contrato. Este sistema só soma — não emite nota fiscal nem faz
+                gestão financeira.
+              </p>
+            </>
+          )}
         </div>
       )}
     </section>
