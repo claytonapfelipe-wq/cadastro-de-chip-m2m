@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { InvoiceCyclePanel, InvoiceListPanel, ResellerInvoiceHistory } from "@/components/app/ResellerInvoices";
+import { ResellerLinesDashboard, RelatorioMensal } from "@/components/app/ResellerMonthlyReport";
 import {
   resellerDashboardFn,
   resellerDetailFn,
@@ -142,6 +143,8 @@ function RevendedoresPage() {
   }, [form?.id, form === null]);
   const [erro, setErro] = useState("");
   const [competence, setCompetence] = useState(currentCompetence());
+  // revendedor escolhido no quadro de linhas, para o relatório mensal
+  const [relatorio, setRelatorio] = useState<{ id: string; nome: string } | null>(null);
 
   const recarregar = () => {
     void qc.invalidateQueries({ queryKey: ["resellers"] });
@@ -272,6 +275,16 @@ function RevendedoresPage() {
           </CardContent>
         </Card>
       </div>
+
+      <ResellerLinesDashboard onPick={(id, nome) => setRelatorio({ id, nome })} />
+
+      {relatorio && (
+        <RelatorioMensal
+          resellerId={relatorio.id}
+          nome={relatorio.nome}
+          competence={competence}
+        />
+      )}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-lg font-semibold">Faturamento</h2>

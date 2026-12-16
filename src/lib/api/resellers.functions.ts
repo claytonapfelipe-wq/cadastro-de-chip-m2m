@@ -46,3 +46,56 @@ export const saveResellerCountFn = createServerFn({ method: "POST" })
       (await import("./resellers.server")).saveResellerCount(context.supabase, context.userId, data),
     ),
   );
+
+/* ---------------------------------------------------------------------
+ * Linhas por revendedor e relatório mensal (15/12/2026)
+ * ------------------------------------------------------------------- */
+
+export const resellerLinesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) =>
+    safeOperation(async () => {
+      const { data, error } = await context.supabase.rpc("reseller_lines_summary" as never, {
+        p_reseller: null,
+      } as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as import("@/lib/reseller-report-types").ResellerLinesSummary[];
+    }),
+  );
+
+export const resellerMonthlyReportFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { resellerId: string; competence: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("reseller_monthly_report" as never, {
+        p_reseller: data.resellerId,
+        p_competence: data.competence,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as import("@/lib/reseller-report-types").MonthlyReport;
+    }),
+  );
+
+/**
+ * Envia o relatório mensal por e-mail, com o arquivo anexado.
+ *
+ * O anexo chega em base64; quem monta o arquivo é a tela (xlsx ou PDF) e quem
+ * entrega à ponte é o banco, que tem a senha do SMTP no cofre.
+ */
+export const enviarRelatorioFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { resellerId: string; competence: string; anexos: { filename: string; content: string; encoding: "base64" }[]; assunto?: string; texto?: string }) => i)
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const { data: r, error } = await context.supabase.rpc("send_reseller_report_email" as never, {
+        p_reseller: data.resellerId,
+        p_competence: data.competence,
+        p_anexos: data.anexos,
+        p_assunto: data.assunto ?? null,
+        p_texto: data.texto ?? null,
+      } as never);
+      if (error) throw new Error(error.message);
+      return r as unknown as { ok: boolean; para: string; total_cents: number };
+    }),
+  );
