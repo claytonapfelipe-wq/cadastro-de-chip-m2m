@@ -29,6 +29,7 @@ import { Route as AuthenticatedReativacaoRouteImport } from './routes/_authentic
 import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authenticated/revendedores'
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
+import { Route as AuthenticatedConfiguracoesIndexRouteImport } from './routes/_authenticated/configuracoes/index'
 import { Route as AuthenticatedConfiguracoesEmailRouteImport } from './routes/_authenticated/configuracoes/email'
 import { Route as AuthenticatedRevendedoresIndexRouteImport } from './routes/_authenticated/revendedores/index'
 import { Route as AuthenticatedRevendedoresIdRouteImport } from './routes/_authenticated/revendedores/$id'
@@ -137,6 +138,12 @@ const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConfiguracoesIndexRoute =
+  AuthenticatedConfiguracoesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedConfiguracoesRoute,
+  } as any)
 const AuthenticatedConfiguracoesEmailRoute =
   AuthenticatedConfiguracoesEmailRouteImport.update({
     id: '/email',
@@ -178,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/configuracoes/': typeof AuthenticatedConfiguracoesIndexRoute
   '/revendedores/': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRoutesByTo {
@@ -190,7 +198,6 @@ export interface FileRoutesByTo {
   '/chips': typeof AuthenticatedChipsRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conferencias': typeof AuthenticatedConferenciasRoute
-  '/configuracoes': typeof AuthenticatedConfiguracoesRouteWithChildren
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/feriados': typeof AuthenticatedFeriadosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesIndexRoute
   '/revendedores': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRoutesById {
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
   '/_authenticated/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/_authenticated/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/_authenticated/configuracoes/': typeof AuthenticatedConfiguracoesIndexRoute
   '/_authenticated/revendedores/': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRouteTypes {
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/usuarios'
     | '/configuracoes/email'
     | '/revendedores/$id'
+    | '/configuracoes/'
     | '/revendedores/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -265,7 +275,6 @@ export interface FileRouteTypes {
     | '/chips'
     | '/clientes'
     | '/conferencias'
-    | '/configuracoes'
     | '/estoque'
     | '/feriados'
     | '/fornecedores'
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/usuarios'
     | '/configuracoes/email'
     | '/revendedores/$id'
+    | '/configuracoes'
     | '/revendedores'
   id:
     | '__root__'
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usuarios'
     | '/_authenticated/configuracoes/email'
     | '/_authenticated/revendedores/$id'
+    | '/_authenticated/configuracoes/'
     | '/_authenticated/revendedores/'
   fileRoutesById: FileRoutesById
 }
@@ -453,6 +464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/configuracoes/': {
+      id: '/_authenticated/configuracoes/'
+      path: '/'
+      fullPath: '/configuracoes/'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesIndexRouteImport
+      parentRoute: typeof AuthenticatedConfiguracoesRoute
+    }
     '/_authenticated/configuracoes/email': {
       id: '/_authenticated/configuracoes/email'
       path: '/email'
@@ -479,11 +497,13 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedConfiguracoesRouteChildren {
   AuthenticatedConfiguracoesEmailRoute: typeof AuthenticatedConfiguracoesEmailRoute
+  AuthenticatedConfiguracoesIndexRoute: typeof AuthenticatedConfiguracoesIndexRoute
 }
 
 const AuthenticatedConfiguracoesRouteChildren: AuthenticatedConfiguracoesRouteChildren =
   {
     AuthenticatedConfiguracoesEmailRoute: AuthenticatedConfiguracoesEmailRoute,
+    AuthenticatedConfiguracoesIndexRoute: AuthenticatedConfiguracoesIndexRoute,
   }
 
 const AuthenticatedConfiguracoesRouteWithChildren =
