@@ -17,11 +17,7 @@ import {
   Cpu,
   FileSpreadsheet,
   LayoutDashboard,
-  LogOut,
   Menu,
-  Moon,
-  Sun,
-  UserRound,
   ScrollText,
   PanelLeftClose,
   PanelLeftOpen,
@@ -38,14 +34,7 @@ import { can, type Permission } from "@/lib/user-rules";
 import { mostrarNoMenu, configuracaoEmFoco } from "@/lib/nav-visibility";
 import { agoraDataHora } from "@/lib/datetime";
 import { Logo } from "@/components/app/Logo";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+import { MenuDoUsuario } from "@/components/app/MenuDoUsuario";
 import { StockAlertBell } from "@/components/app/StockAlerts";
 import { BuscaGlobal } from "@/components/app/BuscaGlobal";
 import { BotaoInstalar } from "@/components/app/BotaoInstalar";
@@ -94,15 +83,6 @@ type NavItem = {
    *  colaborador continua vendo, porque ele não entra em Configurações. */
   dentroDeConfiguracoes?: boolean;
 };
-/** Duas primeiras letras do nome, para o avatar do pé do menu. */
-function iniciaisDe(nome: string): string {
-  const partes = (nome || "")
-    .trim()
-    .split(/\s+/)
-    .filter((p) => p.length > 2 && !["de", "da", "do", "dos", "das", "e"].includes(p.toLowerCase()));
-  const escolhidas = partes.length >= 2 ? [partes[0], partes[partes.length - 1]] : partes;
-  return escolhidas.map((p) => (p ? (p[0]?.toUpperCase() ?? "") : "")).join("") || "CB";
-}
 
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
@@ -322,64 +302,6 @@ function Shell() {
         <div className="flex-1 overflow-y-auto">
           <NavList recolhido={recolhido} />
         </div>
-        {/* Pé do menu como no modelo: avatar com as iniciais, nome, e-mail,
-            função e as ações logo abaixo. No menu recolhido fica só o avatar. */}
-        <div className={`mt-auto border-t border-white/10 pt-4 ${recolhido ? "flex flex-col items-center gap-3" : "px-1"}`}>
-          {recolhido ? (
-            <span className="avatar-iniciais h-9 w-9 text-xs" title={me.full_name}>
-              {iniciaisDe(me.full_name)}
-            </span>
-          ) : (
-            <div className="mb-3 flex items-center gap-2.5">
-              <span className="avatar-iniciais h-9 w-9 text-[12px]">{iniciaisDe(me.full_name)}</span>
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-[13px] font-semibold text-white">{me.full_name}</span>
-                <span className="sidebar-muted block truncate text-[11px]">
-                  {email ?? roleLabel}
-                </span>
-              </span>
-            </div>
-          )}
-          <div className={recolhido ? "flex flex-col items-center gap-2" : "flex flex-col gap-1"}>
-            {!recolhido && (
-              <Link
-                to="/configuracoes"
-                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
-              >
-                <UserRound className="h-[17px] w-[17px]" strokeWidth={1.9} />
-                Meu perfil
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={
-                recolhido
-                  ? "btn-icone-menu h-9 w-9"
-                  : "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
-              }
-              title="Alternar tema"
-              aria-label="Alternar tema"
-            >
-              {dark ? <Sun className="h-[17px] w-[17px]" /> : <Moon className="h-[17px] w-[17px]" />}
-              {!recolhido && "Tema claro / escuro"}
-            </button>
-            <button
-              type="button"
-              onClick={logout}
-              className={
-                recolhido
-                  ? "btn-icone-menu h-9 w-9"
-                  : "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#B9C2D9] transition-colors hover:bg-white/[0.07] hover:text-white"
-              }
-              title="Sair"
-              aria-label="Sair"
-            >
-              <LogOut className="h-[17px] w-[17px]" strokeWidth={1.9} />
-              {!recolhido && "Sair"}
-            </button>
-          </div>
-        </div>
       </aside>
       <header className="sticky top-0 z-20 flex h-16 items-center gap-1.5 border-b bg-card/95 px-3 backdrop-blur sm:gap-3 sm:px-6">
         <Sheet open={open} onOpenChange={setOpen}>
@@ -390,34 +312,19 @@ function Shell() {
           </SheetTrigger>
           <SheetContent side="left" className="w-72 max-w-[90vw] overflow-y-auto border-0 app-sidebar p-4">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <div className="mb-8 px-2 pt-2">
+            <div className="mb-8 flex items-center gap-2 px-2 pt-2">
               <Logo inverted />
+              <MenuDoUsuario
+                nome={me.full_name}
+                email={email}
+                papel={roleLabel}
+                dark={dark}
+                onToggleTheme={toggleTheme}
+                onLogout={() => void logout()}
+                variante="gaveta"
+              />
             </div>
             <NavList onNavigate={() => setOpen(false)} />
-            {/* No menu escuro, "variant outline" ficava com o fundo claro do
-                app e virava dois retângulos brancos. Aqui seguem o menu:
-                só a linha branca em volta, com o fundo aparecendo no hover,
-                igual aos botões do pé do menu no computador. */}
-            <div className="mt-4 flex gap-2 border-t border-white/10 pt-4">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title="Alternar tema"
-                className="btn-icone-menu gap-2 border border-white/20 px-3 py-2 text-sm"
-              >
-                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                Tema
-              </button>
-              <button
-                type="button"
-                onClick={logout}
-                title="Sair"
-                className="btn-icone-menu gap-2 border border-white/20 px-3 py-2 text-sm"
-              >
-                <LogOut className="h-4 w-4" />
-                Sair
-              </button>
-            </div>
           </SheetContent>
         </Sheet>
         <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base lg:hidden">
@@ -455,68 +362,17 @@ function Shell() {
             </span>
           </button>
         </div>
-        {/* No celular o cabeçalho só tem o essencial: menu, busca, instalar
-            e sino. Nome, cargo e Sair ficam no menu lateral (gaveta). */}
-        {/* Menu do usuário na barra superior: clicar nas iniciais abre
-            Meu perfil, tema e sair — antes era só um enfeite sem ação. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className="avatar-iniciais hidden h-9 w-9 text-[12px] transition hover:ring-2 hover:ring-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white xl:inline-flex"
-              title={`${me.full_name} — ${roleLabel}`}
-              aria-label="Menu do usuário"
-              aria-haspopup="menu"
-            >
-              {iniciaisDe(me.full_name)}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={8} className="w-64">
-            <DropdownMenuLabel className="font-normal">
-              <span className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-2">
-                  <span className="avatar-iniciais h-8 w-8 text-[11px]">
-                    {iniciaisDe(me.full_name)}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">
-                      {me.full_name}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {email ?? roleLabel}
-                    </span>
-                  </span>
-                </span>
-                {roleLabel && email ? (
-                  <span className="mt-1 text-xs text-muted-foreground">{roleLabel}</span>
-                ) : null}
-              </span>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link to="/configuracoes" className="cursor-pointer">
-                <UserRound className="mr-2 h-4 w-4" strokeWidth={1.9} />
-                Meu perfil
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => toggleTheme()} className="cursor-pointer">
-              {dark ? (
-                <Sun className="mr-2 h-4 w-4" />
-              ) : (
-                <Moon className="mr-2 h-4 w-4" />
-              )}
-              Tema claro / escuro
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => void logout()}
-              className="cursor-pointer text-destructive focus:text-destructive"
-            >
-              <LogOut className="mr-2 h-4 w-4" strokeWidth={1.9} />
-              Sair
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {/* O menu do usuário (perfil, tema e sair) vive no avatar, num
+            componente só: aqui na barra e no topo da gaveta do celular. O menu
+            lateral ficou apenas com a navegação. */}
+        <MenuDoUsuario
+          nome={me.full_name}
+          email={email}
+          papel={roleLabel}
+          dark={dark}
+          onToggleTheme={toggleTheme}
+          onLogout={() => void logout()}
+        />
       </header>
       <Abas />
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
