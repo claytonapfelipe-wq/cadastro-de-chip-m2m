@@ -30,6 +30,7 @@ import { Route as AuthenticatedRevendedoresRouteImport } from './routes/_authent
 import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
 import { Route as AuthenticatedConfiguracoesEmailRouteImport } from './routes/_authenticated/configuracoes/email'
+import { Route as AuthenticatedRevendedoresIndexRouteImport } from './routes/_authenticated/revendedores/index'
 import { Route as AuthenticatedRevendedoresIdRouteImport } from './routes/_authenticated/revendedores/$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +143,12 @@ const AuthenticatedConfiguracoesEmailRoute =
     path: '/email',
     getParentRoute: () => AuthenticatedConfiguracoesRoute,
   } as any)
+const AuthenticatedRevendedoresIndexRoute =
+  AuthenticatedRevendedoresIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedRevendedoresRoute,
+  } as any)
 const AuthenticatedRevendedoresIdRoute =
   AuthenticatedRevendedoresIdRouteImport.update({
     id: '/$id',
@@ -171,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/revendedores/': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -189,11 +197,11 @@ export interface FileRoutesByTo {
   '/importacao': typeof AuthenticatedImportacaoRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/reativacao': typeof AuthenticatedReativacaoRoute
-  '/revendedores': typeof AuthenticatedRevendedoresRouteWithChildren
   '/tarefas': typeof AuthenticatedTarefasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
   '/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/revendedores': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -219,6 +227,7 @@ export interface FileRoutesById {
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
   '/_authenticated/configuracoes/email': typeof AuthenticatedConfiguracoesEmailRoute
   '/_authenticated/revendedores/$id': typeof AuthenticatedRevendedoresIdRoute
+  '/_authenticated/revendedores/': typeof AuthenticatedRevendedoresIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/usuarios'
     | '/configuracoes/email'
     | '/revendedores/$id'
+    | '/revendedores/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -262,11 +272,11 @@ export interface FileRouteTypes {
     | '/importacao'
     | '/painel'
     | '/reativacao'
-    | '/revendedores'
     | '/tarefas'
     | '/usuarios'
     | '/configuracoes/email'
     | '/revendedores/$id'
+    | '/revendedores'
   id:
     | '__root__'
     | '/'
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usuarios'
     | '/_authenticated/configuracoes/email'
     | '/_authenticated/revendedores/$id'
+    | '/_authenticated/revendedores/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -449,6 +460,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfiguracoesEmailRouteImport
       parentRoute: typeof AuthenticatedConfiguracoesRoute
     }
+    '/_authenticated/revendedores/': {
+      id: '/_authenticated/revendedores/'
+      path: '/'
+      fullPath: '/revendedores/'
+      preLoaderRoute: typeof AuthenticatedRevendedoresIndexRouteImport
+      parentRoute: typeof AuthenticatedRevendedoresRoute
+    }
     '/_authenticated/revendedores/$id': {
       id: '/_authenticated/revendedores/$id'
       path: '/$id'
@@ -475,11 +493,13 @@ const AuthenticatedConfiguracoesRouteWithChildren =
 
 interface AuthenticatedRevendedoresRouteChildren {
   AuthenticatedRevendedoresIdRoute: typeof AuthenticatedRevendedoresIdRoute
+  AuthenticatedRevendedoresIndexRoute: typeof AuthenticatedRevendedoresIndexRoute
 }
 
 const AuthenticatedRevendedoresRouteChildren: AuthenticatedRevendedoresRouteChildren =
   {
     AuthenticatedRevendedoresIdRoute: AuthenticatedRevendedoresIdRoute,
+    AuthenticatedRevendedoresIndexRoute: AuthenticatedRevendedoresIndexRoute,
   }
 
 const AuthenticatedRevendedoresRouteWithChildren =
