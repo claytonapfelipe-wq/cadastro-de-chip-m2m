@@ -33,7 +33,7 @@ export async function listResellers(c: DB, u: string) {
   const r = await db
     .from("resellers")
     .select(
-      "id,name,legal_name,trade_name,document,contact_name,phone,email,notes,active,band_cents,minimum_cents,chip_unit_cents,base_vehicles,fine_percent,interest_percent_month,revision",
+      "id,name,legal_name,trade_name,document,contact_name,phone,email,notes,active,band_cents,pricing_mode,vehicle_unit_cents,minimum_cents,chip_unit_cents,base_vehicles,fine_percent,interest_percent_month,revision",
       { count: "exact" },
     )
     .order("name");
@@ -107,6 +107,8 @@ export async function previewResellerCount(
     charges_cents: number;
     chips_cents: number;
     total_cents: number;
+    pricing_mode: "faixas" | "unitario";
+    vehicle_unit_cents: number;
   };
 }
 

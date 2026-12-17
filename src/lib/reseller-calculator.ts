@@ -53,6 +53,17 @@ export const bandValuesSchema = z
 
 export type BandValues = z.infer<typeof bandValuesSchema>;
 
+/**
+ * Modo de cobrança dos veículos (16/12/2026, pedido do dono).
+ *
+ * "faixas"   — progressivo: cada faixa cobra só os veículos que estão nela.
+ * "unitario" — um valor só por placa; mensalidade = valor × quantidade.
+ *
+ * A mensalidade mínima vale como piso nos dois modos.
+ */
+export const pricingModeSchema = z.enum(["faixas", "unitario"]);
+export type PricingMode = z.infer<typeof pricingModeSchema>;
+
 /** Cobrança mensal fixa, qualquer que seja a quantidade de veículos. */
 export const chargeItemSchema = z.object({
   key: z.string().trim().min(1).max(40),
@@ -106,6 +117,10 @@ export const resellerCalculationSchema = z.object({
   vehicles: quantity,
   bandCents: bandValuesSchema,
   minimumCents: cents.default(MINIMUM_CENTS),
+  /** Como os veículos são cobrados neste contrato. */
+  pricingMode: pricingModeSchema.default("faixas"),
+  /** Valor único por placa, usado quando o modo é "unitario". */
+  vehicleUnitCents: cents.default(0),
   /** Módulos e serviços adicionais contratados (quantidade 0 = não contratado). */
   charges: z.array(chargeItemSchema).max(50).default([]),
   /** Valor unitário do chip M2M neste contrato. */
@@ -137,6 +152,10 @@ export type ChargeBreakdown = {
 
 export type ResellerCalculation = {
   vehicles: number;
+  /** Modo aplicado nesta conta. */
+  pricingMode: PricingMode;
+  /** Valor por placa, quando o modo é "unitario". */
+  vehicleUnitCents: number;
   bands: BandBreakdown[];
   vehiclesSubtotalCents: number;
   minimumApplied: boolean;
@@ -184,8 +203,11 @@ export function calculateReseller(raw: ResellerCalculationInput): ResellerCalcul
   const input = resellerCalculationSchema.parse(raw);
   const { vehicles, bandCents, minimumCents, charges, chipUnitCents, chipCount } = input;
 
-  const bands = progressiveVehicles(vehicles, bandCents);
-  const vehiclesSubtotalCents = bands.reduce((sum, band) => sum + band.subtotalCents, 0);
+  const unitario = input.pricingMode === "unitario";
+  const bands = unitario ? [] : progressiveVehicles(vehicles, bandCents);
+  const vehiclesSubtotalCents = unitario
+    ? vehicles * input.vehicleUnitCents
+    : bands.reduce((sum, band) => sum + band.subtotalCents, 0);
   const minimumApplied = vehiclesSubtotalCents < minimumCents;
   const vehiclesBilledCents = Math.max(vehiclesSubtotalCents, minimumCents);
 
@@ -221,6 +243,8 @@ export function calculateReseller(raw: ResellerCalculationInput): ResellerCalcul
 
   return {
     vehicles,
+    pricingMode: input.pricingMode,
+    vehicleUnitCents: input.vehicleUnitCents,
     bands,
     vehiclesSubtotalCents,
     minimumApplied,
@@ -237,10 +261,35 @@ export function calculateReseller(raw: ResellerCalculationInput): ResellerCalcul
 }
 
 /**
- * O contrato só vale para cobrar quando as oito faixas estão definidas.
+ * O contrato só vale para cobrar quando o modo escolhido está completo:
+ * nas faixas, as oito preenchidas; no valor único, um valor por placa > 0.
  * Regra do dono: ao ativar o revendedor, preencher a calculadora é obrigatório.
  */
-export function assertContractReady(raw: { bandCents: readonly number[]; minimumCents?: number }) {
+export function assertContractReady(raw: {
+  bandCents: readonly number[];
+  minimumCents?: number;
+  pricingMode?: PricingMode;
+  vehicleUnitCents?: number;
+}) {
+  const modo = raw.pricingMode ?? "faixas";
+
+  if (modo === "unitario") {
+    const parsed = z
+      .object({
+        pricingMode: pricingModeSchema,
+        vehicleUnitCents: z.number().int().positive(),
+        minimumCents: cents.default(MINIMUM_CENTS),
+      })
+      .safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ready: false as const,
+        message: "Informe o valor único por placa antes de ativar o revendedor.",
+      };
+    }
+    return { ready: true as const, contract: parsed.data };
+  }
+
   const parsed = z
     .object({ bandCents: bandValuesSchema, minimumCents: cents.default(MINIMUM_CENTS) })
     .safeParse(raw);

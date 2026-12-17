@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { bandValuesSchema, MINIMUM_CENTS } from "./reseller-calculator";
+import { bandValuesSchema, MINIMUM_CENTS, pricingModeSchema } from "./reseller-calculator";
 
 /** Cadastro do revendedor. As oito faixas são obrigatórias para ativar. */
 export const resellerSchema = z
@@ -13,6 +13,9 @@ export const resellerSchema = z
     notes: z.string().trim().max(2000).default(""),
     active: z.boolean().default(true),
     band_cents: z.array(z.number().int().min(0).max(1_000_000)).default([]),
+    /** "faixas" = progressivo; "unitario" = valor único por placa. */
+    pricing_mode: pricingModeSchema.default("faixas"),
+    vehicle_unit_cents: z.number().int().min(0).max(1_000_000).default(0),
     minimum_cents: z.number().int().min(0).max(100_000_000).default(MINIMUM_CENTS),
     chip_unit_cents: z.number().int().min(0).max(1_000_000).default(0),
     base_vehicles: z.number().int().min(0).max(10_000_000).default(0),
@@ -47,6 +50,17 @@ export const saveResellerSchema = z
   .strict()
   .superRefine((v, ctx) => {
     if (!v.data.active) return;
+    // o modo que está em uso é que precisa estar completo
+    if (v.data.pricing_mode === "unitario") {
+      if (v.data.vehicle_unit_cents <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["data", "vehicle_unit_cents"],
+          message: "Informe o valor único por placa antes de ativar o revendedor.",
+        });
+      }
+      return;
+    }
     const bands = bandValuesSchema.safeParse(v.data.band_cents);
     if (!bands.success) {
       ctx.addIssue({
@@ -89,6 +103,8 @@ export const resellerListSchema = z.object({
       notes: z.string().nullable(),
       active: z.boolean(),
       band_cents: z.array(z.number()),
+      pricing_mode: pricingModeSchema.default("faixas"),
+      vehicle_unit_cents: z.number().default(0),
       minimum_cents: z.number(),
       chip_unit_cents: z.number(),
       base_vehicles: z.number(),
@@ -191,6 +207,8 @@ export const resellerDetailSchema = z.object({
   left_month: z.number(),
   vehicles_cents: z.number(),
   minimum_applied: z.boolean(),
+  pricing_mode: pricingModeSchema.default("faixas"),
+  vehicle_unit_cents: z.number().default(0),
   services_cents: z.number(),
   chips: resellerChipSummary,
   chips_cents: z.number(),

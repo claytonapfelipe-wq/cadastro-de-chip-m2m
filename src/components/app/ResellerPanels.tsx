@@ -120,7 +120,15 @@ export function ResellerPanels({
 
           <div className="rounded-md bg-muted p-3 text-sm">
             <div className="flex justify-between">
-              <span>Veículos ({d.vehicles})</span>
+              <span>
+                Veículos ({d.vehicles})
+                {d.pricing_mode === "unitario" && d.vehicle_unit_cents > 0 && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    × {formatBRL(d.vehicle_unit_cents)}
+                  </span>
+                )}
+              </span>
               <span>{formatBRL(d.vehicles_cents)}</span>
             </div>
             {d.minimum_applied && (

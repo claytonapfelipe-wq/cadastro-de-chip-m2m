@@ -9,6 +9,9 @@ export type ReportItem = {
   observacao?: string;
   minimo_aplicado?: boolean;
   minimo_cents?: number;
+  /** "faixas" ou "unitario" — como os veículos deste item foram cobrados. */
+  modo_preco?: "faixas" | "unitario";
+  valor_unitario_placa_cents?: number;
   faixas?: { faixa: string; quantidade: number; unit_cents: number; total_cents: number }[];
   itens?: { label: string; kind: string; quantity: number; unit_cents: number; total_cents: number }[];
 };

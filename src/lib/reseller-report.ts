@@ -78,10 +78,20 @@ function gradeRelatorio(r: MonthlyReport): (string | number)[][] {
 
   const veic = os.itens.find((i) => i.tipo === "veiculos");
   if (veic) {
-    // cada faixa tem valor próprio, então não existe um unitário único
-    g.push(["Veículos", veic.quantidade ?? 0, "por faixa", formatBRL(veic.total_cents)]);
-    for (const f of veic.faixas ?? []) {
-      g.push([`   faixa ${f.faixa}`, f.quantidade, formatBRL(f.unit_cents), formatBRL(f.total_cents)]);
+    if (veic.modo_preco === "unitario") {
+      // valor único por placa: uma linha só, com o unitário real
+      g.push([
+        "Veículos",
+        veic.quantidade ?? 0,
+        formatBRL(veic.valor_unitario_placa_cents ?? 0),
+        formatBRL(veic.total_cents),
+      ]);
+    } else {
+      // cada faixa tem valor próprio, então não existe um unitário único
+      g.push(["Veículos", veic.quantidade ?? 0, "por faixa", formatBRL(veic.total_cents)]);
+      for (const f of veic.faixas ?? []) {
+        g.push([`   faixa ${f.faixa}`, f.quantidade, formatBRL(f.unit_cents), formatBRL(f.total_cents)]);
+      }
     }
     if (veic.minimo_aplicado) {
       g.push([
@@ -327,7 +337,11 @@ export async function gerarRelatorioDocx(r: MonthlyReport): Promise<Blob> {
     linhasOs.push([
       it.titulo,
       String(it.quantidade ?? 0),
-      it.unit_cents ? formatBRL(it.unit_cents) : "",
+      it.tipo === "veiculos" && it.modo_preco === "unitario"
+        ? formatBRL(it.valor_unitario_placa_cents ?? 0)
+        : it.unit_cents
+          ? formatBRL(it.unit_cents)
+          : "",
       formatBRL(it.total_cents),
     ]);
     const veic = it.tipo === "veiculos" ? it : null;
@@ -570,10 +584,12 @@ export async function gerarRelatorioPdf(r: MonthlyReport): Promise<Blob> {
     linhasOs.push([
       it.titulo,
       String(it.quantidade ?? 0),
-      // veículo tem valor por faixa: mostrar um único unitário confunde
-      it.tipo === "veiculos" && it.faixas?.length
-        ? "por faixa"
-        : it.unit_cents
+      // modo unitário tem um unitário real; nas faixas o valor muda por faixa
+      it.tipo === "veiculos" && it.modo_preco === "unitario"
+        ? brl(it.valor_unitario_placa_cents ?? 0)
+        : it.tipo === "veiculos" && it.faixas?.length
+          ? "por faixa"
+          : it.unit_cents
           ? brl(it.unit_cents)
           : "",
       brl(it.total_cents),

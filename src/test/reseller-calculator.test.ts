@@ -188,3 +188,106 @@ describe("formatação", () => {
     expect(formatBRL(170)).toContain("1,70");
   });
 });
+
+/**
+ * Modo de preço dos veículos (16/12/2026, pedido do dono)
+ *
+ * Chave liga/desliga por revendedor: ligada calcula pelas oito faixas;
+ * desligada usa um valor único por placa multiplicado pela quantidade.
+ * O mínimo mensal vale como piso nos dois modos.
+ */
+describe("modo de preço: faixas x valor único por placa", () => {
+  const BANDAS_CELSON = [350, 350, 320, 270, 250, 200, 170, 170];
+
+  it("faixas: 142 veículos dão R$ 457,40 (progressivo)", () => {
+    const r = calculateReseller({
+      vehicles: 142,
+      bandCents: BANDAS_CELSON,
+      minimumCents: 20000,
+      pricingMode: "faixas",
+    });
+    // 50×3,50 + 30×3,50 + 20×3,20 + 42×2,70
+    expect(r.vehiclesSubtotalCents).toBe(45740);
+    expect(r.bands).toHaveLength(4);
+    expect(r.pricingMode).toBe("faixas");
+  });
+
+  it("valor único: 142 veículos a R$ 3,50 dão R$ 497,00", () => {
+    const r = calculateReseller({
+      vehicles: 142,
+      bandCents: BANDAS_CELSON,
+      minimumCents: 20000,
+      pricingMode: "unitario",
+      vehicleUnitCents: 350,
+    });
+    expect(r.vehiclesSubtotalCents).toBe(49700);
+    // no modo unitário não existe faixa aplicada
+    expect(r.bands).toEqual([]);
+  });
+
+  it("valor único com o mesmo número sai igual ou mais caro que as faixas", () => {
+    const faixas = calculateReseller({ vehicles: 500, bandCents: BANDAS_CELSON });
+    const unit = calculateReseller({
+      vehicles: 500,
+      bandCents: BANDAS_CELSON,
+      pricingMode: "unitario",
+      vehicleUnitCents: 350,
+    });
+    expect(unit.vehiclesSubtotalCents).toBeGreaterThanOrEqual(faixas.vehiclesSubtotalCents);
+  });
+
+  it("mínimo mensal continua valendo como piso no modo unitário", () => {
+    const r = calculateReseller({
+      vehicles: 10,
+      bandCents: BANDAS_CELSON,
+      minimumCents: 20000,
+      pricingMode: "unitario",
+      vehicleUnitCents: 350,
+    });
+    expect(r.vehiclesSubtotalCents).toBe(3500);
+    expect(r.minimumApplied).toBe(true);
+    expect(r.vehiclesBilledCents).toBe(20000);
+  });
+
+  it("valor único por placa zero não cobra veículo", () => {
+    const r = calculateReseller({
+      vehicles: 142,
+      bandCents: BANDAS_CELSON,
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 0,
+    });
+    expect(r.vehiclesBilledCents).toBe(0);
+  });
+
+  it("chips e serviços não mudam de regra em nenhum dos modos", () => {
+    const comum = {
+      vehicles: 142,
+      bandCents: BANDAS_CELSON,
+      chipUnitCents: 1390,
+      chipCount: 3,
+      charges: [{ key: "financeiro", label: "Financeiro", quantity: 1, unitCents: 5000 }],
+    };
+    const faixas = calculateReseller({ ...comum, pricingMode: "faixas" });
+    const unit = calculateReseller({
+      ...comum,
+      pricingMode: "unitario",
+      vehicleUnitCents: 350,
+    });
+    expect(faixas.chipsCents).toBe(4170);
+    expect(unit.chipsCents).toBe(4170);
+    expect(faixas.modulesCents).toBe(5000);
+    expect(unit.modulesCents).toBe(5000);
+  });
+
+  it("contrato pronto: faixas exige as oito; unitário exige valor maior que zero", () => {
+    expect(assertContractReady({ bandCents: BANDAS_CELSON }).ready).toBe(true);
+    expect(assertContractReady({ bandCents: [350, 350] }).ready).toBe(false);
+    expect(
+      assertContractReady({ bandCents: [], pricingMode: "unitario", vehicleUnitCents: 350 }).ready,
+    ).toBe(true);
+    const semValor = assertContractReady({ bandCents: [], pricingMode: "unitario" });
+    expect(semValor.ready).toBe(false);
+    if (!semValor.ready) expect(semValor.message).toMatch(/valor único por placa/i);
+  });
+});

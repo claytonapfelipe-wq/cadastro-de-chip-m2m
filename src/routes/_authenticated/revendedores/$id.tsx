@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { BAND_LABELS, DEFAULT_BAND_CENTS, MINIMUM_CENTS, formatBRL } from "@/lib/reseller-calculator";
+import { Switch } from "@/components/ui/switch";
 import { currentCompetence } from "@/lib/reseller-contracts";
 import type { ResellerRow } from "@/lib/reseller-contracts";
 
@@ -41,6 +42,8 @@ type Form = {
   notes: string;
   active: boolean;
   band_cents: number[];
+  pricing_mode: "faixas" | "unitario";
+  vehicle_unit_cents: number;
   minimum_cents: number;
   chip_unit_cents: number;
   base_vehicles: number;
@@ -61,6 +64,8 @@ const vazio: Form = {
   notes: "",
   active: true,
   band_cents: [...DEFAULT_BAND_CENTS],
+  pricing_mode: "faixas",
+  vehicle_unit_cents: 0,
   minimum_cents: MINIMUM_CENTS,
   chip_unit_cents: 0,
   base_vehicles: 0,
@@ -81,6 +86,8 @@ function deRow(r: ResellerRow): Form {
     notes: r.notes ?? "",
     active: r.active,
     band_cents: r.band_cents.length === 8 ? r.band_cents : [...DEFAULT_BAND_CENTS],
+    pricing_mode: r.pricing_mode,
+    vehicle_unit_cents: r.vehicle_unit_cents,
     minimum_cents: r.minimum_cents,
     chip_unit_cents: r.chip_unit_cents,
     base_vehicles: r.base_vehicles,
@@ -173,6 +180,8 @@ function RevendedorPage() {
             notes: f.notes,
             active: f.active,
             band_cents: f.band_cents,
+            pricing_mode: f.pricing_mode,
+            vehicle_unit_cents: f.vehicle_unit_cents,
             minimum_cents: f.minimum_cents,
             chip_unit_cents: f.chip_unit_cents,
             base_vehicles: f.base_vehicles,
@@ -243,8 +252,10 @@ function RevendedorPage() {
   }
 
   const nome = form.trade_name || form.legal_name || (ehNovo ? "Novo revendedor" : "Revendedor");
-  const bandasOk = form.band_cents.length === 8;
-  const podeAtivar = bandasOk || !form.active;
+  // o modo em uso é que precisa estar completo para ativar
+  const usaFaixas = form.pricing_mode === "faixas";
+  const precoOk = usaFaixas ? form.band_cents.length === 8 : form.vehicle_unit_cents > 0;
+  const podeAtivar = precoOk || !form.active;
 
   return (
     <div className="space-y-6">
@@ -365,7 +376,13 @@ function RevendedorPage() {
                   variant={form.active ? "default" : "outline"}
                   onClick={() => set("active", true)}
                   disabled={!podeAtivar}
-                  title={!bandasOk ? "Preencha as oito faixas para ativar" : undefined}
+                  title={
+                    !precoOk
+                      ? usaFaixas
+                        ? "Preencha as oito faixas para ativar"
+                        : "Informe o valor único por placa para ativar"
+                      : undefined
+                  }
                 >
                   <Check className="mr-1 size-3" /> Ativo
                 </Button>
@@ -387,12 +404,78 @@ function RevendedorPage() {
       <Card>
         <CardContent className="space-y-3 p-5">
           <div>
-            <h2 className="text-base font-semibold">Faixas de preço deste revendedor</h2>
-            <p className="text-sm text-muted-foreground">
-              Cálculo progressivo: cada faixa cobra só os veículos que estão nela. Crescer nunca
-              reduz o valor. As oito faixas são obrigatórias para ativar.
-            </p>
+            <h2 className="text-base font-semibold">Preço dos veículos deste revendedor</h2>
           </div>
+
+          {/* Chave do modo de cobrança: faixas ou valor único por placa. */}
+          <div className="rounded-lg border bg-muted/40 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Label htmlFor="r-usar-faixas" className="cursor-pointer text-sm font-medium">
+                  Usar as faixas de preço
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {usaFaixas
+                    ? "Ligado: cálculo progressivo, cada faixa cobra só os veículos que estão nela. Crescer nunca reduz o valor."
+                    : "Desligado: um valor único por placa multiplicado pela quantidade de veículos."}
+                </p>
+              </div>
+              <Switch
+                id="r-usar-faixas"
+                checked={usaFaixas}
+                onCheckedChange={(v) => set("pricing_mode", v ? "faixas" : "unitario")}
+              />
+            </div>
+          </div>
+
+          {!usaFaixas && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="r-unit">Valor único por placa</Label>
+                <div className="flex items-center gap-1">
+                  <span className="text-sm text-muted-foreground">R$</span>
+                  <Input
+                    id="r-unit"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={form.vehicle_unit_cents / 100}
+                    onChange={(e) =>
+                      set(
+                        "vehicle_unit_cents",
+                        Math.max(0, Math.round(Number(e.target.value) * 100)),
+                      )
+                    }
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Multiplicado pelos veículos do mês. A mensalidade mínima continua valendo como
+                  piso.
+                </p>
+              </div>
+              {form.vehicle_unit_cents > 0 && form.base_vehicles > 0 && (
+                <div className="space-y-1">
+                  <span className="text-xs text-muted-foreground">Com {form.base_vehicles} veículos</span>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {formatBRL(
+                      Math.max(
+                        form.base_vehicles * form.vehicle_unit_cents,
+                        form.minimum_cents,
+                      ),
+                    )}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {form.base_vehicles} × {formatBRL(form.vehicle_unit_cents)}
+                    {form.base_vehicles * form.vehicle_unit_cents < form.minimum_cents
+                      ? ` — mínimo de ${formatBRL(form.minimum_cents)}`
+                      : " por mês"}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {usaFaixas && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {BAND_LABELS.map((label, i) => (
               <div key={label} className="space-y-1">
@@ -419,6 +502,7 @@ function RevendedorPage() {
               </div>
             ))}
           </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="r-min">Mensalidade mínima</Label>
@@ -529,10 +613,12 @@ function RevendedorPage() {
               </Button>
             )}
           </div>
-          {!bandasOk && form.active && (
+          {!precoOk && form.active && (
             <Alert>
               <AlertDescription>
-                Para ativar, preencha as oito faixas. Sem elas o sistema não calcula a mensalidade.
+                {usaFaixas
+                  ? "Para ativar, preencha as oito faixas. Sem elas o sistema não calcula a mensalidade."
+                  : "Para ativar, informe o valor único por placa. Sem ele o sistema não calcula a mensalidade."}
               </AlertDescription>
             </Alert>
           )}

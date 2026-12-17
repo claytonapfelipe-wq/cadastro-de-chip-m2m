@@ -78,6 +78,8 @@ type Form = {
   notes: string;
   active: boolean;
   band_cents: number[];
+  pricing_mode: "faixas" | "unitario";
+  vehicle_unit_cents: number;
   minimum_cents: number;
   chip_unit_cents: number;
   base_vehicles: number;
@@ -97,6 +99,8 @@ const vazio: Form = {
   notes: "",
   active: true,
   band_cents: [...DEFAULT_BAND_CENTS],
+  pricing_mode: "faixas",
+  vehicle_unit_cents: 0,
   minimum_cents: MINIMUM_CENTS,
   chip_unit_cents: 0,
   base_vehicles: 0,
@@ -118,6 +122,8 @@ function deRow(r: ResellerRow): Form {
     active: r.active,
     band_cents:
       r.band_cents.length === 8 ? r.band_cents : [...DEFAULT_BAND_CENTS],
+    pricing_mode: r.pricing_mode,
+    vehicle_unit_cents: r.vehicle_unit_cents,
     minimum_cents: r.minimum_cents,
     chip_unit_cents: r.chip_unit_cents,
     base_vehicles: r.base_vehicles,
