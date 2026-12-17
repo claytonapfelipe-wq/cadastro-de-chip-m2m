@@ -455,7 +455,9 @@ function RevendedorPage() {
               </div>
               {form.vehicle_unit_cents > 0 && form.base_vehicles > 0 && (
                 <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground">Com {form.base_vehicles} veículos</span>
+                  <span className="text-xs text-muted-foreground">
+                    Com a base de {form.base_vehicles} veículos
+                  </span>
                   <p className="text-2xl font-semibold tabular-nums">
                     {formatBRL(
                       Math.max(
