@@ -267,8 +267,7 @@ function RevendedoresLista() {
                 <TableHead>Situação</TableHead>
                 <TableHead>Veículos</TableHead>
                 <TableHead>Chips</TableHead>
-                <TableHead>Mínimo</TableHead>
-                <TableHead>Última contagem</TableHead>
+                <TableHead>Serviços</TableHead>
                 <TableHead>Apurado</TableHead>
                 <TableHead />
               </TableRow>
@@ -292,16 +291,25 @@ function RevendedoresLista() {
                         {r.active ? "Ativo" : "Inativo"}
                       </Badge>
                     </TableCell>
-                    <TableCell>{linha?.vehicles ?? "—"}</TableCell>
-                    <TableCell>{linha?.chip_count ?? "—"}</TableCell>
-                    <TableCell>{formatBRL(r.minimum_cents)}</TableCell>
                     <TableCell>
-                      {r.last_count
-                        ? `${r.last_count.vehicles} · ${r.last_count.competence}`
-                        : "sem contagem"}
+                      <div>{linha?.vehicles ?? "—"}</div>
+                      {r.last_count && (
+                        <div className="text-xs text-muted-foreground">
+                          última contagem {r.last_count.vehicles} · {r.last_count.competence}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>{linha?.chip_count ?? "—"}</TableCell>
+                    <TableCell>
+                      {linha ? formatBRL(linha.services_cents ?? 0) : "—"}
                     </TableCell>
                     <TableCell>
-                      {linha ? formatBRL(linha.amount_cents) : "—"}
+                      <div className="font-semibold">
+                        {linha ? formatBRL(linha.amount_cents) : "—"}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        veículos + chips + serviços
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Button size="sm" variant="outline" asChild>

@@ -291,3 +291,80 @@ describe("modo de preço: faixas x valor único por placa", () => {
     if (!semValor.ready) expect(semValor.message).toMatch(/valor único por placa/i);
   });
 });
+
+/**
+ * A soma do revendedor tem de ser veículos + chips + serviços adicionais
+ * (19/12/2026 — o painel esquecia os serviços: mostrava R$ 2.486,40 no Celson
+ * enquanto a página dele e a fatura diziam R$ 2.636,40, diferença exata do
+ * módulo Financeiro de R$ 150,00).
+ */
+describe("total do revendedor soma as três parcelas", () => {
+  const BANDAS = [350, 350, 320, 270, 250, 200, 170, 170];
+  const servicos = [
+    { key: "financeiro", label: "Financeiro", quantity: 1, unitCents: 15000 },
+  ] as const;
+
+  it("valor único R$ 5,00: 147 placas + 126 chips + Financeiro = R$ 2.636,40", () => {
+    const r = calculateReseller({
+      vehicles: 147,
+      bandCents: BANDS,
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 500,
+      chipUnitCents: 1390,
+      chipCount: 126,
+      charges: servicos.map((s) => ({ ...s })),
+    });
+    expect(r.vehiclesBilledCents).toBe(73500);
+    expect(r.chipsCents).toBe(175140);
+    expect(r.modulesCents).toBe(15000);
+    // as três parcelas aparecem no total
+    expect(r.totalCents).toBe(73500 + 175140 + 15000);
+    expect(r.totalCents).toBe(263640);
+  });
+
+  it("o total nunca é só veículos + chips quando há serviço contratado", () => {
+    const semServico = calculateReseller({
+      vehicles: 147,
+      bandCents: BANDS,
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 500,
+      chipUnitCents: 1390,
+      chipCount: 126,
+    });
+    const comServico = calculateReseller({
+      vehicles: 147,
+      bandCents: BANDS,
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 500,
+      chipUnitCents: 1390,
+      chipCount: 126,
+      charges: servicos.map((s) => ({ ...s })),
+    });
+    expect(semServico.totalCents).toBe(248640);
+    expect(comServico.totalCents - semServico.totalCents).toBe(15000);
+  });
+
+  it("serviço com quantidade zero não entra na conta", () => {
+    const r = calculateReseller({
+      vehicles: 10,
+      bandCents: BANDS,
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 500,
+      chipUnitCents: 0,
+      chipCount: 0,
+      charges: [
+        { key: "financeiro", label: "Financeiro", quantity: 0, unitCents: 15000 },
+        { key: "notas_fiscais", label: "Notas fiscais", quantity: 2, unitCents: 6000 },
+      ],
+    });
+    // "Notas fiscais" é MÓDULO no catálogo; a linha com quantidade 0 sai da conta
+    expect(r.chargeBreakdown).toHaveLength(1);
+    expect(r.modulesCents).toBe(12000);
+    expect(r.servicesCents).toBe(0);
+    expect(r.totalCents).toBe(5000 + 12000);
+  });
+});

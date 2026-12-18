@@ -234,6 +234,8 @@ export const resellerDashboardSchema = z.object({
       active: z.boolean(),
       vehicles: z.number(),
       chip_count: z.number(),
+      /** módulos e serviços adicionais contratados, em centavos */
+      services_cents: z.number().default(0),
       amount_cents: z.number(),
     }),
   ),
