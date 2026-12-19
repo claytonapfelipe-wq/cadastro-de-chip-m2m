@@ -368,3 +368,60 @@ describe("total do revendedor soma as três parcelas", () => {
     expect(r.totalCents).toBe(5000 + 12000);
   });
 });
+
+/**
+ * Chips cobrados do revendedor (19/12/2026)
+ *
+ * Pedido do dono: o chip vinculado é cobrado mesmo sem uso, porque já está
+ * ativo e a CarBlock paga o custo do fornecedor por ele. Só cancelado e
+ * descartado ficam de fora, porque encerraram a linha.
+ */
+describe("quais chips entram na cobrança", () => {
+  // espelha public.reseller_billed_chip_statuses()
+  const COBRADOS = [
+    "ativo",
+    "aguardando_ativacao",
+    "inativo",
+    "em_cancelamento",
+    "reativacao_solicitada",
+  ] as const;
+  const NAO_COBRADOS = ["cancelado", "descartado"] as const;
+
+  const conta = (status: string[]) => status.filter((s) => (COBRADOS as readonly string[]).includes(s)).length;
+
+  it("conta ativo, aguardando ativação e sem uso", () => {
+    // o caso do Celson: 126 ativos + 5 aguardando + 3 inativos
+    expect(conta(["ativo", "aguardando_ativacao", "inativo"])).toBe(3);
+  });
+
+  it("deixa de fora cancelado e descartado", () => {
+    expect(conta([...NAO_COBRADOS])).toBe(0);
+    expect(conta(["ativo", "cancelado", "descartado"])).toBe(1);
+  });
+
+  it("o Celson: 134 vinculados geram R$ 1.862,60 de chips a R$ 13,90", () => {
+    const vinculados = [
+      ...Array(126).fill("ativo"),
+      ...Array(5).fill("aguardando_ativacao"),
+      ...Array(3).fill("inativo"),
+    ];
+    const qtd = conta(vinculados);
+    expect(qtd).toBe(134);
+    expect(qtd * 1390).toBe(186260);
+  });
+
+  it("total do mês do Celson com todos os chips cobrados", () => {
+    const r = calculateReseller({
+      vehicles: 147,
+      bandCents: [350, 350, 320, 270, 250, 200, 170, 170],
+      minimumCents: 0,
+      pricingMode: "unitario",
+      vehicleUnitCents: 500,
+      chipUnitCents: 1390,
+      chipCount: 134,
+      charges: [{ key: "financeiro", label: "Financeiro", quantity: 1, unitCents: 15000 }],
+    });
+    // 735,00 veículos + 1.862,60 chips + 150,00 Financeiro
+    expect(r.totalCents).toBe(274760);
+  });
+});

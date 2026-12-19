@@ -6,7 +6,13 @@ import { toast } from "sonner";
 import { resellerLinesFn, resellerMonthlyReportFn, enviarRelatorioFn } from "@/lib/api/resellers.functions";
 import { formatBRL } from "@/lib/reseller-calculator";
 import { plural } from "@/lib/utils";
-import { gerarRelatorioPdf, gerarRelatorioXlsx, nomeDoArquivo } from "@/lib/reseller-report";
+import {
+  gerarRelatorioPdf,
+  gerarRelatorioXlsx,
+  gerarResumoPdf,
+  nomeDoArquivo,
+  nomeDoResumo,
+} from "@/lib/reseller-report";
 import { corpoDoEmail } from "@/lib/reseller-email-text";
 import { deliverFile } from "@/lib/file-exports";
 import type { MonthlyReport } from "@/lib/reseller-report-types";
@@ -163,6 +169,18 @@ export function RelatorioMensal({
     }
   };
 
+  /** O fechamento de 1 página: só o que se confere de vista. */
+  const baixarResumo = async () => {
+    if (!pronto) return;
+    try {
+      const blob = await gerarResumoPdf(pronto);
+      deliverFile(blob, nomeDoResumo(pronto));
+      toast.success(`Resumo de ${pronto.competencia} gerado.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar o resumo.");
+    }
+  };
+
   const emailCliente = pronto?.revendedor.email ?? "";
 
   /** Gera o PDF, converte para base64 e manda com o corpo pronto. */
@@ -170,27 +188,38 @@ export function RelatorioMensal({
     if (!pronto || !emailCliente) return;
     setEnviando(true);
     try {
-      const blob = await gerarRelatorioPdf(pronto);
-      const buf = await new Promise<ArrayBuffer>((res, rej) => {
-        const fr = new FileReader();
-        fr.onload = () => res(fr.result as ArrayBuffer);
-        fr.onerror = () => rej(new Error("Não consegui preparar o anexo."));
-        fr.readAsArrayBuffer(blob);
-      });
-      // base64 sem depender de Buffer no navegador
-      let bin = "";
-      const bytes = new Uint8Array(buf);
-      for (let i = 0; i < bytes.length; i += 8192) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      }
+      const resumo = await gerarResumoPdf(pronto);
+      const completo = await gerarRelatorioPdf(pronto);
+      const paraBase64 = async (b: Blob) => {
+        const buf = await new Promise<ArrayBuffer>((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(fr.result as ArrayBuffer);
+          fr.onerror = () => rej(new Error("Não consegui preparar o anexo."));
+          fr.readAsArrayBuffer(b);
+        });
+        // base64 sem depender de Buffer no navegador
+        let bin = "";
+        const bytes = new Uint8Array(buf);
+        for (let i = 0; i < bytes.length; i += 8192) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+        return btoa(bin);
+      };
+      const anexoResumo = await paraBase64(resumo);
+      const anexoCompleto = await paraBase64(completo);
       const r = await enviarFn({
         data: {
           resellerId: pronto.revendedor.id,
           competence: pronto.competencia,
           anexos: [
             {
+              filename: nomeDoResumo(pronto),
+              content: anexoResumo,
+              encoding: "base64",
+            },
+            {
               filename: nomeDoArquivo(pronto, "pdf"),
-              content: btoa(bin),
+              content: anexoCompleto,
               encoding: "base64",
             },
           ],
@@ -200,6 +229,7 @@ export function RelatorioMensal({
             competencia: pronto.competencia,
             periodo: pronto.periodo,
             linhas: pronto.linhas.length,
+            chipsCobrados: pronto.resumo_linhas.cobrados,
             ativas: pronto.resumo_linhas.ativas ?? 0,
             aguardando: pronto.resumo_linhas.aguardando ?? 0,
             canceladas: pronto.resumo_linhas.canceladas ?? 0,
@@ -253,8 +283,11 @@ export function RelatorioMensal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => baixar("xlsx")}>
-                <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Baixar planilha Excel
+              <Button onClick={baixarResumo}>
+                <FileText className="mr-1.5 h-4 w-4" /> Baixar resumo de 1 página
+              </Button>
+              <Button variant="outline" onClick={() => baixar("xlsx")}>
+                <FileSpreadsheet className="mr-1.5 h-4 w-4" /> Planilha Excel completa
               </Button>
               <Button variant="outline" onClick={() => baixar("pdf")}>
                 <FileText className="mr-1.5 h-4 w-4" /> Baixar PDF
@@ -268,8 +301,9 @@ export function RelatorioMensal({
             </div>
 
             <p className="text-xs text-muted-foreground">
-              A planilha tem duas abas: o relatório completo e as linhas separadas (ICCID, IMEI,
-              placa, operadora e situação), para o revendedor filtrar no Excel.
+              O resumo de 1 página traz só o que se confere de vista: o que mudou no mês, veículos,
+              chips, serviços e o total — sem a lista de linhas. O arquivo completo (Excel com duas
+              abas, ou PDF) fica para quando o revendedor pedir a conferência linha por linha.
             </p>
 
             {emailCliente ? (

@@ -7,6 +7,8 @@ export function corpoDoEmail(opts: {
   ativas: number;
   aguardando: number;
   canceladas: number;
+  /** Quantos chips entram na cobrança (todo vinculado, menos cancelado/descartado). */
+  chipsCobrados?: number | undefined;
   totalCents: number;
   emailContato: string;
 }): string {
@@ -24,14 +26,18 @@ export function corpoDoEmail(opts: {
     "",
     "Resumo do mês:",
     `- Linhas vinculadas: ${opts.linhas}`,
+    ...(opts.chipsCobrados !== undefined
+      ? [`- Chips cobrados: ${opts.chipsCobrados} (todos os vinculados, inclusive os que aguardam ativação)`]
+      : []),
     `- Linhas ativas: ${opts.ativas}`,
     `- Aguardando ativação: ${opts.aguardando}`,
     `- Linhas canceladas no mês: ${opts.canceladas}`,
     `- Total do mês: ${brl(opts.totalCents)}`,
     "",
-    "O arquivo em anexo traz a ordem de serviço completa, com veículos, chips por " +
-      "situação, cancelamentos, serviços contratados e o detalhe de cada linha " +
-      "(ICCID, IMEI e placa).",
+    "Vão dois anexos:",
+    "- Fechamento do mês: uma página, com o resumo do que foi cobrado.",
+    "- Relatório completo: a ordem de serviço com veículos, chips por situação, " +
+      "cancelamentos, serviços contratados e o detalhe de cada linha (ICCID, IMEI e placa).",
     "",
     "Qualquer divergência, responda este e-mail que conferimos junto.",
     "",

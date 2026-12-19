@@ -663,3 +663,281 @@ export async function gerarRelatorioPdf(r: MonthlyReport): Promise<Blob> {
 export function nomeDoArquivo(r: MonthlyReport, ext: string): string {
   return nomeArquivo(r, ext);
 }
+
+/* ---------------------------------------------------------------------- */
+/* Resumo de 1 página — o fechamento para conferir de vista               */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * Resumo de uma página (19/12/2026, pedido do dono).
+ *
+ * O relatório completo existe para o cliente conferir linha por linha, mas
+ * para o fechamento do mês ele era confuso: 134 linhas junto com os totais,
+ * e quem confere não sabia onde olhar. Este resumo responde só o que importa
+ * em dez segundos: o que mudou no mês, quanto deu cada parcela e o total.
+ * O detalhado continua separado, como anexo, para quando for pedido.
+ */
+export async function gerarResumoPdf(r: MonthlyReport): Promise<Blob> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const fonte = await pdf.embedFont(StandardFonts.Helvetica);
+  const negrito = await pdf.embedFont(StandardFonts.HelveticaBold);
+
+  const A4: [number, number] = [595.28, 841.89];
+  const margem = 48;
+  const util = A4[0] - margem * 2;
+  const pagina = pdf.addPage(A4);
+  let y = A4[1] - margem;
+
+  const limpar = (t: string) =>
+    String(t ?? "")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, "-")
+      .replace(/\u00A0/g, " ")
+      .replace(/[^\x20-\xFF]/g, "?");
+
+  const texto = (
+    t: string,
+    opt: {
+      size?: number;
+      bold?: boolean | undefined;
+      cor?: [number, number, number] | undefined;
+      x?: number;
+      dir?: boolean;
+    } = {},
+  ) => {
+    const size = opt.size ?? 9;
+    const f = opt.bold ? negrito : fonte;
+    pagina.drawText(limpar(t), {
+      x: opt.x ?? margem,
+      y,
+      size,
+      font: f,
+      color: rgb(...(opt.cor ?? [0.12, 0.12, 0.12])),
+    });
+    if (!opt.dir) y -= size + 4;
+  };
+
+  const risco = (grossura = 0.6, cor = 0.8) => {
+    pagina.drawLine({
+      start: { x: margem, y },
+      end: { x: A4[0] - margem, y },
+      thickness: grossura,
+      color: rgb(cor, cor, cor),
+    });
+    y -= 8;
+  };
+
+  /** Linha "rótulo ................ valor", alinhada à direita. */
+  const linhaValor = (
+    rotulo: string,
+    valor: string,
+    opt: { bold?: boolean | undefined; size?: number } = {},
+  ) => {
+    const size = opt.size ?? 10;
+    texto(rotulo, { size, bold: opt.bold });
+    const f = opt.bold ? negrito : fonte;
+    const largura = f.widthOfTextAtSize(limpar(valor), size);
+    pagina.drawText(limpar(valor), {
+      x: A4[0] - margem - largura,
+      y: y + size + 4,
+      size,
+      font: f,
+      color: rgb(0.12, 0.12, 0.12),
+    });
+  };
+
+  const os = r.ordem_servico;
+  const s = r.resumo_linhas;
+  const veic = os.itens.find((i) => i.tipo === "veiculos");
+  const chipsItem = os.itens.find((i) => i.tipo === "chips_ativos");
+  const cancelItem = os.itens.find((i) => i.tipo === "cancelamentos");
+  const servItem = os.itens.find((i) => i.tipo === "servicos");
+
+  // ---- cabeçalho
+  texto("CarBlock Rastreadores", { size: 17, bold: true });
+  texto(`Fechamento de ${r.competencia} — resumo`, { size: 10.5, cor: [0.4, 0.4, 0.4] });
+  y -= 12;
+  texto(r.revendedor.nome, { size: 14, bold: true });
+  if (r.revendedor.documento)
+    texto(`CPF/CNPJ ${r.revendedor.documento}`, { size: 9, cor: [0.45, 0.45, 0.45] });
+  texto(`Período ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)}`, {
+    size: 9,
+    cor: [0.45, 0.45, 0.45],
+  });
+  y -= 14;
+  risco(1, 0.55);
+
+  // ---- 1) o que mudou no mês
+  texto("O QUE MUDOU NO MÊS", { size: 9.5, bold: true, cor: [0.25, 0.25, 0.55] });
+  y -= 4;
+  const entradas = r.movimento_veiculos
+    .filter((m) => m.tipo === "entrada")
+    .reduce((a, m) => a + m.quantidade, 0);
+  const saidas = r.movimento_veiculos
+    .filter((m) => m.tipo === "saida")
+    .reduce((a, m) => a + m.quantidade, 0);
+
+  /** "Rótulo: 12 — detalhe", número logo ao lado do rótulo. */
+  const itemContagem = (rotulo: string, qtd: number, detalhe?: string) => {
+    const f = negrito;
+    const rf = fonte;
+    pagina.drawText(limpar(rotulo), { x: margem, y, size: 11, font: rf, color: rgb(0.18, 0.18, 0.2) });
+    const xRot = margem + rf.widthOfTextAtSize(limpar(rotulo), 11) + 6;
+    pagina.drawText(String(qtd), { x: xRot, y, size: 13, font: f, color: rgb(0.1, 0.1, 0.12) });
+    if (detalhe) {
+      const xDet = xRot + f.widthOfTextAtSize(String(qtd), 13) + 8;
+      pagina.drawText(limpar(detalhe), { x: xDet, y: y + 1, size: 8.8, font: rf, color: rgb(0.5, 0.5, 0.5) });
+    }
+    y -= 20;
+  };
+
+  itemContagem(
+    "Placas:",
+    veic?.quantidade ?? 0,
+    entradas || saidas ? `entraram ${entradas} · saíram ${saidas}` : undefined,
+  );
+  const dCh = chipsItem?.detalhe;
+  itemContagem(
+    "Chips cobrados:",
+    chipsItem?.quantidade ?? 0,
+    dCh
+      ? `${dCh.ativos ?? 0} em uso · ${dCh.aguardando_ativacao ?? 0} sem uso · ${dCh.cancelados_nao_cobrados ?? 0} cancelados (não cobrados)`
+      : undefined,
+  );
+  if (r.cancelamentos.length) {
+    itemContagem("Cancelamentos no mês:", r.cancelamentos.length);
+  }
+  y -= 10;
+  risco();
+
+  // ---- 2) os valores
+  texto("VALORES DO MÊS", { size: 9.5, bold: true, cor: [0.25, 0.25, 0.55] });
+  y -= 4;
+
+  const detalheVeic =
+    veic?.modo_preco === "unitario"
+      ? `${veic.quantidade ?? 0} × ${formatBRL(veic.valor_unitario_placa_cents ?? 0)}`
+      : `${veic?.quantidade ?? 0} placas por faixa`;
+  linhaValor(`Veículos — ${detalheVeic}`, formatBRL(veic?.total_cents ?? 0), { size: 11.5 });
+  // no modo faixas, cada faixa aplicada aparece embaixo (é o que se confere)
+  if (veic?.modo_preco !== "unitario") {
+    for (const fx of veic?.faixas ?? []) {
+      texto(
+        `   ${fx.quantidade} em ${fx.faixa} × ${formatBRL(fx.unit_cents)} = ${formatBRL(fx.total_cents)}`,
+        { size: 8.8, cor: [0.5, 0.5, 0.5] },
+      );
+    }
+  }
+  y -= 6;
+  if (veic?.minimo_aplicado) {
+    texto(`   mensalidade mínima de ${formatBRL(veic.minimo_cents ?? 0)} aplicada`, {
+      size: 8.5,
+      cor: [0.55, 0.4, 0.1],
+    });
+  }
+
+  y -= 3;
+  linhaValor(
+    `Chips — ${chipsItem?.quantidade ?? 0} × ${formatBRL(chipsItem?.unit_cents ?? 0)}`,
+    formatBRL(chipsItem?.total_cents ?? 0),
+    { size: 11.5 },
+  );
+
+  for (const sv of servItem?.itens ?? []) {
+    y -= 3;
+    linhaValor(`${sv.label} — ${sv.quantity} × ${formatBRL(sv.unit_cents)}`, formatBRL(sv.total_cents), {
+      size: 11.5,
+    });
+  }
+  if (!(servItem?.itens ?? []).length && servItem?.total_cents) {
+    linhaValor("Serviços e módulos", formatBRL(servItem.total_cents), { size: 10 });
+  }
+
+  if (cancelItem?.total_cents) {
+    linhaValor(
+      `Cancelamentos — ${cancelItem.quantidade} × ${formatBRL(cancelItem.unit_cents ?? 0)}`,
+      formatBRL(cancelItem.total_cents),
+      { size: 10 },
+    );
+  }
+
+  y -= 12;
+  // caixa do total: é o número que todo mundo procura primeiro
+  const alturaCaixa = 42;
+  pagina.drawRectangle({
+    x: margem,
+    y: y - alturaCaixa + 12,
+    width: util,
+    height: alturaCaixa,
+    color: rgb(0.94, 0.95, 0.98),
+    borderColor: rgb(0.78, 0.8, 0.86),
+    borderWidth: 0.8,
+  });
+  const yTotal = y - 6;
+  pagina.drawText("TOTAL DO MÊS", {
+    x: margem + 14,
+    y: yTotal,
+    size: 11,
+    font: negrito,
+    color: rgb(0.3, 0.33, 0.45),
+  });
+  const textoTotal = limpar(formatBRL(os.total_cents));
+  const larguraTotal = negrito.widthOfTextAtSize(textoTotal, 20);
+  pagina.drawText(textoTotal, {
+    x: A4[0] - margem - 14 - larguraTotal,
+    y: yTotal - 4,
+    size: 20,
+    font: negrito,
+    color: rgb(0.1, 0.1, 0.15),
+  });
+  y -= alturaCaixa + 8;
+
+  // ---- 3) o que foi cobrado, em uma frase
+  y -= 6;
+  texto("COMO FOI CALCULADO", { size: 9.5, bold: true, cor: [0.25, 0.25, 0.55] });
+  y -= 4;
+  const explicacao =
+    `Veículos: ${veic?.modo_preco === "unitario" ? `${veic?.quantidade ?? 0} placas × ${formatBRL(veic?.valor_unitario_placa_cents ?? 0)}` : "cálculo progressivo por faixa"}. ` +
+    `Chips: ${chipsItem?.quantidade ?? 0} × ${formatBRL(chipsItem?.unit_cents ?? 0)} — todos os chips vinculados, inclusive os que aguardam ativação e os sem uso. ` +
+    `Serviços e módulos: valor fixo mensal.`;
+  const f = fonte;
+  const palavras = limpar(explicacao).split(/\s+/);
+  let atual = "";
+  for (const p of palavras) {
+    const teste = atual ? `${atual} ${p}` : p;
+    if (f.widthOfTextAtSize(teste, 9.2) > util && atual) {
+      pagina.drawText(atual, { x: margem, y, size: 9.2, font: f, color: rgb(0.38, 0.38, 0.38) });
+      y -= 9.2 + 4;
+      atual = p;
+    } else {
+      atual = teste;
+    }
+  }
+  if (atual) {
+    pagina.drawText(atual, { x: margem, y, size: 9.2, font: f, color: rgb(0.38, 0.38, 0.38) });
+    y -= 12;
+  }
+
+  // ---- rodapé
+  const rodape = `Emitido em ${new Date(r.emissao.data).toLocaleString("pt-BR")} · ${r.emissao.empresa_nome} · ${r.emissao.empresa_email}`;
+  pagina.drawText(limpar(rodape), {
+    x: margem,
+    y: margem - 12,
+    size: 7.5,
+    font: fonte,
+    color: rgb(0.55, 0.55, 0.55),
+  });
+  pagina.drawText(
+    limpar("O detalhe linha por linha fica no relatório completo, como anexo."),
+    { x: margem, y: margem - 22, size: 7.5, font: fonte, color: rgb(0.55, 0.55, 0.55) },
+  );
+
+  const bytes = await pdf.save();
+  return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
+}
+
+export function nomeDoResumo(r: MonthlyReport, ext = "pdf"): string {
+  return nomeArquivo(r, ext).replace("Relatorio-", "Fechamento-");
+}

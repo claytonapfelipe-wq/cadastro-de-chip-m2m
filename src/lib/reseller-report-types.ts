@@ -12,6 +12,12 @@ export type ReportItem = {
   /** "faixas" ou "unitario" — como os veículos deste item foram cobrados. */
   modo_preco?: "faixas" | "unitario";
   valor_unitario_placa_cents?: number;
+  /** Situação dos chips cobrados neste item (resumo de 1 página). */
+  detalhe?: {
+    ativos?: number;
+    aguardando_ativacao?: number;
+    cancelados_nao_cobrados?: number;
+  };
   faixas?: { faixa: string; quantidade: number; unit_cents: number; total_cents: number }[];
   itens?: { label: string; kind: string; quantity: number; unit_cents: number; total_cents: number }[];
 };
@@ -50,6 +56,8 @@ export type MonthlyReport = {
     descartadas?: number;
     custo_ativos_cents?: number;
     venda_ativos_cents?: number;
+    /** Chips que entram na cobrança (todo vinculado, menos cancelado/descartado). */
+    cobrados?: number;
   };
   movimento_veiculos: {
     tipo: string;
