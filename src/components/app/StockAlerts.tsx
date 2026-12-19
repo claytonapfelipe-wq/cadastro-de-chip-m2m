@@ -4,9 +4,20 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Bell, Check, ListChecks, CheckCheck, History, ArrowRight } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  ListChecks,
+  CheckCheck,
+  History,
+  ArrowRight,
+  ClipboardCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ackAlertFn, alertsFeedFn, ackStockRequestFn, unackAlertFn } from "@/lib/api/suppliers.functions";
+import { listChipsFn } from "@/lib/api/chips.functions";
+import { ConferenceDialog } from "./ConferenceDialogs";
 import { taskBadgeFn } from "@/lib/api/tasks.functions";
 import {
   myAdminNoticesFn,
@@ -98,6 +109,7 @@ function ItemRow({
   onAck,
   onUnack,
   onPedido,
+  onConferir,
   busy,
   onNavigate,
 }: {
@@ -106,6 +118,8 @@ function ItemRow({
   onAck?: (key: string) => void;
   onUnack?: (key: string) => void;
   onPedido?: (key: string) => void;
+  /** Conferência: abre a confirmação do cancelamento em vez de só esconder. */
+  onConferir?: (alert: AppAlert) => void;
   busy: boolean;
   onNavigate?: () => void;
 }) {
@@ -164,6 +178,21 @@ function ItemRow({
               Só resolvido
             </Button>
           </>
+        ) : a.kind === "conferencia" ? (
+          // Numa conferência, esconder o aviso não resolve nada: o dono precisa
+          // dizer se a operadora cancelou ou não, e é isso que tira a linha da
+          // contagem. Antes o botão só gravava "resolvido" e a linha continuava
+          // em cancelamento para sempre (19/12/2026).
+          <Button
+            size="sm"
+            className="h-7 text-xs"
+            disabled={busy}
+            onClick={() => onConferir?.(a)}
+            title="Dizer se a operadora cancelou a linha"
+          >
+            <ClipboardCheck className="mr-1 h-3 w-3" />
+            Confirmar
+          </Button>
         ) : (
           <Button
             size="sm"
@@ -269,10 +298,20 @@ export function useHistoricoAvisos(habilitado: boolean) {
 export function StockAlertBell() {
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
+  const buscarChips = useServerFn(listChipsFn);
+  const qc = useQueryClient();
   const tarefas = useTaskBadge();
   const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
   const [verHistorico, setVerHistorico] = useState(false);
   const historico = useHistoricoAvisos(open && verHistorico);
+  // Conferência pedida pelo sino: abre o MESMO diálogo da aba de conferências
+  const [conferindo, setConferindo] = useState<{
+    id: string;
+    iccid: string;
+    revision: number;
+    deadline?: string | null;
+  } | null>(null);
+  const [carregandoChip, setCarregandoChip] = useState(false);
   const navigate = useNavigate();
 
   // Com o painel aberto no celular, o fundo não rola.
@@ -290,6 +329,39 @@ export function StockAlertBell() {
   const total = alerts.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
   const grupos = groupAlerts(alerts);
   const busy = marcar.isPending || reabrir.isPending || pedidoFeito.isPending;
+
+  /**
+   * "Confirmar" numa conferência abre o diálogo de conferência, que é o que
+   * realmente fecha a linha: cancelado tira da contagem, reativar volta para
+   * ativo. O aviso do sino sai sozinho quando o status deixa de ser
+   * em_cancelamento.
+   */
+  const conferirDa = async (a: AppAlert) => {
+    const ctx = a.context as { chip_id?: string; iccid?: string } | undefined;
+    if (!ctx?.chip_id || !ctx.iccid) return;
+    setCarregandoChip(true);
+    try {
+      // o alerta não carrega a revisão do chip, e ela é obrigatória para
+      // conferir: busca o chip pelo ICCID
+      const lista = await buscarChips({
+        data: { q: ctx.iccid, status: "todos", carrier: "", supplier: "", grace: "todos",
+                sem_imei: "", sem_venda: "", sort: "atualizado", page: 0 },
+      });
+      const chip = lista.rows.find((c) => c.id === ctx.chip_id) ?? lista.rows[0];
+      if (!chip) throw new Error("Linha não encontrada.");
+      setOpen(false);
+      setConferindo({
+        id: chip.id,
+        iccid: chip.iccid,
+        revision: chip.revision,
+        deadline: a.when ?? null,
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a conferência.");
+    } finally {
+      setCarregandoChip(false);
+    }
+  };
 
   return (
     <div className="relative">
@@ -440,6 +512,7 @@ export function StockAlertBell() {
                       busy={busy}
                       onAck={(k) => marcar.mutate(k)}
                       onPedido={(k) => pedidoFeito.mutate(k)}
+                      onConferir={conferirDa}
                       onNavigate={() => setOpen(false)}
                     />
                   ))}
@@ -531,6 +604,27 @@ export function StockAlertBell() {
           </div>
         </>,
         document.body,
+      )}
+
+      {/* Confirmar a conferência sem sair do sino: é o que fecha a linha. */}
+      {conferindo && (
+        <ConferenceDialog
+          chip={conferindo}
+          onClose={() => setConferindo(null)}
+          onSaved={() => {
+            setConferindo(null);
+            for (const k of [
+              "alerts-feed",
+              "conferences",
+              "linhas-em-cancelamento",
+              "cancel-candidatos",
+              "cancelamentos-painel",
+              "chips",
+            ])
+              void qc.invalidateQueries({ queryKey: [k] });
+            toast.success("Conferência registrada.");
+          }}
+        />
       )}
     </div>
   );

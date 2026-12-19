@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { conferenceCheckFn, conferenceHistoryFn } from "@/lib/api/conferences.functions";
-import { conferenceSchema, type ConferenceRow } from "@/lib/conference-rules";
+import { conferenceSchema } from "@/lib/conference-rules";
 import { todayBR } from "@/lib/chip-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,29 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { OperationalTimeline } from "./OperationalTimeline";
+/**
+ * O que o diálogo de conferência precisa de um chip.
+ *
+ * Assim ele serve tanto para a página de Conferências (ConferenceRow) quanto
+ * para a aba de Cancelamentos, que tem a linha em cancelamento e não carrega
+ * todos os campos do chip (19/12/2026, pedido do dono: conferir sem trocar de
+ * aba).
+ */
+export type ConferivelChip = {
+  id: string;
+  iccid: string;
+  revision: number;
+  purchase_date?: string | null;
+  /** Prazo mostrado no diálogo (o da conferência). */
+  deadline?: string | null;
+};
+
 export function ConferenceDialog({
   chip,
   onClose,
   onSaved,
 }: {
-  chip: ConferenceRow;
+  chip: ConferivelChip;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -72,7 +89,9 @@ export function ConferenceDialog({
             ICCID {chip.iccid}. Resultado de controle: nenhuma ação é enviada à operadora.
           </DialogDescription>
         </DialogHeader>
-        <div className="text-sm">Prazo: {formatDateTimeBR(chip.deadline)}</div>
+        {chip.deadline && (
+          <div className="text-sm">Prazo: {formatDateTimeBR(chip.deadline)}</div>
+        )}
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -137,7 +156,7 @@ export function ConferenceDialog({
     </Dialog>
   );
 }
-export function ConferenceHistory({ chip, onClose }: { chip: ConferenceRow; onClose: () => void }) {
+export function ConferenceHistory({ chip, onClose }: { chip: ConferivelChip; onClose: () => void }) {
   const fn = useServerFn(conferenceHistoryFn);
   const [page, setPage] = useState(0);
   const q = useQuery({

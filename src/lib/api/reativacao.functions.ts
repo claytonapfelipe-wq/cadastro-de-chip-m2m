@@ -138,6 +138,13 @@ export const linhasEmCancelamentoFn = createServerFn({ method: "GET" })
         conferir_em: string | null;
         ja_podia_conferir: boolean;
         dias_esperando: number;
+        /** Para abrir a conferência sem sair da aba de cancelamentos. */
+        revision: number;
+        purchase_date: string | null;
+        activation_date: string | null;
+        activation_deadline: string | null;
+        status: string;
+        alert_key: string;
       }[];
     }),
   );

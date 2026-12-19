@@ -19,10 +19,11 @@ import {
 } from "@/lib/api/suppliers.functions";
 import { listSuppliersFn } from "@/lib/api/suppliers.functions";
 import { formatDateTimeBR } from "@/lib/datetime";
+import { ConferenceDialog, ConferenceHistory } from "@/components/app/ConferenceDialogs";
 import { cn, plural } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Clock } from "lucide-react";
+import { Clock, ClipboardCheck, History } from "lucide-react";
 import {
   cancelamentosPainelFn,
   pedidoLinhasFn,
@@ -66,6 +67,25 @@ const STATUS_EMAIL: Record<string, StatusEmail> = {
 };
 const SEM_EMAIL: StatusEmail = { rotulo: "Sem e-mail", ok: false };
 
+/** Linha em cancelamento vinda de `linhas_em_cancelamento`. */
+type EsperandoLinha = {
+  id: string;
+  iccid: string;
+  msisdn: string | null;
+  fornecedor: string;
+  operadora: string;
+  sent_at: string | null;
+  conferir_em: string | null;
+  ja_podia_conferir: boolean;
+  dias_esperando: number;
+  revision: number;
+  purchase_date: string | null;
+  activation_date: string | null;
+  activation_deadline: string | null;
+  status: string;
+  alert_key: string;
+};
+
 function Cancelamentos() {
   const qc = useQueryClient();
   const lista = useServerFn(listSuppliersFn);
@@ -80,6 +100,9 @@ function Cancelamentos() {
   const [nota, setNota] = useState("");
   const [comEmail, setComEmail] = useState(true);
   const [confirmar, setConfirmar] = useState(false);
+  // conferir o cancelamento sem sair desta aba (19/12/2026, pedido do dono)
+  const [conferindo, setConferindo] = useState<EsperandoLinha | null>(null);
+  const [historicoLinha, setHistoricoLinha] = useState<EsperandoLinha | null>(null);
 
   const sup = useQuery({ queryKey: ["fornecedores"], queryFn: () => lista() });
 
@@ -604,6 +627,7 @@ function Cancelamentos() {
                     <th className="p-2">Fornecedor</th>
                     <th className="p-2">Pedido em</th>
                     <th className="p-2">Conferir em</th>
+                    <th className="p-2 text-right">Cancelamento</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -631,6 +655,29 @@ function Cancelamentos() {
                           "—"
                         )}
                       </td>
+                      <td className="whitespace-nowrap p-2 text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant={l.ja_podia_conferir ? "default" : "outline"}
+                            className="h-7 text-xs"
+                            onClick={() => setConferindo(l)}
+                          >
+                            <ClipboardCheck className="mr-1 h-3.5 w-3.5" />
+                            Conferir
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            title="Histórico de conferências"
+                            aria-label={`Histórico de ${l.msisdn ?? l.iccid}`}
+                            onClick={() => setHistoricoLinha(l)}
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -639,6 +686,38 @@ function Cancelamentos() {
           )}
         </CardContent>
       </Card>
+
+      {/* Conferir a linha aqui mesmo: confirmar cancelado, não cancelado ou
+          reativação — mesma função da aba de Conferências. */}
+      {conferindo && (
+        <ConferenceDialog
+          chip={{
+            id: conferindo.id,
+            iccid: conferindo.iccid,
+            revision: conferindo.revision,
+            purchase_date: conferindo.purchase_date,
+            deadline: conferindo.conferir_em,
+          }}
+          onClose={() => setConferindo(null)}
+          onSaved={() => {
+            setConferindo(null);
+            void qc.invalidateQueries({ queryKey: ["linhas-em-cancelamento"] });
+            void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
+            void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
+            void qc.invalidateQueries({ queryKey: ["cancelamentos-painel"] });
+            void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+            void qc.invalidateQueries({ queryKey: ["conferences"] });
+            toast.success("Conferência registrada.");
+          }}
+        />
+      )}
+
+      {historicoLinha && (
+        <ConferenceHistory
+          chip={{ id: historicoLinha.id, iccid: historicoLinha.iccid, revision: historicoLinha.revision }}
+          onClose={() => setHistoricoLinha(null)}
+        />
+      )}
 
       {/* confirmação */}
       <Dialog open={confirmar} onOpenChange={setConfirmar}>
