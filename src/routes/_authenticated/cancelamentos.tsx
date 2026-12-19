@@ -127,8 +127,11 @@ function Cancelamentos() {
     return primeira?.supplier_id ?? "";
   }, [linhas, marcados]);
 
+  // linha com cliente/revendedor aparece na busca mas não pode ser cancelada
+  const disponiveis = linhas.filter((l) => l.available !== false);
+  const emUso = linhas.length - disponiveis.length;
   const selecionadas = linhas.filter((l) => marcados.has(l.id));
-  const todasMarcadas = linhas.length > 0 && selecionadas.length === linhas.length;
+  const todasMarcadas = disponiveis.length > 0 && selecionadas.length === disponiveis.length;
 
   function alternar(id: string) {
     setMarcados((s) => {
@@ -140,7 +143,7 @@ function Cancelamentos() {
 
   function marcarTodas() {
     if (todasMarcadas) setMarcados(new Set());
-    else setMarcados(new Set(linhas.map((l) => l.id)));
+    else setMarcados(new Set(disponiveis.map((l) => l.id)));
   }
 
   const pedido = useMutation({
@@ -325,11 +328,16 @@ function Cancelamentos() {
             <div className="flex items-center gap-3">
               <h2 className="font-semibold">Linhas que podem ser canceladas</h2>
               <Badge variant="outline" className="tabular-nums">
-                {linhas.length}
+                {disponiveis.length}
               </Badge>
+              {emUso > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  + {plural(emUso, "linha em uso", "linhas em uso")} — desvincule antes de cancelar
+                </span>
+              )}
             </div>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={marcarTodas} disabled={!linhas.length}>
+              <Button size="sm" variant="outline" onClick={marcarTodas} disabled={!disponiveis.length}>
                 {todasMarcadas ? "Desmarcar todas" : "Marcar todas"}
               </Button>
               <Button
@@ -347,7 +355,8 @@ function Cancelamentos() {
             <Skeleton className="h-64 rounded-lg" />
           ) : linhas.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              Nenhuma linha disponível com esse filtro.
+              Nenhuma linha encontrada com esse filtro. A busca cobre as linhas ativas,
+              aguardando ativação e inativas de todos os fornecedores.
             </p>
           ) : (
             <div className="max-h-[28rem] overflow-x-auto overflow-y-auto rounded-lg border">
@@ -370,8 +379,10 @@ function Cancelamentos() {
                 </thead>
                 <tbody>
                   {linhas.map((l) => {
+                    // em uso: aparece, mas não dá para marcar
+                    const emUsoLinha = l.available === false;
                     const travada =
-                      !!fornecedorMarcado && fornecedorMarcado !== l.supplier_id;
+                      emUsoLinha || (!!fornecedorMarcado && fornecedorMarcado !== l.supplier_id);
                     return (
                       <tr
                         key={l.id}
@@ -391,9 +402,20 @@ function Cancelamentos() {
                         <td className="p-2">{l.carrier_name}</td>
                         <td className="p-2 text-xs text-muted-foreground">{l.supplier_name}</td>
                         <td className="p-2">
-                          <Badge variant="secondary" className="text-[10px]">
-                            {l.status === "ativo" ? "Ativa" : "Aguardando ativação"}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge variant="secondary" className="text-[10px]">
+                              {l.status === "ativo"
+                                ? "Ativa"
+                                : l.status === "inativo"
+                                  ? "Inativa"
+                                  : "Aguardando ativação"}
+                            </Badge>
+                            {l.holder_name && (
+                              <Badge variant="outline" className="text-[10px]">
+                                {l.holder_name}
+                              </Badge>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

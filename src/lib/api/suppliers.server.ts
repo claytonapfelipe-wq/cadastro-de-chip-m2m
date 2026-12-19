@@ -359,7 +359,14 @@ export async function dashboardGeral(caller: DB, userId: string) {
   return dashboardSchema.parse(data);
 }
 
-/** Linhas que podem ir para cancelamento (ativas/aguardando, sem vínculo). */
+/**
+ * Linhas que podem ir para cancelamento.
+ *
+ * Regra do dono (19/12/2026): a busca precisa achar TODA linha de qualquer
+ * fornecedor — ativa, aguardando ativação ou inativa. A lista traz também o
+ * nome de quem está com a linha (cliente ou revendedor), porque linha em uso
+ * aparece mas não pode ser selecionada: precisa desvincular antes.
+ */
 export async function cancellationCandidates(
   caller: DB,
   userId: string,
@@ -382,6 +389,10 @@ export async function cancellationCandidates(
         supplier_name: z.string(),
         status: z.string(),
         activation_date: z.string().nullable().default(null),
+        /** Nome do cliente ou revendedor que está com a linha. */
+        holder_name: z.string().nullable().default(null),
+        /** Sem dono: pode ser selecionada para cancelamento. */
+        available: z.boolean().default(true),
       }),
     )
     .parse(data);
