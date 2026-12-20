@@ -281,7 +281,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
             size="sm"
             variant="ghost"
             className="text-[11px] text-muted-foreground"
-            disabled={semPedido.isPending}
+            disabled={semPedido.isPending || par.supplier_nao_pedir}
             onClick={() => semPedido.mutate(!par.nao_pedir)}
             title={
               par.nao_pedir
@@ -289,7 +289,9 @@ function LinhaEstoque({ par }: { par: StockPair }) {
                 : "Só estamos mantendo estas linhas ativas: para de avisar estoque mínimo"
             }
           >
-            {par.nao_pedir ? (
+            {par.supplier_nao_pedir ? (
+              <><BellOff className="mr-1 h-3 w-3" /> Bloqueado pelo fornecedor</>
+            ) : par.nao_pedir ? (
               <>
                 <BellRing className="mr-1 h-3 w-3" /> Reativar aviso
               </>
@@ -307,7 +309,19 @@ function LinhaEstoque({ par }: { par: StockPair }) {
 
 export function PainelEstoque() {
   const q = useStockBoard();
-  const [mostrarOk, setMostrarOk] = useState(false);
+  const [filtro, setFiltro] = useState<"reposicao" | "sem_pedido" | "todos">("reposicao");
+  const salvarSemPedidos = useServerFn(saveNoNewOrdersFn);
+  const qc = useQueryClient();
+  const fornecedorMutation = useMutation({
+    mutationFn: (d: { supplier_id: string; no_new_orders: boolean }) => salvarSemPedidos({ data: { supplier_id: d.supplier_id, carrier_id: null, no_new_orders: d.no_new_orders } }),
+    onSuccess: () => {
+      toast.success("Política de reposição do fornecedor atualizada.");
+      void qc.invalidateQueries({ queryKey: ["stock-board"] });
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+      void qc.invalidateQueries({ queryKey: ["fornecedores"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível alterar o fornecedor."),
+  });
   const pedidos = useServerFn(stockRequestsListFn);
   const historico = useQuery({
     queryKey: ["stock-requests"],
@@ -369,7 +383,9 @@ export function PainelEstoque() {
 
   const grupos = agruparPorFornecedor(q.data.rows)
     .map((g) => {
-      const visiveis = mostrarOk ? g.pares : g.pares.filter((p) => p.situacao !== "ok");
+      const visiveis = g.pares.filter((p) =>
+        filtro === "todos" || (filtro === "sem_pedido" ? p.nao_pedir : !p.nao_pedir)
+      );
       return {
         ...g,
         pares: visiveis,
@@ -389,9 +405,9 @@ export function PainelEstoque() {
         descricao="Uma linha por fornecedor e operadora. Conta só o que serve para vender — ativas e aguardando ativação, sem cliente e sem revendedor."
         acoes={
           <>
-            <Button variant="outline" size="sm" onClick={() => setMostrarOk((v) => !v)}>
-              {mostrarOk ? "Ocultar os em dia" : "Mostrar todos"}
-            </Button>
+            <Button variant={filtro === "reposicao" ? "default" : "outline"} size="sm" onClick={() => setFiltro("reposicao")}>Com reposição</Button>
+            <Button variant={filtro === "sem_pedido" ? "default" : "outline"} size="sm" onClick={() => setFiltro("sem_pedido")}>Sem novos pedidos</Button>
+            <Button variant={filtro === "todos" ? "default" : "outline"} size="sm" onClick={() => setFiltro("todos")}>Todos</Button>
             <Button variant="outline" size="icon" onClick={() => q.refetch()} title="Atualizar">
               <RefreshCw className={cn("h-4 w-4", q.isFetching && "animate-spin")} />
             </Button>
@@ -418,6 +434,11 @@ export function PainelEstoque() {
         ))}
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        Os alertas de reposição não são emitidos para fornecedores/operadoras marcados como sem novos pedidos.
+        Esta configuração não desativa alertas de ativação ou cancelamento.
+      </p>
+
       {r.abaixo > 0 && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -433,10 +454,8 @@ export function PainelEstoque() {
           <Card>
             <CardContent className="py-12 text-center">
               <PackageCheck className="mx-auto mb-3 h-10 w-10 text-emerald-600" />
-              <p className="font-medium">Tudo em dia</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Nenhuma combinação de fornecedor e operadora no mínimo.
-              </p>
+              <p className="font-medium">Nenhum registro neste filtro</p>
+              <p className="mt-1 text-sm text-muted-foreground">Use “Todos” para visualizar todas as combinações de fornecedor e operadora.</p>
             </CardContent>
           </Card>
         )}
@@ -445,6 +464,11 @@ export function PainelEstoque() {
             <CardContent className="p-4">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold">{g.nome}</h2>
+                <Button size="sm" variant="outline" disabled={fornecedorMutation.isPending}
+                  onClick={() => fornecedorMutation.mutate({ supplier_id: g.id, no_new_orders: !(g.pares[0]?.supplier_nao_pedir ?? false) })}
+                  title="Define a política para todas as operadoras do fornecedor; não apaga chips nem pedidos">
+                  {(g.pares[0]?.supplier_nao_pedir ?? false) ? "Reativar compras do fornecedor" : "Não comprar mais deste fornecedor"}
+                </Button>
                 {g.contato && (
                   <span className="text-xs text-muted-foreground">contato: {g.contato}</span>
                 )}
@@ -453,7 +477,7 @@ export function PainelEstoque() {
                 </Badge>
                 {g.ocultas > 0 && (
                   <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                    + {plural(g.ocultas, "em dia", "em dia")} oculta
+                    + {plural(g.ocultas, "operadora", "operadoras")} oculta
                     {g.ocultas === 1 ? "" : "s"}
                   </span>
                 )}
