@@ -256,27 +256,29 @@ function LinhaEstoque({ par }: { par: StockPair }) {
               {pedido.isPending ? "Registrando…" : "Pedido feito"}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-xs"
-            asChild
-            title="Abre o cadastro de chip já com este fornecedor e operadora"
-          >
-            <Link
-              to="/chips"
-              search={
-                chipFilterSchema.parse({
-                  status: "todos",
-                  supplier: par.supplier_id,
-                  carrier: par.carrier_id ?? "",
-                }) as never
-              }
+          {!par.nao_pedir && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-xs"
+              asChild
+              title="Abre o cadastro de chip já com este fornecedor e operadora"
             >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Adicionar estoque
-            </Link>
-          </Button>
+              <Link
+                to="/chips"
+                search={
+                  chipFilterSchema.parse({
+                    status: "todos",
+                    supplier: par.supplier_id,
+                    carrier: par.carrier_id ?? "",
+                  }) as never
+                }
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                Adicionar estoque
+              </Link>
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
