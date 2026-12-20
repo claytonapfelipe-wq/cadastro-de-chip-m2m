@@ -73,7 +73,7 @@ begin
   return jsonb_build_object('ok',true,'request_id',v_id,
     'supplier_name',v_name,'carrier_name',v_carrier_name,
     'quantity',v_qtd,'stock',v_stock,'min',v_min);
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.alerts_feed()
  RETURNS jsonb
@@ -192,7 +192,7 @@ begin
       'reativacao',(select count(*) from ativos where kind='reativacao'))
   ) into v_all;
   return v_all;
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.stock_board()
  RETURNS jsonb
@@ -251,7 +251,7 @@ begin
       'sem_pedido',  (select count(*) from public.stock_pairs_state() where nao_pedir),
       'pares',       (select count(*) from public.stock_pairs_state() where estoque > 0)
     ));
-end $function$
+end $function$;
 
 -- pg_cron usa UTC: 09h07, 12h07, 14h07 e 17h07 em São Paulo.
 -- A função gerar_avisos_estoque() continua verificando o expediente real.
