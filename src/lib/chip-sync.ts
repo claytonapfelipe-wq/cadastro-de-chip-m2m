@@ -1,0 +1,31 @@
+import type { QueryClient } from "@tanstack/react-query";
+
+/** Contratos de cache afetados por criação, importação, atualização e cancelamento de chips.
+ * Usar prefixes evita depender de filtros/paginação e mantém dashboards e sininho coerentes.
+ */
+export const CHIP_SYNC_KEYS = [
+  "dashboard-geral",
+  "dashboard-indicadores",
+  "dashboard",
+  "alerts-feed",
+  "avisos-admin",
+  "cancel-painel",
+  "cancel-candidatos",
+  "cancel-lotes",
+  "linhas-em-cancelamento",
+  "pedido-linhas",
+  "conferences",
+  "conference-history",
+  "cancellation-attempts",
+  "chips",
+  "chip-history",
+  "stock-board",
+  "reativacao",
+  "auditoria",
+] as const;
+
+export function atualizarIndicadoresDeChips(qc: Pick<QueryClient, "invalidateQueries">): void {
+  for (const key of CHIP_SYNC_KEYS) {
+    void qc.invalidateQueries({ queryKey: [key] });
+  }
+}
