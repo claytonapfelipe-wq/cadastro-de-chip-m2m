@@ -270,6 +270,17 @@ function Painel() {
   const extra = indicadores.data;
   const previsao = extra?.financeiro;
 
+  if (dash.isPending && !d) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-bold">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Consultando os indicadores reais do sistema…</p>
+        <Skeleton className="h-44 w-full rounded-xl" />
+        <Skeleton className="h-44 w-full rounded-xl" />
+      </div>
+    );
+  }
+
   // Uma falha de leitura nunca deve parecer um banco de dados vazio.
   if (dash.isError && !d) {
     return (
