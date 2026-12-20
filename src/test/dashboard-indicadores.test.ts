@@ -25,7 +25,7 @@ describe("contrato do Dashboard", () => {
       is_admin: false,
     });
     expect(parsed.linhas.ativos).toBe(3);
-    expect(estoquePorFornecedor(parsed.estoque)[0].estoque).toBe(3);
-    expect(parsed.estoque[0].situacao).toBe("sem_pedido");
+    expect(estoquePorFornecedor(parsed.estoque)[0]?.estoque).toBe(3);
+    expect(parsed.estoque[0]?.situacao).toBe("sem_pedido");
   });
 });
