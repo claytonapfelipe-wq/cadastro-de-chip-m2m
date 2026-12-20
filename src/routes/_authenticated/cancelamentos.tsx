@@ -204,6 +204,27 @@ function Cancelamentos() {
         </p>
       </div>
 
+      {p.isError && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Falha ao consultar o painel de cancelamentos. Para não mostrar zeros falsos,
+            os números estão temporariamente indisponíveis.
+            <Button variant="outline" size="sm" className="ml-2" onClick={() => void p.refetch()}>
+              Tentar novamente
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {esperando.isError && (
+        <Alert variant="destructive"><AlertDescription>
+          Não foi possível atualizar a lista de linhas em cancelamento.
+          <Button variant="outline" size="sm" className="ml-2" onClick={() => void esperando.refetch()}>
+            Atualizar lista
+          </Button>
+        </AlertDescription></Alert>
+      )}
+
       {/* dashboard: os quatro números que o dono pediu, e mais o que ajuda a decidir */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -249,7 +270,7 @@ function Cancelamentos() {
             <CardContent className="p-4">
               <p className="text-sm text-muted-foreground">{label}</p>
               <p className={"mt-2 text-3xl font-bold tabular-nums " + cls}>
-                {p.isPending ? "—" : valor.toLocaleString("pt-BR")}
+                {p.isPending || p.isError ? "—" : valor.toLocaleString("pt-BR")}
               </p>
               <p
                 className={
@@ -257,7 +278,7 @@ function Cancelamentos() {
                   (alerta ? "font-semibold text-amber-700 dark:text-amber-400" : "text-muted-foreground")
                 }
               >
-                {p.isPending ? "" : sub}
+                {p.isPending || p.isError ? "" : sub}
               </p>
               {link && valor > 0 && (
                 <a
