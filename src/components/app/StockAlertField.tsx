@@ -216,7 +216,7 @@ export function StockAlertField({
                           size="sm"
                           variant={p.nao_pedir ? "secondary" : "ghost"}
                           className="text-[11px]"
-                          disabled={semPedido.isPending || !p.carrier_id}
+                          disabled={semPedido.isPending || !p.carrier_id || p.supplier_nao_pedir}
                           onClick={() =>
                             semPedido.mutate({
                               carrier_id: p.carrier_id,
@@ -229,7 +229,9 @@ export function StockAlertField({
                               : "Não compramos mais esta linha: parar de avisar estoque baixo"
                           }
                         >
-                          {p.nao_pedir ? (
+                          {p.supplier_nao_pedir ? (
+                            <><BellOff className="mr-1 h-3.5 w-3.5" /> Bloqueado pelo fornecedor</>
+                          ) : p.nao_pedir ? (
                             <>
                               <BellRing className="mr-1 h-3.5 w-3.5" /> Voltar a pedir
                             </>
