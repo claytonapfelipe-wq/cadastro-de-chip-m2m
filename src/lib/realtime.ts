@@ -162,6 +162,9 @@ export function useAvisosEmTempoReal(): void {
             void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
             void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
             void qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
+            void qc.invalidateQueries({ queryKey: ["stock-board"] });
+            void qc.invalidateQueries({ queryKey: ["stock-requests"] });
+            void qc.invalidateQueries({ queryKey: ["dashboard"] });
 
             // 2) balão na tela
             toast(titulo, {
@@ -184,6 +187,11 @@ export function useAvisosEmTempoReal(): void {
             }
           },
         )
+        .on("postgres_changes", { event: "*", schema: "public", table: "chips" }, () => {
+          void qc.invalidateQueries({ queryKey: ["stock-board"] });
+          void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+          void qc.invalidateQueries({ queryKey: ["dashboard"] });
+        })
         .subscribe();
 
       parar = () => {
