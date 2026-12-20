@@ -22,6 +22,7 @@ export const stockPairSchema = z.object({
   minimo_herdado: z.boolean().default(true),
   alerta_ligado: z.boolean().default(true),
   nao_pedir: z.boolean().default(false),
+  supplier_nao_pedir: z.boolean().default(false),
   situacao: z.enum(["ok", "atencao", "abaixo", "zerado", "sem_pedido"]),
   falta: z.number().int(),
   sugestao_pedido: z.number().int(),
