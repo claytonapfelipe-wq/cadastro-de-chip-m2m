@@ -95,7 +95,7 @@ BEGIN
 
  -- a linha foi conferida: o aviso dela não volta mais para o sino
  DELETE FROM public.alert_acks WHERE alert_key = 'conferencia:' || p_chip::text;
-END $function$
+END $function$;
 
 
 CREATE OR REPLACE FUNCTION public.dashboard_geral()
