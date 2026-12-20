@@ -350,7 +350,8 @@ function Painel() {
             <GraficoRosca
               partes={[
                 { rotulo: "Ativos", valor: d.linhas.ativos },
-                { rotulo: "Aguardando ativação", valor: d.linhas.aguardando },
+                { rotulo: "Aguardando ativação", valor: d.linhas.aguardando + d.linhas.reservadas },
+                { rotulo: "Reativação solicitada", valor: d.linhas.reativacao },
                 { rotulo: "Inativos", valor: d.linhas.inativos },
                 { rotulo: "Cancelados", valor: d.linhas.cancelados },
                 { rotulo: "Em cancelamento", valor: d.linhas.em_cancelamento },
