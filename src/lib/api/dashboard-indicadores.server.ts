@@ -1,0 +1,113 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { requireActiveUser } from "./suppliers.server";
+import { AppError } from "./core.server";
+
+type DB = SupabaseClient<Database>;
+type UntypedDB = SupabaseClient;
+
+function verificar<T extends { error: { message: string } | null }>(result: T): T {
+  if (result.error) throw new AppError(result.error.message);
+  return result;
+}
+
+/** Indicadores adicionais lidos do banco, sem alterar registros. */
+export async function dashboardIndicadores(caller: DB, userId: string) {
+  await requireActiveUser(caller, userId);
+  const db = caller as unknown as UntypedDB;
+  const agora = Date.now();
+  const desde7 = new Date(agora - 7 * 86400000).toISOString();
+  const desde30 = new Date(agora - 30 * 86400000).toISOString();
+
+  const contagens = await Promise.all([
+    db.from("customers").select("id", { count: "exact", head: true }),
+    db.from("customers").select("id", { count: "exact", head: true }).eq("active", true),
+    db.from("customers").select("id", { count: "exact", head: true }).gte("created_at", desde7),
+    db.from("customers").select("id", { count: "exact", head: true }).gte("created_at", desde30),
+    db.from("suppliers").select("id", { count: "exact", head: true }),
+    db.from("suppliers").select("id", { count: "exact", head: true }).eq("active", true),
+    db.from("resellers").select("id", { count: "exact", head: true }),
+    db.from("resellers").select("id", { count: "exact", head: true }).eq("active", true),
+  ]);
+  const totais = contagens.map((r) => verificar(r).count ?? 0);
+  const clientes = totais[0] ?? 0;
+  const clientesAtivos = totais[1] ?? 0;
+  const clientes7 = totais[2] ?? 0;
+  const clientes30 = totais[3] ?? 0;
+  const fornecedores = totais[4] ?? 0;
+  const fornecedoresAtivos = totais[5] ?? 0;
+  const revendedores = totais[6] ?? 0;
+  const revendedoresAtivos = totais[7] ?? 0;
+
+  const base = {
+    clientes: { total: clientes, ativos: clientesAtivos, inativos: clientes - clientesAtivos, ultimos7: clientes7, ultimos30: clientes30 },
+    fornecedores: { total: fornecedores, ativos: fornecedoresAtivos, inativos: fornecedores - fornecedoresAtivos },
+    revendedores: { total: revendedores, ativos: revendedoresAtivos, inativos: revendedores - revendedoresAtivos },
+    financeiro: null as null | {
+      clientes_cents: number;
+      clientes_com_linhas: number;
+      clientes_sem_preco: number;
+      clientes: { id: string; nome: string; linhas: number; previsto_cents: number; sem_preco: number }[];
+      revendedores_cents: number;
+      competencia: string;
+      revendedores: { id: string; nome: string; veiculos: number; chips: number; previsto_cents: number }[];
+    },
+  };
+
+  const { data: administrador, error: adminError } = await caller.rpc("is_active_admin", { _user_id: userId });
+  if (adminError) throw new AppError(adminError.message);
+  if (!administrador) return base;
+
+  // Receita projetada por cliente = valores de venda das linhas ativas vinculadas.
+  // Não são recebimentos, faturas emitidas ou pagamentos conciliados.
+  const linhas: { client_id: string; sale_cents: number | null }[] = [];
+  for (let inicio = 0; ; inicio += 1000) {
+    const r = verificar(await db.from("chips").select("client_id,sale_cents")
+      .eq("status", "ativo").not("client_id", "is", null)
+      .order("id").range(inicio, inicio + 999));
+    const pagina = (r.data ?? []) as { client_id: string; sale_cents: number | null }[];
+    linhas.push(...pagina);
+    if (pagina.length < 1000) break;
+  }
+  const porCliente = new Map<string, { id: string; linhas: number; previsto_cents: number; sem_preco: number }>();
+  for (const linha of linhas) {
+    const c = porCliente.get(linha.client_id) ?? { id: linha.client_id, linhas: 0, previsto_cents: 0, sem_preco: 0 };
+    c.linhas += 1;
+    if (linha.sale_cents == null || linha.sale_cents <= 0) c.sem_preco += 1;
+    else c.previsto_cents += linha.sale_cents;
+    porCliente.set(linha.client_id, c);
+  }
+  const ids = [...porCliente.keys()];
+  const nomes = new Map<string, string>();
+  for (let inicio = 0; inicio < ids.length; inicio += 200) {
+    const r = verificar(await db.from("customers").select("id,name").in("id", ids.slice(inicio, inicio + 200)));
+    for (const item of r.data ?? []) nomes.set(item.id, item.name);
+  }
+  const listaClientes = [...porCliente.values()]
+    .map((c) => ({ ...c, nome: nomes.get(c.id) ?? "Cliente sem cadastro acessível" }))
+    .sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
+
+  // Reutiliza a mesma regra de preços, veículos e serviços da aba Revendedores.
+  const { data: apuracao, error: erroApuracao } = await caller.rpc("reseller_dashboard" as never, {} as never);
+  if (erroApuracao) throw new AppError(erroApuracao.message);
+  const r = apuracao as unknown as {
+    competence: string;
+    rows: { id: string; name: string; active: boolean; vehicles: number; chip_count: number; amount_cents: number }[];
+  };
+  const listaRevendedores = (r.rows ?? []).filter((item) => item.active)
+    .map((item) => ({
+      id: item.id, nome: item.name, veiculos: item.vehicles,
+      chips: item.chip_count, previsto_cents: item.amount_cents,
+    })).sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
+
+  base.financeiro = {
+    clientes_cents: listaClientes.reduce((n, c) => n + c.previsto_cents, 0),
+    clientes_com_linhas: listaClientes.length,
+    clientes_sem_preco: listaClientes.reduce((n, c) => n + c.sem_preco, 0),
+    clientes: listaClientes,
+    revendedores_cents: listaRevendedores.reduce((n, r) => n + r.previsto_cents, 0),
+    competencia: r.competence,
+    revendedores: listaRevendedores,
+  };
+  return base;
+}

@@ -27,6 +27,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { dashboardGeralFn } from "@/lib/api/suppliers.functions";
+import { dashboardIndicadoresFn } from "@/lib/api/dashboard-indicadores.functions";
 import { conferencesFn } from "@/lib/api/conferences.functions";
 import { chipFilterSchema } from "@/lib/chip-rules";
 import { conferenceFilter } from "@/lib/conference-rules";
@@ -244,11 +245,17 @@ function GraficoBarras({ barras }: { barras: { rotulo: string; valor: number }[]
 function Painel() {
   const { me } = Route.useRouteContext();
   const getDash = useServerFn(dashboardGeralFn);
+  const getIndicadores = useServerFn(dashboardIndicadoresFn);
   const getConf = useServerFn(conferencesFn);
 
   const dash = useQuery({
     queryKey: ["dashboard-geral"],
     queryFn: () => getDash(),
+    refetchInterval: 60000,
+  });
+  const indicadores = useQuery({
+    queryKey: ["dashboard-indicadores"],
+    queryFn: () => getIndicadores(),
     refetchInterval: 60000,
   });
   const pendentes = useQuery({
@@ -260,6 +267,33 @@ function Painel() {
   const d = dash.data;
   const fornecedores = d ? estoquePorFornecedor(d.estoque) : [];
   const f = d?.financeiro;
+  const extra = indicadores.data;
+  const previsao = extra?.financeiro;
+
+  if (dash.isPending && !d) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-bold">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Consultando os indicadores reais do sistema…</p>
+        <Skeleton className="h-44 w-full rounded-xl" />
+        <Skeleton className="h-44 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  // Uma falha de leitura nunca deve parecer um banco de dados vazio.
+  if (dash.isError && !d) {
+    return (
+      <div className="space-y-3">
+        <h1 className="text-xl font-bold">Dashboard temporariamente indisponível</h1>
+        <Alert variant="destructive"><AlertDescription>
+          A consulta aos indicadores falhou. Os números não foram substituídos por zeros.
+          Verifique a conexão ou tente novamente.
+        </AlertDescription></Alert>
+        <Button onClick={() => dash.refetch()}>Tentar novamente</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -327,7 +361,8 @@ function Painel() {
             <GraficoRosca
               partes={[
                 { rotulo: "Ativos", valor: d.linhas.ativos },
-                { rotulo: "Aguardando ativação", valor: d.linhas.aguardando },
+                { rotulo: "Aguardando ativação", valor: d.linhas.aguardando + d.linhas.reservadas },
+                { rotulo: "Reativação solicitada", valor: d.linhas.reativacao },
                 { rotulo: "Inativos", valor: d.linhas.inativos },
                 { rotulo: "Cancelados", valor: d.linhas.cancelados },
                 { rotulo: "Em cancelamento", valor: d.linhas.em_cancelamento },
@@ -357,26 +392,121 @@ function Painel() {
         </div>
       )}
 
-      {/* 4. valores do mês, no desenho do "recebido no mês" do modelo */}
-      {f && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            { r: "Custo do estoque", v: reais(f.custo_estoque_cents), a: "todas as linhas cadastradas" },
-            { r: "Custo das ativas", v: reais(f.custo_ativo_cents), a: "por mês, linhas ativas" },
-            { r: "Venda das ativas", v: reais(f.venda_ativo_cents), a: "por mês, valor de venda" },
-            { r: "Lucro das ativas", v: reais(f.lucro_ativo_cents), a: "venda menos custo" },
-          ].map(({ r, v, a }) => (
-            <div key={r} className="cartao-numero p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                {r}
-              </p>
-              <p className="num-cartao mt-2 text-[22px] font-bold leading-none tabular-nums">
-                {v}
-              </p>
-              <p className="mt-2 text-[11px] leading-tight text-muted-foreground">{a}</p>
-            </div>
-          ))}
-        </div>
+      {/* Indicadores operacionais completos: cada situação com definição explícita. */}
+      {d && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Chips M2M — situação geral</h2>
+            <p className="text-xs text-muted-foreground">
+              {d.linhas.total.toLocaleString("pt-BR")} chips cadastrados · contagens por situação, incluindo os vinculados.
+            </p>
+          </div>
+          <Grade cartoes={[
+            { titulo: "Ativos", ajuda: "Todas as linhas com situação ativo", valor: d.linhas.ativos, Icone: Activity, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "ativo" }) },
+            { titulo: "Vinculados ativos", ajuda: "Com cliente ou revendedor", valor: d.linhas.em_uso, Icone: Store, cor: "", fundo: "", borda: "" },
+            { titulo: "Aguardando ativação", ajuda: "Livres + reservadas, sem excluir vínculos", valor: d.linhas.aguardando + d.linhas.reservadas, Icone: Clock, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "aguardando_ativacao" }) },
+            { titulo: "Em cancelamento", ajuda: "Solicitações ainda em andamento", valor: d.linhas.em_cancelamento, Icone: Send, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "em_cancelamento" }) },
+            { titulo: "Cancelados", ajuda: "Cancelamento confirmado", valor: d.linhas.cancelados, Icone: Ban, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "cancelado" }) },
+            { titulo: "Inativos", ajuda: "Linhas sem atividade", valor: d.linhas.inativos, Icone: ShieldOff, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "inativo" }) },
+            { titulo: "Descartados", ajuda: "Retirados definitivamente de circulação", valor: d.linhas.descartados, Icone: PackageX, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "descartado" }) },
+            { titulo: "Reativação solicitada", ajuda: "Aguardando retorno da operadora", valor: d.linhas.reativacao, Icone: RotateCcw, cor: "", fundo: "", borda: "", to: "/chips", busca: chipFilterSchema.parse({ status: "reativacao_solicitada" }) },
+          ]} />
+        </section>
+      )}
+
+      {indicadores.isError && (
+        <Alert variant="destructive"><AlertDescription>
+          Não foi possível consultar os cadastros e a previsão financeira. Os valores não foram substituídos por zero.
+          <Button size="sm" variant="outline" className="ml-3" onClick={() => indicadores.refetch()}>Tentar novamente</Button>
+        </AlertDescription></Alert>
+      )}
+      {indicadores.isPending && <Skeleton className="h-32 w-full rounded-xl" />}
+
+      {extra && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Cadastros — clientes, fornecedores e revendedores</h2>
+            <p className="text-xs text-muted-foreground">Total de registros, situação ativa e novos clientes por período.</p>
+          </div>
+          <Grade cartoes={[
+            { titulo: "Clientes cadastrados", ajuda: "Todos os clientes", valor: extra.clientes.total, Icone: Building2, cor: "", fundo: "", borda: "", to: "/clientes" },
+            { titulo: "Clientes ativos", ajuda: "Cadastro ativo", valor: extra.clientes.ativos, Icone: CheckCircle2, cor: "", fundo: "", borda: "", to: "/clientes" },
+            { titulo: "Clientes inativos", ajuda: "Cadastro inativo", valor: extra.clientes.inativos, Icone: ShieldOff, cor: "", fundo: "", borda: "" },
+            { titulo: "Novos clientes — 7 dias", ajuda: "Últimos sete dias corridos", valor: extra.clientes.ultimos7, Icone: Plus, cor: "", fundo: "", borda: "" },
+            { titulo: "Novos clientes — 30 dias", ajuda: "Últimos trinta dias corridos", valor: extra.clientes.ultimos30, Icone: Plus, cor: "", fundo: "", borda: "" },
+            { titulo: "Fornecedores ativos", ajuda: `${extra.fornecedores.total} cadastrados · ${extra.fornecedores.inativos} inativos`, valor: extra.fornecedores.ativos, Icone: Truck, cor: "", fundo: "", borda: "", to: "/fornecedores" },
+            { titulo: "Revendedores ativos", ajuda: `${extra.revendedores.total} cadastrados · ${extra.revendedores.inativos} inativos`, valor: extra.revendedores.ativos, Icone: Store, cor: "", fundo: "", borda: "", to: "/revendedores" },
+          ]} />
+        </section>
+      )}
+
+      {d?.is_admin && previsao && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Previsão financeira — clientes e revendedores</h2>
+            <p className="text-xs text-muted-foreground">
+              Estimativas baseadas nos valores e regras de cobrança cadastrados. Não representam faturas pagas nem valores recebidos.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { titulo: "Previsto de clientes", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
+              { titulo: "Previsto de revendedores", valor: previsao.revendedores_cents, detalhe: `Competência ${previsao.competencia} · revendedores ativos` },
+              { titulo: "Total projetado", valor: previsao.clientes_cents + previsao.revendedores_cents, detalhe: "Clientes + revendedores · sem conciliação" },
+              { titulo: "Gastos com cancelamentos", valor: f?.taxa_cancelamento_cents ?? 0, detalhe: "Taxas registradas nas linhas · acumulado, não mensal" },
+            ].map((item) => (
+              <div key={item.titulo} className="cartao-numero p-4">
+                <p className="text-xs font-semibold">{item.titulo}</p>
+                <p className="mt-2 text-xl font-bold tabular-nums">{reais(item.valor)}</p>
+                <p className="mt-2 text-xs text-muted-foreground">{item.detalhe}</p>
+              </div>
+            ))}
+          </div>
+          {previsao.clientes_sem_preco > 0 && (
+            <Alert><AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                {previsao.clientes_sem_preco} linha(s) ativa(s) de clientes sem valor de venda positivo:
+                a previsão de clientes está incompleta.
+              </AlertDescription>
+            </Alert>
+          )}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card><CardContent className="space-y-3 p-4">
+              <h3 className="font-semibold">Previsão por cliente</h3>
+              {previsao.clientes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum cliente com chips ativos vinculados.</p>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto">
+                  {previsao.clientes.map((c) => (
+                    <div key={c.id} className="flex items-start justify-between gap-3 border-b pb-2 text-sm">
+                      <div className="min-w-0"><p className="truncate font-medium">{c.nome}</p>
+                        <p className="text-xs text-muted-foreground">{c.linhas} linha(s) ativa(s){c.sem_preco ? ` · ${c.sem_preco} sem valor` : ""}</p>
+                      </div>
+                      <span className="shrink-0 font-semibold tabular-nums">{reais(c.previsto_cents)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent></Card>
+            <Card><CardContent className="space-y-3 p-4">
+              <h3 className="font-semibold">Previsão por revendedor</h3>
+              {previsao.revendedores.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum revendedor ativo.</p>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto">
+                  {previsao.revendedores.map((r) => (
+                    <div key={r.id} className="flex items-start justify-between gap-3 border-b pb-2 text-sm">
+                      <div className="min-w-0"><p className="truncate font-medium">{r.nome}</p>
+                        <p className="text-xs text-muted-foreground">{r.veiculos} veículos · {r.chips} chips faturáveis</p>
+                      </div>
+                      <span className="shrink-0 font-semibold tabular-nums">{reais(r.previsto_cents)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent></Card>
+          </div>
+        </section>
       )}
 
       {/* 5. o que realmente temos: estoque aberto por fornecedor */}
