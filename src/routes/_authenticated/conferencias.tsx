@@ -1,6 +1,7 @@
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useQueryClient, useQuery } from "@tanstack/react-query";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { Spinner } from "@/components/app/Loading";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -82,8 +83,7 @@ function ConferencesPage() {
   const patch = (p: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
   const refresh = () => {
-    for (const k of ["conferences", "chips", "chip-history", "conference-history", "auditoria"])
-      qc.invalidateQueries({ queryKey: [k] });
+    atualizarIndicadoresDeChips(qc);
   };
   const actions = (c: ConferenceRow) => (
     <div className="flex gap-2">
