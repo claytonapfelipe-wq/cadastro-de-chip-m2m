@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
@@ -181,16 +182,13 @@ function Cancelamentos() {
     onSuccess: (r) => {
       toast.success(
         `${plural(r.linhas, "linha enviada", "linhas enviadas")} para cancelamento${
-          r.email_status === "na_fila" ? " — e-mail enviado ao fornecedor." : "."
+          r.email_status === "na_fila" ? " — e-mail colocado na fila de envio." : "."
         }`,
       );
       setMarcados(new Set());
       setNota("");
       setConfirmar(false);
-      void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
-      void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
-      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-      void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
+      atualizarIndicadoresDeChips(qc);
     },
     onError: (e) =>
       toast.error(e instanceof Error ? e.message : "Não foi possível enviar o cancelamento."),
@@ -701,12 +699,7 @@ function Cancelamentos() {
           onClose={() => setConferindo(null)}
           onSaved={() => {
             setConferindo(null);
-            void qc.invalidateQueries({ queryKey: ["linhas-em-cancelamento"] });
-            void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
-            void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
-            void qc.invalidateQueries({ queryKey: ["cancelamentos-painel"] });
-            void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-            void qc.invalidateQueries({ queryKey: ["conferences"] });
+            atualizarIndicadoresDeChips(qc);
             toast.success("Conferência registrada.");
           }}
         />
