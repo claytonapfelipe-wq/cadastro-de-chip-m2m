@@ -21,6 +21,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { atualizarIndicadoresDeChips } from "./chip-sync";
 
 type Aviso = {
   id: number;
@@ -165,6 +166,7 @@ export function useAvisosEmTempoReal(): void {
             void qc.invalidateQueries({ queryKey: ["stock-board"] });
             void qc.invalidateQueries({ queryKey: ["stock-requests"] });
             void qc.invalidateQueries({ queryKey: ["dashboard"] });
+            atualizarIndicadoresDeChips(qc);
 
             // 2) balão na tela
             toast(titulo, {
@@ -188,9 +190,9 @@ export function useAvisosEmTempoReal(): void {
           },
         )
         .on("postgres_changes", { event: "*", schema: "public", table: "chips" }, () => {
-          void qc.invalidateQueries({ queryKey: ["stock-board"] });
-          void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-          void qc.invalidateQueries({ queryKey: ["dashboard"] });
+          // INSERT, UPDATE e mudanças de situação chegam para todos os colaboradores
+          // conectados pela publicação supabase_realtime; cada consulta é recalculada no banco.
+          atualizarIndicadoresDeChips(qc);
         })
         .subscribe();
 

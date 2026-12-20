@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
@@ -181,16 +182,13 @@ function Cancelamentos() {
     onSuccess: (r) => {
       toast.success(
         `${plural(r.linhas, "linha enviada", "linhas enviadas")} para cancelamento${
-          r.email_status === "na_fila" ? " — e-mail enviado ao fornecedor." : "."
+          r.email_status === "na_fila" ? " — e-mail colocado na fila de envio." : "."
         }`,
       );
       setMarcados(new Set());
       setNota("");
       setConfirmar(false);
-      void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
-      void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
-      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-      void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
+      atualizarIndicadoresDeChips(qc);
     },
     onError: (e) =>
       toast.error(e instanceof Error ? e.message : "Não foi possível enviar o cancelamento."),
@@ -205,6 +203,27 @@ function Cancelamentos() {
           para a conferência de 72h — com o registro de quem pediu.
         </p>
       </div>
+
+      {p.isError && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Falha ao consultar o painel de cancelamentos. Para não mostrar zeros falsos,
+            os números estão temporariamente indisponíveis.
+            <Button variant="outline" size="sm" className="ml-2" onClick={() => void p.refetch()}>
+              Tentar novamente
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {esperando.isError && (
+        <Alert variant="destructive"><AlertDescription>
+          Não foi possível atualizar a lista de linhas em cancelamento.
+          <Button variant="outline" size="sm" className="ml-2" onClick={() => void esperando.refetch()}>
+            Atualizar lista
+          </Button>
+        </AlertDescription></Alert>
+      )}
 
       {/* dashboard: os quatro números que o dono pediu, e mais o que ajuda a decidir */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -251,7 +270,7 @@ function Cancelamentos() {
             <CardContent className="p-4">
               <p className="text-sm text-muted-foreground">{label}</p>
               <p className={"mt-2 text-3xl font-bold tabular-nums " + cls}>
-                {p.isPending ? "—" : valor.toLocaleString("pt-BR")}
+                {p.isPending || p.isError ? "—" : valor.toLocaleString("pt-BR")}
               </p>
               <p
                 className={
@@ -259,7 +278,7 @@ function Cancelamentos() {
                   (alerta ? "font-semibold text-amber-700 dark:text-amber-400" : "text-muted-foreground")
                 }
               >
-                {p.isPending ? "" : sub}
+                {p.isPending || p.isError ? "" : sub}
               </p>
               {link && valor > 0 && (
                 <a
@@ -701,12 +720,7 @@ function Cancelamentos() {
           onClose={() => setConferindo(null)}
           onSaved={() => {
             setConferindo(null);
-            void qc.invalidateQueries({ queryKey: ["linhas-em-cancelamento"] });
-            void qc.invalidateQueries({ queryKey: ["cancel-candidatos"] });
-            void qc.invalidateQueries({ queryKey: ["cancel-lotes"] });
-            void qc.invalidateQueries({ queryKey: ["cancelamentos-painel"] });
-            void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-            void qc.invalidateQueries({ queryKey: ["conferences"] });
+            atualizarIndicadoresDeChips(qc);
             toast.success("Conferência registrada.");
           }}
         />

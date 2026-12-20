@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { useServerFn } from "@tanstack/react-start";
 import { RotateCcw, AlertTriangle, Loader2 } from "lucide-react";
 import {
@@ -41,6 +42,7 @@ export function CancellationAttemptsPanel({
   revision: number;
   onChanged?: () => void;
 }) {
+  const qc = useQueryClient();
   const list = useServerFn(listCancellationAttemptsFn);
   const resend = useServerFn(resendCancellationFn);
   const q = useQuery({
@@ -57,6 +59,7 @@ export function CancellationAttemptsPanel({
       setOpen(false);
       setNotes("");
       void q.refetch();
+      atualizarIndicadoresDeChips(qc);
       onChanged?.();
     },
     onError: (e) => setError(e.message),

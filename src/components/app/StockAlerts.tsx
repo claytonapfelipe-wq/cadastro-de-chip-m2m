@@ -15,6 +15,7 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ackAlertFn, alertsFeedFn, ackStockRequestFn, unackAlertFn } from "@/lib/api/suppliers.functions";
 import { listChipsFn } from "@/lib/api/chips.functions";
 import { ConferenceDialog } from "./ConferenceDialogs";
@@ -613,15 +614,7 @@ export function StockAlertBell() {
           onClose={() => setConferindo(null)}
           onSaved={() => {
             setConferindo(null);
-            for (const k of [
-              "alerts-feed",
-              "conferences",
-              "linhas-em-cancelamento",
-              "cancel-candidatos",
-              "cancelamentos-painel",
-              "chips",
-            ])
-              void qc.invalidateQueries({ queryKey: [k] });
+            atualizarIndicadoresDeChips(qc);
             toast.success("Conferência registrada.");
           }}
         />
