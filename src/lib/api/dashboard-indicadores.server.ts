@@ -29,8 +29,15 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     db.from("resellers").select("id", { count: "exact", head: true }),
     db.from("resellers").select("id", { count: "exact", head: true }).eq("active", true),
   ]);
-  const [clientes, clientesAtivos, clientes7, clientes30, fornecedores, fornecedoresAtivos, revendedores, revendedoresAtivos] =
-    contagens.map((r) => verificar(r).count ?? 0);
+  const totais = contagens.map((r) => verificar(r).count ?? 0);
+  const clientes = totais[0] ?? 0;
+  const clientesAtivos = totais[1] ?? 0;
+  const clientes7 = totais[2] ?? 0;
+  const clientes30 = totais[3] ?? 0;
+  const fornecedores = totais[4] ?? 0;
+  const fornecedoresAtivos = totais[5] ?? 0;
+  const revendedores = totais[6] ?? 0;
+  const revendedoresAtivos = totais[7] ?? 0;
 
   const base = {
     clientes: { total: clientes, ativos: clientesAtivos, inativos: clientes - clientesAtivos, ultimos7: clientes7, ultimos30: clientes30 },
