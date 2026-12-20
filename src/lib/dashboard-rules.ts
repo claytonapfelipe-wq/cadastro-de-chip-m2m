@@ -13,7 +13,7 @@ export const dashboardEstoqueLinhaSchema = z.object({
   estoque: z.number().int(),
   inativas: z.number().int(),
   minimo: z.number().int(),
-  situacao: z.enum(["ok", "atencao", "abaixo", "zerado"]),
+  situacao: z.enum(["ok", "atencao", "abaixo", "zerado", "sem_pedido"]),
 });
 
 export const dashboardLinhasSchema = z.object({
