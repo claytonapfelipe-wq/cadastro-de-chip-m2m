@@ -57,6 +57,8 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
           {label:"Linhas em cancelamento",value:String(d.lines.em_cancelamento),sub:"Vinculadas atualmente"},
           {label:"Aguardando reativação",value:String(d.lines.reativacao),sub:"Reativação solicitada"},
           {label:"Linhas canceladas",value:String(d.lines.canceladas),sub:"Ainda vinculadas ao revendedor"},
+          {label:"Cobranças internas recebidas",value:moeda(d.manual_paid_cents),sub:"Competência "+competence},
+          {label:"Cobranças internas a receber",value:moeda(d.manual_receivable_cents),sub:"Competência "+competence},
           {label:"Faturas recebidas",value:moeda(d.invoices_paid_cents),sub:"Competência "+competence},
           {label:"Faturas a receber",value:moeda(d.invoices_receivable_cents),sub:"Competência "+competence},
           {label:"Carnês a receber",value:moeda(d.installments_receivable_cents),sub:"Parcelas avulsas de todos os períodos"},
