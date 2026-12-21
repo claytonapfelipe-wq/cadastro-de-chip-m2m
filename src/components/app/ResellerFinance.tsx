@@ -8,6 +8,8 @@ import {
   createResellerInstallmentFn, payResellerInstallmentFn,
 } from "@/lib/api/reseller-finance.functions";
 import { formatBRL } from "@/lib/reseller-calculator";
+import { gerarCarnePdf } from "@/lib/reseller-installment-pdf";
+import { deliverFile } from "@/lib/file-exports";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -97,7 +99,7 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
   </section>;
 }
 
-export function ResellerInstallmentsPanel({resellerId}:{resellerId:string}){
+export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument}:{resellerId:string;ownerName:string;ownerDocument:string}){
   const qc=useQueryClient();
   const listar=useServerFn(resellerInstallmentsFn);
   const criar=useServerFn(createResellerInstallmentFn);
@@ -168,7 +170,15 @@ export function ResellerInstallmentsPanel({resellerId}:{resellerId:string}){
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="font-medium">{plan.description}</p>
           <p className="text-xs text-muted-foreground">{plan.cadence} · {plan.installments_count} parcelas · {moeda(plan.total_cents)}</p></div>
-        <Badge variant="outline">{plan.kind}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">{plan.kind}</Badge>
+          <Button size="sm" variant="outline" onClick={async()=>{
+            try{
+              const blob=await gerarCarnePdf(plan,{nome:ownerName,documento:ownerDocument});
+              deliverFile(blob,`CarBlock-Carne-${plan.id.slice(0,8)}.pdf`);
+            }catch(e){toast.error(e instanceof Error?e.message:"Falha ao gerar PDF do carnê.");}
+          }}>Imprimir carnê PDF</Button>
+        </div>
       </div>
       <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr className="border-b text-left"><th className="p-2">Parcela</th><th className="p-2">Vencimento</th><th className="p-2 text-right">Total</th><th className="p-2 text-right">Pago</th><th className="p-2 text-right">Restante</th><th className="p-2"/></tr></thead>
