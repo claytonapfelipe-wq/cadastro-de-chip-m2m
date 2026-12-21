@@ -20,6 +20,11 @@ export const CHIP_SYNC_KEYS = [
   "chips",
   "chip-history",
   "stock-board",
+  "reseller-lines",
+  "reseller-dashboard",
+  "reseller-detail",
+  "reseller-finance-summary",
+  "resellers",
   "reativacao",
   "auditoria",
 ] as const;
