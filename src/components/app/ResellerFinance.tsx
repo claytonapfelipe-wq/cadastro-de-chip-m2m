@@ -73,7 +73,7 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
         <div className="overflow-x-auto">
           <table className="w-full min-w-[690px] text-left text-sm">
             <thead><tr className="border-b text-xs text-muted-foreground">
-              <th className="p-2">Revendedor</th><th className="p-2">Faturas / Carnês</th>
+              <th className="p-2">Revendedor</th><th className="p-2">Faturas / Cobranças internas / Carnês</th>
               <th className="p-2 text-right">Pago</th><th className="p-2 text-right">A receber</th>
               <th className="p-2 text-right">Ativas</th><th className="p-2 text-right">Canceladas</th>
               <th className="p-2 text-right">Reativação</th><th className="p-2">Situação</th>
