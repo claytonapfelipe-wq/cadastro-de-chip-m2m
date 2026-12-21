@@ -194,6 +194,12 @@ export function useAvisosEmTempoReal(): void {
           // conectados pela publicação supabase_realtime; cada consulta é recalculada no banco.
           atualizarIndicadoresDeChips(qc);
         })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_manual_charges" }, () => {
+          for (const key of ["reseller-manual-charges","reseller-finance-summary","reseller-dashboard",
+            "reseller-invoices","invoice-list","avisos-admin"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
         .on("postgres_changes", { event: "*", schema: "public", table: "reseller_invoices" }, () => {
           for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
             "reseller-lines","invoice-list","reseller-invoices","reseller-installments",

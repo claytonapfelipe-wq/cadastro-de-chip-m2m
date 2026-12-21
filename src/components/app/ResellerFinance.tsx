@@ -57,6 +57,8 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
           {label:"Linhas em cancelamento",value:String(d.lines.em_cancelamento),sub:"Vinculadas atualmente"},
           {label:"Aguardando reativação",value:String(d.lines.reativacao),sub:"Reativação solicitada"},
           {label:"Linhas canceladas",value:String(d.lines.canceladas),sub:"Ainda vinculadas ao revendedor"},
+          {label:"Cobranças internas recebidas",value:moeda(d.manual_paid_cents),sub:"Competência "+competence},
+          {label:"Cobranças internas a receber",value:moeda(d.manual_receivable_cents),sub:"Competência "+competence},
           {label:"Faturas recebidas",value:moeda(d.invoices_paid_cents),sub:"Competência "+competence},
           {label:"Faturas a receber",value:moeda(d.invoices_receivable_cents),sub:"Competência "+competence},
           {label:"Carnês a receber",value:moeda(d.installments_receivable_cents),sub:"Parcelas avulsas de todos os períodos"},
@@ -71,14 +73,14 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
         <div className="overflow-x-auto">
           <table className="w-full min-w-[690px] text-left text-sm">
             <thead><tr className="border-b text-xs text-muted-foreground">
-              <th className="p-2">Revendedor</th><th className="p-2">Faturas / Carnês</th>
+              <th className="p-2">Revendedor</th><th className="p-2">Faturas / Cobranças internas / Carnês</th>
               <th className="p-2 text-right">Pago</th><th className="p-2 text-right">A receber</th>
               <th className="p-2 text-right">Ativas</th><th className="p-2 text-right">Canceladas</th>
               <th className="p-2 text-right">Reativação</th><th className="p-2">Situação</th>
             </tr></thead>
             <tbody>{d.rows.map(r=><tr key={r.id} className="border-b last:border-0">
               <td className="p-2 font-medium">{r.nome}</td>
-              <td className="p-2">{r.faturas} / {r.parcelas} parcelas</td>
+              <td className="p-2">{r.faturas} faturas / {r.cobrancas_manuais} internas / {r.parcelas} parcelas</td>
               <td className="p-2 text-right tabular-nums">{moeda(r.pago_cents)}</td>
               <td className="p-2 text-right tabular-nums">{moeda(r.receber_cents)}</td>
               <td className="p-2 text-right">{r.linhas.ativas}</td>

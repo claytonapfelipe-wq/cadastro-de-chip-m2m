@@ -239,10 +239,24 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
 
 /** Histórico de faturas de um revendedor, dentro da ficha. */
 export function ResellerInvoiceHistory({ resellerId }: { resellerId: string }) {
+  const qc=useQueryClient();
   const listar = useServerFn(resellerInvoicesFn);
+  const pagar=useServerFn(markInvoicePaidFn);
+  const [confirmId,setConfirmId]=useState<string|null>(null);
+  const [erroBaixa,setErroBaixa]=useState("");
+  const mBaixa=useMutation({
+    mutationFn:(invoice:string)=>pagar({data:{invoice,paid_cents:null,notes:""}}),
+    onSuccess:()=>{
+      setConfirmId(null);setErroBaixa("");
+      for(const key of ["reseller-invoices","reseller-finance-summary","invoice-list","reseller-dashboard"])
+        void qc.invalidateQueries({queryKey:[key]});
+    },
+    onError:(e:Error)=>setErroBaixa(e.message),
+  });
   const q = useQuery({
     queryKey: ["reseller-invoices", resellerId],
     queryFn: () => listar({ data: { reseller: resellerId } }),
+    refetchInterval:30000,
   });
 
   if (q.isPending) return null;
@@ -261,6 +275,7 @@ export function ResellerInvoiceHistory({ resellerId }: { resellerId: string }) {
         <FileText className="size-4" />
         Faturas
       </h4>
+      {erroBaixa&&<Alert variant="destructive"><AlertDescription>{erroBaixa}</AlertDescription></Alert>}
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -269,6 +284,7 @@ export function ResellerInvoiceHistory({ resellerId }: { resellerId: string }) {
               <TableHead>Valor</TableHead>
               <TableHead>Vencimento</TableHead>
               <TableHead>Situação</TableHead>
+              <TableHead>Ação</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -281,6 +297,21 @@ export function ResellerInvoiceHistory({ resellerId }: { resellerId: string }) {
                   <Badge variant={i.status === "paga" ? "default" : "outline"}>
                     {statusLabel[i.status]}
                   </Badge>
+                </TableCell>
+                <TableCell>
+                  {i.status === "aberta" && (confirmId === i.id ? (
+                    <div className="flex flex-wrap gap-2">
+                      <span className="text-xs">Confirmar recebimento integral?</span>
+                      <Button size="sm" disabled={mBaixa.isPending} onClick={()=>mBaixa.mutate(i.id)}>
+                        Confirmar pagamento
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={()=>setConfirmId(null)}>Voltar</Button>
+                    </div>
+                  ):(
+                    <Button size="sm" variant="outline" onClick={()=>setConfirmId(i.id)}>
+                      <CheckCircle2 className="mr-1 size-4"/>Marcar como paga
+                    </Button>
+                  ))}
                 </TableCell>
               </TableRow>
             ))}

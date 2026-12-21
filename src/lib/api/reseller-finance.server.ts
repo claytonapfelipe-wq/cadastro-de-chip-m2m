@@ -33,35 +33,41 @@ export async function resumoFinanceiroRevendedores(c: DB, userId: string, compet
   await requireActiveUser(c, userId);
   const mes = competenceSchema.parse(competence);
   const db = c as unknown as any;
-  const [resellers, invoices, plans, installments, chips] = await Promise.all([
+  const [resellers, invoices, plans, installments, chips, manualCharges] = await Promise.all([
     todasAsLinhas(db, "resellers", "id,name,trade_name,legal_name,active"),
     todasAsLinhas(db, "reseller_invoices", "id,reseller_id,competence,status,total_cents,paid_cents,due_date",
       (q) => q.eq("competence", mes)),
     todasAsLinhas(db, "reseller_installment_plans", "id,reseller_id,kind,description,total_cents,created_at"),
     todasAsLinhas(db, "reseller_installments", "id,plan_id,amount_cents,paid_cents,due_date"),
     todasAsLinhas(db, "chips", "id,reseller_id,status", (q) => q.not("reseller_id","is",null)),
+    todasAsLinhas(db, "reseller_manual_charges", "id,reseller_id,competence,status,total_cents,paid_cents,due_date", (q)=>q.eq("competence",mes)),
   ]);
   const planOwners = new Map(plans.map((p) => [p.id,p.reseller_id]));
   const cards = resellers.map((r) => {
     const fatur = invoices.filter((i) => i.reseller_id === r.id && i.status !== "cancelada");
     const parcelas = installments.filter((i) => planOwners.get(i.plan_id) === r.id);
     const linhas = chips.filter((i) => i.reseller_id === r.id);
+    const avulsas = manualCharges.filter(i=>i.reseller_id===r.id);
     const faturaTotal = fatur.reduce((s,i)=>s+Number(i.total_cents||0),0);
     const faturaPago = fatur.reduce((s,i)=>s+Math.min(Number(i.total_cents||0),Number(i.paid_cents||0)),0);
     const carneTotal = parcelas.reduce((s,i)=>s+Number(i.amount_cents||0),0);
     const carnePago = parcelas.reduce((s,i)=>s+Number(i.paid_cents||0),0);
-    const pago = faturaPago+carnePago;
-    const receber = Math.max(0,faturaTotal-faturaPago)+Math.max(0,carneTotal-carnePago);
+    const manualTotal = avulsas.reduce((sum,i)=>sum+Number(i.total_cents||0),0);
+    const manualPago = avulsas.reduce((sum,i)=>sum+Number(i.paid_cents||0),0);
+    const pago = faturaPago+carnePago+manualPago;
+    const receber = Math.max(0,faturaTotal-faturaPago)+Math.max(0,carneTotal-carnePago)+Math.max(0,manualTotal-manualPago);
     const agora = new Date().toISOString().slice(0,10);
     const vencidas = fatur.filter(i => i.due_date < agora && Number(i.total_cents||0)>Number(i.paid_cents||0)).length +
-      parcelas.filter(i=> i.due_date < agora && Number(i.amount_cents||0)>Number(i.paid_cents||0)).length;
+      parcelas.filter(i=> i.due_date < agora && Number(i.amount_cents||0)>Number(i.paid_cents||0)).length +
+      avulsas.filter(i=>i.due_date<agora&&i.status==="aberta").length;
     return {
       id:r.id as string, nome:(r.trade_name||r.legal_name||r.name) as string, active:Boolean(r.active),
-      faturas:fatur.length, parcelas:parcelas.length,
+      faturas:fatur.length, parcelas:parcelas.length, cobrancas_manuais:avulsas.length,
       faturas_total_cents:faturaTotal, faturas_pagas_cents:faturaPago,
       carne_total_cents:carneTotal, carne_pago_cents:carnePago,
+      manual_total_cents:manualTotal,manual_pago_cents:manualPago,
       pago_cents:pago, receber_cents:receber,
-      status_pagamento: fatur.length+parcelas.length===0 ? "sem_cobranca" : receber===0 ? "pago" : vencidas>0 ? "vencido" : "em_aberto",
+      status_pagamento: fatur.length+parcelas.length+avulsas.length===0 ? "sem_cobranca" : receber===0 ? "pago" : vencidas>0 ? "vencido" : "em_aberto",
       vencidas,
       linhas: {
         total:linhas.length,
@@ -87,6 +93,8 @@ export async function resumoFinanceiroRevendedores(c: DB, userId: string, compet
     receivable_cents:cards.reduce((s,r)=>s+r.receber_cents,0),
     invoices_paid_cents:cards.reduce((s,r)=>s+r.faturas_pagas_cents,0),
     invoices_receivable_cents:cards.reduce((s,r)=>s+r.faturas_total_cents-r.faturas_pagas_cents,0),
+    manual_paid_cents:cards.reduce((s,r)=>s+r.manual_pago_cents,0),
+    manual_receivable_cents:cards.reduce((s,r)=>s+r.manual_total_cents-r.manual_pago_cents,0),
     installments_paid_cents:cards.reduce((s,r)=>s+r.carne_pago_cents,0),
     installments_receivable_cents:cards.reduce((s,r)=>s+r.carne_total_cents-r.carne_pago_cents,0),
     lines: {
