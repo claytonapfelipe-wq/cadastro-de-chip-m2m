@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ResellerInvoiceHistory } from "@/components/app/ResellerInvoices";
+import { resellerInvoicesFn } from "@/lib/api/reseller-invoices.functions";
 import {
   Table,
   TableHeader,
@@ -813,6 +814,90 @@ function FecharContagem({
   resellerId,
   competence,
   onDone,
+}: {
+  resellerId: string;
+  competence: string;
+  onDone: () => void;
+}) {
+  const qc = useQueryClient();
+  const fechar = useServerFn(fecharContagemFn);
+  const listarFaturas = useServerFn(resellerInvoicesFn);
+  const [aberto, setAberto] = useState(false);
+  const faturas = useQuery({
+    queryKey: ["reseller-invoices", resellerId],
+    queryFn: () => listarFaturas({ data: { reseller: resellerId } }),
+    refetchInterval: 30000,
+  });
+  const faturamento = faturas.data?.find(i => i.competence === competence);
+
+  const m = useMutation({
+    mutationFn: () => fechar({ data: { resellerId, competence } }),
+    onSuccess: (r) => {
+      toast.success(r.invoice_created
+        ? `Cobrança de ${competence} registrada: ${formatBRL(r.total_cents)} em aberto.`
+        : `A cobrança de ${competence} já estava registrada (${formatBRL(r.total_cents)}). Nenhuma duplicação.`);
+      for (const key of ["reseller-detail","reseller-invoices","reseller-finance-summary",
+        "reseller-dashboard","invoice-list","reseller-lines","resellers"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
+      setAberto(false);
+      onDone();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <section className="space-y-3 rounded-md border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="font-semibold">Fechamento e cobrança interna — {competence}</h4>
+          <p className="text-sm text-muted-foreground">
+            Confirme a contagem para registrar uma única cobrança interna referente ao mês.
+            O sistema usa o valor da contagem já salva, quando existir, e não envia boleto,
+            Pix, WhatsApp ou e-mail ao revendedor.
+          </p>
+        </div>
+        {!aberto && !faturamento && (
+          <Button size="sm" onClick={() => setAberto(true)} disabled={faturas.isPending || faturas.isError}>
+            <ClipboardCheck className="mr-1 size-4" />
+            Fechar contagem e gerar cobrança
+          </Button>
+        )}
+      </div>
+      {faturas.isError && <Alert variant="destructive"><AlertDescription>
+        Não foi possível verificar faturas anteriores. A geração ficou bloqueada para evitar duplicidade.
+        <Button size="sm" variant="outline" className="ml-2" onClick={() => void faturas.refetch()}>
+          Tentar novamente
+        </Button>
+      </AlertDescription></Alert>}
+      {faturamento && <div className="rounded-md border p-3 text-sm">
+        <p className="font-semibold">Cobrança de {competence} já registrada.</p>
+        <p>Valor gerado: <strong>{formatBRL(faturamento.total_cents)}</strong></p>
+        <p>Status: <strong>{faturamento.status === "paga" ? "Paga" : faturamento.status === "aberta" ? "Em aberto" : "Cancelada"}</strong></p>
+        <p className="text-xs text-muted-foreground">
+          Para registrar o recebimento, use “Marcar como paga” no histórico de faturas logo abaixo.
+          Essa cobrança não será gerada novamente.
+        </p>
+      </div>}
+      {aberto && !faturamento && (
+        <div className="space-y-3 rounded-md bg-muted p-3">
+          <p className="text-sm">
+            Confirme a competência <strong>{competence}</strong>. Se existir uma contagem gravada
+            anteriormente, o valor dela será preservado. O fechamento e a cobrança serão
+            registrados juntos com status <strong>Em aberto</strong>.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => m.mutate()} disabled={m.isPending || faturas.isPending || faturas.isError}>
+              {m.isPending ? "Registrando…" : "Confirmar e gravar cobrança"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setAberto(false)} disabled={m.isPending}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }: {
   resellerId: string;
   competence: string;
