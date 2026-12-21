@@ -19,6 +19,7 @@ import {
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { InvoiceCyclePanel, InvoiceListPanel } from "@/components/app/ResellerInvoices";
 import { ResellerLinesDashboard } from "@/components/app/ResellerMonthlyReport";
+import { ResellerFinancialDashboard } from "@/components/app/ResellerFinance";
 import {
   resellerDashboardFn,
   resellerDetailFn,
@@ -237,6 +238,8 @@ function RevendedoresLista() {
           />
         </div>
       </div>
+
+      <ResellerFinancialDashboard competence={competence} />
 
       <InvoiceCyclePanel competence={competence} />
       <InvoiceListPanel competence={competence} />
