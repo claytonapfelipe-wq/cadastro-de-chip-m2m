@@ -211,12 +211,12 @@ function RevendedoresLista() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Wallet className="size-4" />
-              Apurado no mês
+              Previsto no mês
             </div>
             <p className="mt-1 text-2xl font-bold">
               {d ? formatBRL(d.amount_cents) : "—"}
             </p>
-            <p className="text-xs text-muted-foreground">{d?.competence ?? ""}</p>
+            <p className="text-xs text-muted-foreground">Estimativa {d?.competence ?? ""} — não é valor recebido</p>
           </CardContent>
         </Card>
       </div>
