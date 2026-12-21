@@ -124,7 +124,6 @@ export async function criarCarne(c:DB,u:string,raw:z.input<typeof novoCarneSchem
   if(r.error)throw new Error(r.error.message);
   return {id:r.data as string};
 }
-export const pagarParcelaSchema=z.object({installment:z.string().uuid(),amount_cents:z.number().int().positive()});
 export async function pagarParcela(c:DB,u:string,raw:z.input<typeof pagarParcelaSchema>){
   await requireActiveUser(c,u);
   const d=pagarParcelaSchema.parse(raw);
