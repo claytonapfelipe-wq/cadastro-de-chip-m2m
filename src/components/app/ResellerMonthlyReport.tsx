@@ -38,7 +38,7 @@ import {
  */
 export function ResellerLinesDashboard({ onPick }: { onPick?: (id: string, nome: string) => void }) {
   const linhasFn = useServerFn(resellerLinesFn);
-  const q = useQuery({ queryKey: ["reseller-lines"], queryFn: () => linhasFn({}) });
+  const q = useQuery({ queryKey: ["reseller-lines"], queryFn: () => linhasFn({}), refetchInterval: 30000 });
 
   if (q.isLoading) return <Spinner label="Contando as linhas…" />;
   const dados = (q.data ?? []).filter((r) => r.total > 0 || r.active);
