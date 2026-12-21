@@ -80,7 +80,7 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
             </tr></thead>
             <tbody>{d.rows.map(r=><tr key={r.id} className="border-b last:border-0">
               <td className="p-2 font-medium">{r.nome}</td>
-              <td className="p-2">{r.faturas} / {r.parcelas} parcelas</td>
+              <td className="p-2">{r.faturas} faturas / {r.cobrancas_manuais} internas / {r.parcelas} parcelas</td>
               <td className="p-2 text-right tabular-nums">{moeda(r.pago_cents)}</td>
               <td className="p-2 text-right tabular-nums">{moeda(r.receber_cents)}</td>
               <td className="p-2 text-right">{r.linhas.ativas}</td>
