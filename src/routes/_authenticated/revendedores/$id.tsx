@@ -643,7 +643,7 @@ function RevendedorPage() {
       />
       )}
 
-      {!ehNovo && <ResellerInstallmentsPanel resellerId={form.id} />}
+      {!ehNovo && <ResellerInstallmentsPanel resellerId={form.id} ownerName={nome} ownerDocument={form.document} />}
       {!ehNovo && <ResellerServiceOrders resellerId={form.id} company={{
         nome: form.trade_name || form.legal_name,
         razao: form.legal_name,
