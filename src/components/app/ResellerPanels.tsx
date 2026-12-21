@@ -61,6 +61,7 @@ export function ResellerPanels({
   const q = useQuery({
     queryKey: ["reseller-detail", resellerId, competence],
     queryFn: () => detalhe({ data: { reseller: resellerId, competence } }),
+    refetchInterval: 30000,
   });
 
   const d = q.data;
