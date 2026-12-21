@@ -92,14 +92,44 @@ CREATE OR REPLACE FUNCTION public.generate_reseller_invoice(p_reseller uuid,p_co
  RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $body$
 DECLARE
  v_user uuid:=auth.uid();
- v_invoice public.reseller_invoices;
+ v_result jsonb;
+ v_invoice uuid;
 BEGIN
  IF NOT public.is_active_user(v_user) THEN RAISE EXCEPTION 'Acesso negado.' USING ERRCODE='42501'; END IF;
- IF p_competence IS NULL OR p_competence !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' THEN
+ IF p_competence IS NULL OR p_competence !~ '^[0-9]{4}-(0[1-9]|1[0-2])
+END $body$;
+
+-- O fechamento antigo não pode mudar cobranças quitadas ou já geradas.
+CREATE OR REPLACE FUNCTION public.close_reseller_invoice(p_reseller uuid,p_competence text)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $body$
+DECLARE v_result jsonb;v_id uuid;v_inv public.reseller_invoices;v_os jsonb;
+BEGIN
+ v_result:=public.close_reseller_count_and_register_invoice(p_reseller,p_competence);
+ v_id:=(v_result->>'invoice_id')::uuid;
+ SELECT * INTO v_inv FROM public.reseller_invoices WHERE id=v_id FOR UPDATE;
+ v_os:=v_inv.service_order;
+ IF v_os IS NULL THEN
+  v_os:=public.build_service_order(p_reseller,p_competence);
+  -- Uma ordem com valor diferente não pode alterar a cobrança congelada.
+  IF (v_os->>'total_cents')::integer <> v_inv.total_cents THEN
+   RAISE EXCEPTION 'A ordem de serviço atual difere da contagem já fechada. Revise antes de emitir.' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.reseller_invoices SET service_order=v_os,closed_at=now(),closed_by=auth.uid(),updated_at=now()
+  WHERE id=v_id AND service_order IS NULL;
+ END IF;
+ RETURN jsonb_build_object('ok',true,'invoice',v_id,'ordem_servico',v_os);
+END $body$;
+ THEN
   RAISE EXCEPTION 'Competência inválida.' USING ERRCODE='22023';
  END IF;
- -- A função integrada é a única fonte do valor do fechamento.
- RETURN (public.close_reseller_count_and_register_invoice(p_reseller,p_competence)->>'invoice_id')::uuid;
+ v_result:=public.close_reseller_count_and_register_invoice(p_reseller,p_competence);
+ v_invoice:=(v_result->>'invoice_id')::uuid;
+ IF coalesce((v_result->>'invoice_created')::boolean,false)
+ AND nullif(btrim(coalesce(p_notes,'')),'') IS NOT NULL THEN
+  UPDATE public.reseller_invoices SET notes=left(btrim(p_notes),2000),updated_at=now()
+  WHERE id=v_invoice;
+ END IF;
+ RETURN v_invoice;
 END $body$;
 
 -- O fechamento antigo não pode mudar cobranças quitadas ou já geradas.
