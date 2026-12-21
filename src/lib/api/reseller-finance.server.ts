@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
+import { novoCarneSchema, pagarParcelaSchema } from "@/lib/reseller-finance-rules";
 import { requireActiveUser } from "./suppliers.server";
 
 type DB = SupabaseClient<Database>;
@@ -111,16 +112,7 @@ export async function listarCarnes(c: DB,u: string, resellerId: string) {
   })).sort((a,b)=>b.created_at.localeCompare(a.created_at));
 }
 
-export const novoCarneSchema=z.object({
-  reseller:z.string().uuid(),
-  kind:z.enum(["produto","servico"]),
-  description:z.string().trim().min(3).max(500),
-  notes:z.string().trim().max(2000).default(""),
-  cadence:z.enum(["semanal","quinzenal","mensal"]),
-  total_cents:z.number().int().positive().max(1_000_000_000),
-  installments_count:z.number().int().min(1).max(60),
-  first_due_date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
+
 export async function criarCarne(c:DB,u:string,raw:z.input<typeof novoCarneSchema>){
   await requireActiveUser(c,u);
   const d=novoCarneSchema.parse(raw);
