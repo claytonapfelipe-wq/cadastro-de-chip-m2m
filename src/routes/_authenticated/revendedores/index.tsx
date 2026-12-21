@@ -140,7 +140,7 @@ function RevendedoresLista() {
   const listar = useServerFn(resellersFn);
   const salvar = useServerFn(saveResellerFn);
 
-  const dash = useQuery({ queryKey: ["reseller-dashboard"], queryFn: () => painel() });
+  const dash = useQuery({ queryKey: ["reseller-dashboard"], queryFn: () => painel(), refetchInterval: 30000 });
   const q = useQuery({ queryKey: ["resellers"], queryFn: () => listar() });
 
   // quem edita é /revendedores/$id; esta tela é só o quadro geral e a lista
