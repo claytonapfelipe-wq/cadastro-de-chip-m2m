@@ -63,6 +63,8 @@ export function InvoiceCyclePanel({ competence }: { competence: string }) {
       );
       void qc.invalidateQueries({ queryKey: ["invoice-list", competence] });
       void qc.invalidateQueries({ queryKey: ["reseller-invoices"] });
+      void qc.invalidateQueries({ queryKey: ["reseller-finance-summary"] });
+      void qc.invalidateQueries({ queryKey: ["reseller-dashboard"] });
     },
     onError: (e) => {
       setAviso("");
@@ -139,6 +141,8 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
       setErro("");
       void qc.invalidateQueries({ queryKey: ["invoice-list", competence] });
       void qc.invalidateQueries({ queryKey: ["reseller-invoices"] });
+      void qc.invalidateQueries({ queryKey: ["reseller-finance-summary"] });
+      void qc.invalidateQueries({ queryKey: ["reseller-dashboard"] });
     },
     onError: (e) => setErro(e.message),
   });
