@@ -112,23 +112,20 @@ export const fecharContagemFn = createServerFn({ method: "POST" })
   .inputValidator((i: { resellerId: string; competence: string }) => i)
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { data: r, error } = await context.supabase.rpc("reseller_count_snapshot" as never, {
+      const { data: r, error } = await context.supabase.rpc("close_reseller_count_and_register_invoice" as never, {
         p_reseller: data.resellerId,
         p_competence: data.competence,
       } as never);
       if (error) throw new Error(error.message);
       return r as unknown as {
-        veiculos: number;
-        valor_veiculos_cents: number;
-        minimo_aplicado: boolean;
-        minimo_cents: number;
-        chips_ativos: number;
-        valor_unitario_chip_cents: number;
-        valor_chips_cents: number;
-        servicos_cents: number;
-        cancelamentos: number;
-        valor_cancelamentos_cents: number;
+        invoice_id: string;
+        invoice_status: "aberta" | "paga" | "cancelada";
+        invoice_created: boolean;
+        existing_invoice: boolean;
         total_cents: number;
+        vehicles: number;
+        chips: number;
+        due_date: string;
       };
     }),
   );
