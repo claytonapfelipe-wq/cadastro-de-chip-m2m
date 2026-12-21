@@ -47,6 +47,8 @@ export function ResellerLinesDashboard({ onPick }: { onPick?: (id: string, nome:
   const ativas = dados.reduce((a, r) => a + r.ativas, 0);
   const aguardando = dados.reduce((a, r) => a + r.aguardando, 0);
   const canceladas = dados.reduce((a, r) => a + r.canceladas, 0);
+  const emCancelamento = dados.reduce((a, r) => a + r.em_cancelamento, 0);
+  const reativacoes = dados.reduce((a, r) => a + r.reativacao, 0);
 
   return (
     <Card>
@@ -57,12 +59,14 @@ export function ResellerLinesDashboard({ onPick }: { onPick?: (id: string, nome:
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             { n: total, l: "linhas vinculadas" },
             { n: ativas, l: "ativas" },
             { n: aguardando, l: "aguardando ativação" },
             { n: canceladas, l: "canceladas" },
+            { n: emCancelamento, l: "em cancelamento" },
+            { n: reativacoes, l: "reativação solicitada" },
           ].map(({ n, l }) => (
             <div key={l} className="rounded-lg border p-3 text-center">
               <div className="text-2xl font-bold tabular-nums">{n}</div>
@@ -79,7 +83,9 @@ export function ResellerLinesDashboard({ onPick }: { onPick?: (id: string, nome:
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead className="text-right">Ativas</TableHead>
                 <TableHead className="text-right">Aguardando</TableHead>
-                <TableHead className="text-right">Cancel.</TableHead>
+                <TableHead className="text-right">Em cancelamento</TableHead>
+                <TableHead className="text-right">Canceladas</TableHead>
+                <TableHead className="text-right">Reativação</TableHead>
                 <TableHead className="text-right">Inativas</TableHead>
                 <TableHead className="text-right">Custo/mês</TableHead>
                 <TableHead className="text-right">Cobrado/mês</TableHead>
@@ -104,14 +110,10 @@ export function ResellerLinesDashboard({ onPick }: { onPick?: (id: string, nome:
                   <TableCell className="text-right tabular-nums font-medium">{r.ativas}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.aguardando}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {r.canceladas + r.em_cancelamento > 0 ? (
-                      <span className="font-medium text-amber-700">
-                        {r.canceladas + r.em_cancelamento}
-                      </span>
-                    ) : (
-                      0
-                    )}
+                    {r.em_cancelamento}
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.canceladas}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.reativacao}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {r.inativas}
                   </TableCell>
