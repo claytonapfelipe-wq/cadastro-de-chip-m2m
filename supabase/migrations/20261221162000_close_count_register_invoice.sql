@@ -77,6 +77,15 @@ BEGIN
  VALUES(v_user,'contagem_faturada_internamente','fatura',v_invoice.id,
   jsonb_build_object('reseller_id',p_reseller,'competence',p_competence,
    'snapshot_novo',v_new,'valor_cents',v_total,'status','aberta'));
+ INSERT INTO public.admin_notices(title,body,scope,channels,created_by,href)
+ VALUES('Nova cobrança de revendedor',
+  'Competência '||p_competence||' · fatura interna de R$ '||
+     to_char(v_total/100.0,'FM999999990D00')||' registrada em aberto.',
+  'todos',ARRAY['web'],v_user,'/revendedores/'||p_reseller::text);
+ INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
+ VALUES('financeiro',NULL,'Cobrança de revendedor registrada',
+   'Nova fatura interna da competência '||p_competence,
+   '/revendedores/'||p_reseller::text);
  RETURN jsonb_build_object(
   'invoice_id',v_invoice.id,'invoice_status','aberta','invoice_created',true,
   'existing_invoice',false,'snapshot_created',v_new,
@@ -225,3 +234,49 @@ begin
 
   return v_det;
 end $function$;
+
+-- Baixa manual auditável e aviso exclusivamente para a equipe.
+CREATE OR REPLACE FUNCTION public.mark_reseller_invoice_paid(p_invoice uuid, p_paid_cents integer DEFAULT NULL::integer, p_notes text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_user uuid := auth.uid(); v_inv public.reseller_invoices;
+BEGIN
+  IF NOT public.is_active_user(v_user) THEN
+    RAISE EXCEPTION 'Acesso negado' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_inv FROM public.reseller_invoices WHERE id = p_invoice FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Fatura nao encontrada.' USING ERRCODE = 'P0002'; END IF;
+  IF v_inv.status = 'paga' THEN
+    RAISE EXCEPTION 'Fatura já está paga; segunda baixa bloqueada.' USING ERRCODE='22023';
+  END IF;
+  IF v_inv.status = 'cancelada' THEN
+    RAISE EXCEPTION 'Fatura cancelada nao pode ser paga.' USING ERRCODE = '22023';
+  END IF;
+  -- A função de fatura é de quitação integral. Parcelamentos têm baixa própria no carnê.
+  IF p_paid_cents IS NOT NULL AND p_paid_cents <> v_inv.total_cents THEN
+    RAISE EXCEPTION 'Fatura só pode ser marcada paga com o valor integral. Para parcelar, utilize o carnê.' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.reseller_invoices SET
+    status = 'paga', paid_at = now(),
+    paid_cents = coalesce(p_paid_cents, v_inv.total_cents),
+    notes = coalesce(nullif(btrim(coalesce(p_notes, '')), ''), notes),
+    updated_at = now()
+  WHERE id = p_invoice RETURNING * INTO v_inv;
+  INSERT INTO public.audit_log(actor_id,action,entity_type,entity_id,after_data)
+  VALUES(v_user,'pagamento_fatura_revendedor','fatura',v_inv.id,
+    jsonb_build_object('reseller_id',v_inv.reseller_id,'competence',v_inv.competence,
+      'valor_pago_cents',v_inv.paid_cents,'status','paga'));
+  INSERT INTO public.admin_notices(title,body,scope,channels,created_by,href)
+  VALUES('Fatura de revendedor paga',
+    'Competência '||v_inv.competence||' · recebimento registrado: R$ '||
+      to_char(v_inv.paid_cents/100.0,'FM999999990D00'),
+    'todos',ARRAY['web'],v_user,'/revendedores/'||v_inv.reseller_id::text);
+  INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
+  VALUES('financeiro',NULL,'Fatura paga','Baixa da competência '||v_inv.competence,
+    '/revendedores/'||v_inv.reseller_id::text);
+  RETURN to_jsonb(v_inv);
+END $function$
+
