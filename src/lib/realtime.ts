@@ -194,6 +194,62 @@ export function useAvisosEmTempoReal(): void {
           // conectados pela publicação supabase_realtime; cada consulta é recalculada no banco.
           atualizarIndicadoresDeChips(qc);
         })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_invoices" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_installments" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_installment_plans" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_service_orders" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_charges" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_vehicle_counts" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "reseller_vehicle_movements" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "resellers" }, () => {
+          for (const key of ["reseller-finance-summary","reseller-dashboard","resellers","reseller-detail",
+            "reseller-lines","invoice-list","reseller-invoices","reseller-installments",
+            "reseller-service-orders","reseller-charges","reseller-movements"]) {
+            void qc.invalidateQueries({queryKey:[key]});
+          }
+        })
         .subscribe();
 
       parar = () => {

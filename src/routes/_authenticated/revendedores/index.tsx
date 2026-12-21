@@ -19,6 +19,7 @@ import {
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { InvoiceCyclePanel, InvoiceListPanel } from "@/components/app/ResellerInvoices";
 import { ResellerLinesDashboard } from "@/components/app/ResellerMonthlyReport";
+import { ResellerFinancialDashboard } from "@/components/app/ResellerFinance";
 import {
   resellerDashboardFn,
   resellerDetailFn,
@@ -139,7 +140,7 @@ function RevendedoresLista() {
   const listar = useServerFn(resellersFn);
   const salvar = useServerFn(saveResellerFn);
 
-  const dash = useQuery({ queryKey: ["reseller-dashboard"], queryFn: () => painel() });
+  const dash = useQuery({ queryKey: ["reseller-dashboard"], queryFn: () => painel(), refetchInterval: 30000 });
   const q = useQuery({ queryKey: ["resellers"], queryFn: () => listar() });
 
   // quem edita é /revendedores/$id; esta tela é só o quadro geral e a lista
@@ -210,12 +211,12 @@ function RevendedoresLista() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Wallet className="size-4" />
-              Apurado no mês
+              Previsto no mês
             </div>
             <p className="mt-1 text-2xl font-bold">
               {d ? formatBRL(d.amount_cents) : "—"}
             </p>
-            <p className="text-xs text-muted-foreground">{d?.competence ?? ""}</p>
+            <p className="text-xs text-muted-foreground">Estimativa {d?.competence ?? ""} — não é valor recebido</p>
           </CardContent>
         </Card>
       </div>
@@ -237,6 +238,8 @@ function RevendedoresLista() {
           />
         </div>
       </div>
+
+      <ResellerFinancialDashboard competence={competence} />
 
       <InvoiceCyclePanel competence={competence} />
       <InvoiceListPanel competence={competence} />
