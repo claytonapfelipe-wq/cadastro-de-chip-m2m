@@ -1,3 +1,4 @@
+import { MOTIVOS_CANCELAMENTO, formatarJustificativaCancelamento } from "@/lib/cancellation-reasons";
 // Fornecedores/operadoras (somente servidor). Toda escrita passa por RPC no banco com o
 // cliente do próprio usuário: o ator é auth.uid() e a auditoria é gravada na mesma transação.
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -402,20 +403,24 @@ export async function cancellationCandidates(
 export async function cancelChipsBulk(
   caller: DB,
   userId: string,
-  raw: { chip_ids: string[]; note?: string | null; send_email?: boolean },
+  raw: { chip_ids: string[]; reason: string; custom_reason?: string | null; note?: string | null; send_email?: boolean },
 ) {
   await requireActiveUser(caller, userId);
   const input = z
     .object({
       chip_ids: z.array(z.string().uuid()).min(1, "Selecione pelo menos uma linha.").max(500),
+      reason: z.enum(MOTIVOS_CANCELAMENTO),
+      custom_reason: z.string().trim().max(200).nullable().optional(),
       note: z.string().trim().max(1000).nullable().optional(),
       send_email: z.boolean().default(false),
     })
     .parse(raw);
 
+  const justificativa = formatarJustificativaCancelamento(input);
+
   const { data, error } = await caller.rpc("cancel_chips_bulk" as never, {
     p_chip_ids: input.chip_ids,
-    p_note: input.note ?? null,
+    p_note: justificativa,
     p_send_email: input.send_email,
     p_actor: userId,
   } as never);
