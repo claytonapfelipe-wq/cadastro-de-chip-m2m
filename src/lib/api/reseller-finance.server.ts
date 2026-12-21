@@ -5,7 +5,12 @@ import { novoCarneSchema, pagarParcelaSchema } from "@/lib/reseller-finance-rule
 import { requireActiveUser } from "./suppliers.server";
 
 type DB = SupabaseClient<Database>;
-type Row = Record<string, any>;
+type Row = {
+ id:string;reseller_id:string;plan_id:string;status:string;name:string;trade_name:string|null;
+ legal_name:string|null;active:boolean;total_cents:number;paid_cents:number;amount_cents:number;
+ due_date:string;created_at:string;kind:string;description:string;cadence:string;
+ installments_count:number;first_due_date:string;installment_no:number;paid_at:string|null;notes:string|null;
+};
 const id = z.string().uuid();
 const competenceSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
