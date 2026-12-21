@@ -105,13 +105,20 @@ END $body$;
 -- O fechamento antigo não pode mudar cobranças quitadas ou já geradas.
 CREATE OR REPLACE FUNCTION public.close_reseller_invoice(p_reseller uuid,p_competence text)
  RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $body$
-DECLARE v_result jsonb;v_id uuid;v_status text;
+DECLARE v_result jsonb;v_id uuid;v_inv public.reseller_invoices;v_os jsonb;
 BEGIN
  v_result:=public.close_reseller_count_and_register_invoice(p_reseller,p_competence);
  v_id:=(v_result->>'invoice_id')::uuid;
- v_status:=v_result->>'invoice_status';
- RETURN jsonb_build_object('ok',true,'invoice',v_id,'status',v_status,
-  'total_cents',(v_result->>'total_cents')::integer,
-  'already_existed',coalesce((v_result->>'existing_invoice')::boolean,false),
-  'ordem_servico',NULL);
+ SELECT * INTO v_inv FROM public.reseller_invoices WHERE id=v_id FOR UPDATE;
+ v_os:=v_inv.service_order;
+ IF v_os IS NULL THEN
+  v_os:=public.build_service_order(p_reseller,p_competence);
+  -- Uma ordem com valor diferente não pode alterar a cobrança congelada.
+  IF (v_os->>'total_cents')::integer <> v_inv.total_cents THEN
+   RAISE EXCEPTION 'A ordem de serviço atual difere da contagem já fechada. Revise antes de emitir.' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.reseller_invoices SET service_order=v_os,closed_at=now(),closed_by=auth.uid(),updated_at=now()
+  WHERE id=v_id AND service_order IS NULL;
+ END IF;
+ RETURN jsonb_build_object('ok',true,'invoice',v_id,'ordem_servico',v_os);
 END $body$;
