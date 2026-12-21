@@ -257,7 +257,7 @@ export const cancellationCandidatesFn = createServerFn({ method: "GET" })
 
 export const cancelChipsBulkFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { chip_ids: string[]; note?: string | null; send_email?: boolean }) => i)
+  .inputValidator((i: { chip_ids: string[]; reason: string; custom_reason?: string | null; note?: string | null; send_email?: boolean }) => i)
   .handler(({ data, context }) =>
     run(async () =>
       (await import("./suppliers.server")).cancelChipsBulk(

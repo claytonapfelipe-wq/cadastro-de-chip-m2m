@@ -31,6 +31,7 @@ import {
   linhasEmCancelamentoFn,
 } from "@/lib/api/reativacao.functions";
 import { reais } from "@/lib/dashboard-rules";
+import { MOTIVOS_CANCELAMENTO } from "@/lib/cancellation-reasons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,6 +100,9 @@ function Cancelamentos() {
   const [q, setQ] = useState("");
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [nota, setNota] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [outroMotivo, setOutroMotivo] = useState("");
+  const motivoValido = Boolean(motivo) && (motivo !== "Outro motivo" || outroMotivo.trim().length > 0);
   const [comEmail, setComEmail] = useState(true);
   const [confirmar, setConfirmar] = useState(false);
   // conferir o cancelamento sem sair desta aba (19/12/2026, pedido do dono)
@@ -175,6 +179,8 @@ function Cancelamentos() {
       enviar({
         data: {
           chip_ids: [...marcados],
+          reason: motivo,
+          custom_reason: motivo === "Outro motivo" ? outroMotivo.trim() : null,
           note: nota.trim() || null,
           send_email: comEmail && !!emailCancel,
         },
@@ -187,6 +193,8 @@ function Cancelamentos() {
       );
       setMarcados(new Set());
       setNota("");
+      setMotivo("");
+      setOutroMotivo("");
       setConfirmar(false);
       atualizarIndicadoresDeChips(qc);
     },
@@ -793,7 +801,39 @@ function Cancelamentos() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="cb-nota">Observação (entra no e-mail)</Label>
+              <Label htmlFor="cb-motivo">Motivo do cancelamento <span className="text-destructive">*</span></Label>
+              <Select value={motivo} onValueChange={(value) => { setMotivo(value); setOutroMotivo(""); }}>
+                <SelectTrigger id="cb-motivo" aria-label="Motivo do cancelamento obrigatório">
+                  <SelectValue placeholder="Selecione o motivo obrigatório" />
+                </SelectTrigger>
+                <SelectContent>
+                  {MOTIVOS_CANCELAMENTO.map((item) => (
+                    <SelectItem key={item} value={item}>{item}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {motivo === "Outro motivo" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cb-outro-motivo">Descreva o motivo <span className="text-destructive">*</span></Label>
+                  <Textarea
+                    id="cb-outro-motivo"
+                    rows={2}
+                    maxLength={200}
+                    required
+                    placeholder="Descreva o motivo do cancelamento"
+                    value={outroMotivo}
+                    onChange={(e) => setOutroMotivo(e.target.value)}
+                    aria-invalid={!outroMotivo.trim()}
+                  />
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Obrigatório para registrar o pedido. Aparece no histórico e no e-mail, quando enviado.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cb-nota">Observação adicional (opcional)</Label>
               <Textarea
                 id="cb-nota"
                 rows={3}
@@ -812,7 +852,7 @@ function Cancelamentos() {
             <Button
               variant="destructive"
               onClick={() => pedido.mutate()}
-              disabled={pedido.isPending}
+              disabled={pedido.isPending || !motivoValido || marcados.size === 0}
             >
               {pedido.isPending
                 ? "Enviando…"
