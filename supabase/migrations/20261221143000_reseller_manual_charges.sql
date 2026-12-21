@@ -64,6 +64,10 @@ BEGIN
  'Cobrança interna nº '||v_num||' · vencimento '||to_char(p_due_date,'DD/MM/YYYY')||
  ' · R$ '||to_char(p_total_cents/100.0,'FM999999990D00'),
  'todos',ARRAY['web'],v_user,'/revendedores/'||p_reseller::text);
+ INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
+ VALUES('financeiro',NULL,'Cobrança registrada — '||left(v_name,90),
+ 'Registro interno nº '||v_num||' aguardando pagamento.',
+ '/revendedores/'||p_reseller::text);
  RETURN jsonb_build_object('id',v_id,'number',v_num,'status','aberta');
 END $body$;
 
@@ -91,6 +95,10 @@ BEGIN
  VALUES('Pagamento confirmado — '||left(coalesce(v_name,'Revendedor'),90),
  'Cobrança interna nº '||v_charge.number||' marcada como paga pela equipe.',
  'todos',ARRAY['web'],v_user,'/revendedores/'||v_charge.reseller_id::text);
+ INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
+ VALUES('financeiro',NULL,'Pagamento confirmado — '||left(coalesce(v_name,'Revendedor'),90),
+ 'Cobrança interna nº '||v_charge.number||' marcada como paga.',
+ '/revendedores/'||v_charge.reseller_id::text);
  RETURN jsonb_build_object('id',v_charge.id,'status','paga','paid_cents',v_charge.total_cents);
 END $body$;
 REVOKE ALL ON FUNCTION public.record_reseller_manual_charge(uuid,text,text,bigint,date,text,text) FROM PUBLIC,anon;
