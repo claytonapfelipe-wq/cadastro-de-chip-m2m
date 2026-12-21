@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/reseller-invoices.functions";
 import { cyclePhase, cyclePhaseLabel, type InvoiceRow } from "@/lib/reseller-contracts";
 import { formatBRL } from "@/lib/reseller-calculator";
+import { resellersFn } from "@/lib/api/resellers.functions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -126,6 +127,11 @@ export function InvoiceCyclePanel({ competence }: { competence: string }) {
 /** Lista das faturas de uma competência. */
 export function InvoiceListPanel({ competence }: { competence: string }) {
   const qc = useQueryClient();
+  const listarRevendedores = useServerFn(resellersFn);
+  const revendedores = useQuery({queryKey:["resellers"],queryFn:()=>listarRevendedores({})});
+  const nomes = new Map((revendedores.data?.rows??[]).map(r=>[
+    r.id,r.trade_name||r.legal_name||r.name
+  ]));
   const listar = useServerFn(invoiceListFn);
   const pagar = useServerFn(markInvoicePaidFn);
   const [erro, setErro] = useState("");
@@ -200,7 +206,7 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
             <TableBody>
               {(q.data ?? []).map((i) => (
                 <TableRow key={i.id}>
-                  <TableCell className="text-sm">{i.reseller_id.slice(0, 8)}</TableCell>
+                  <TableCell className="text-sm">{nomes.get(i.reseller_id) ?? i.reseller_id.slice(0, 8)}</TableCell>
                   <TableCell className="text-sm font-medium">{formatBRL(i.total_cents)}</TableCell>
                   <TableCell className="text-sm">{formatarData(i.due_date)}</TableCell>
                   <TableCell>
