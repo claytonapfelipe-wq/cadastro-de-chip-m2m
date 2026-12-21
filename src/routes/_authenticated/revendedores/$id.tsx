@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { ResellerPanels } from "@/components/app/ResellerPanels";
 import { ResellerInstallmentsPanel } from "@/components/app/ResellerFinance";
+import { ResellerServiceOrders } from "@/components/app/ResellerServiceOrders";
 import { RelatorioMensal } from "@/components/app/ResellerMonthlyReport";
 import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { Button } from "@/components/ui/button";
@@ -643,6 +644,14 @@ function RevendedorPage() {
       )}
 
       {!ehNovo && <ResellerInstallmentsPanel resellerId={form.id} />}
+      {!ehNovo && <ResellerServiceOrders resellerId={form.id} company={{
+        nome: form.trade_name || form.legal_name,
+        razao: form.legal_name,
+        documento: form.document,
+        telefone: form.phone,
+        email: form.email,
+        contato: form.contact_name,
+      }} />}
       {!ehNovo && <RelatorioMensal resellerId={form.id} nome={nome} competence={competence} />}
 
       {sujo && (
