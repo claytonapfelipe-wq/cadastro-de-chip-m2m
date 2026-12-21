@@ -9,3 +9,5 @@ export const novoCarneSchema=z.object({
   installments_count:z.number().int().min(1).max(60),
   first_due_date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
+
+export const pagarParcelaSchema = z.object({ installment: z.string().uuid(), amount_cents: z.number().int().positive() });
