@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, Check, Loader2, Save, Trash2, X } from "lucid
 import { toast } from "sonner";
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { ResellerPanels } from "@/components/app/ResellerPanels";
+import { ResellerInstallmentsPanel } from "@/components/app/ResellerFinance";
 import { RelatorioMensal } from "@/components/app/ResellerMonthlyReport";
 import { CabecalhoTela } from "@/components/app/CabecalhoTela";
 import { Button } from "@/components/ui/button";
@@ -641,6 +642,7 @@ function RevendedorPage() {
       />
       )}
 
+      {!ehNovo && <ResellerInstallmentsPanel resellerId={form.id} />}
       {!ehNovo && <RelatorioMensal resellerId={form.id} nome={nome} competence={competence} />}
 
       {sujo && (
