@@ -248,7 +248,7 @@ export function ChipFormDialog({
               <div>
                 <Label htmlFor="chip-effective">Data efetiva de ativação</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/>
+                  <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} disabled={initial?.status === "inativo" || initial?.status === "descartado"} onChange={e=>setF({...f,activation_date:e.target.value})}/>
                   {f.activation_date && (
                     <Button
                       type="button"
@@ -262,7 +262,7 @@ export function ChipFormDialog({
                     </Button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p>
+                <p className="text-xs text-muted-foreground">{initial?.status === "inativo" ? "Para ativar este chip, use o botão Ativar linha e confirme a data real junto à operadora." : "Informe uma data antiga se a linha já estiver ativa."}</p>
               </div>
               {initial && (
                 <>
@@ -433,8 +433,12 @@ export function ChipActionDialog({
   const description =
     action === "chip_reativacao_solicitada"
       ? "Confirma o pedido de reativação? O horário será registrado. Prazo informado: até 24 horas. O vínculo com o cliente pode ser alterado a qualquer momento."
+      : action === "chip_inativado"
+      ? "Confirma a inativação desta linha? A linha continuará no sistema e poderá ser ativada novamente, vinculada ou enviada para cancelamento. Não envia comandos à operadora."
+      : action === "chip_ativado" && chip.status === "inativo"
+      ? "A operadora já confirmou que a linha inativa foi ativada? Informe a data real. O sistema preservará o vínculo e o histórico; esta confirmação não faz a ativação na operadora."
       : action === "chip_cancelamento_enviado"
-      ? "Confirma que o pedido de cancelamento foi enviado à operadora? O horário atual de Brasília será registrado."
+      ? "Envie cancelamentos pela aba Cancelamentos, com motivo obrigatório e desvinculação prévia."
       : action === "chip_nao_cancelado"
         ? "Confirma que o cancelamento ainda não foi efetivado? O chip permanecerá em cancelamento e esta conferência será registrada."
         : action === "chip_cancelado"

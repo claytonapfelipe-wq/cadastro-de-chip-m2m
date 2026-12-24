@@ -26,6 +26,7 @@ import {
   ACTION_LABELS,
   chipFilterSchema,
   allowedActions,
+  canExecuteChipAction,
   graceState,
   formatLocalDate,
   type ChipFilter,
@@ -63,7 +64,7 @@ import {
 } from "@/components/ui/table";
 
 const chipsQuery = (filter: ChipFilter) =>
-  queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }) });
+  queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }), refetchInterval: 30000 });
 export const Route = createFileRoute("/_authenticated/chips")({
   validateSearch: (raw: Record<string, unknown> & SearchSchemaInput): ChipFilter & {importId?:string} => {
     const r = chipFilterSchema.safeParse({ ...raw, page: Number(raw["page"] ?? 0) });
@@ -129,9 +130,12 @@ function ChipsPage() {
       replace: true,
     });
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["chips"] });
-    qc.invalidateQueries({ queryKey: ["chip-history"] });
-    qc.invalidateQueries({ queryKey: ["auditoria"] });
+    for (const key of ["chips","chip-history","auditoria","dashboard-geral",
+      "reativacao","cancel-painel","linhas-em-cancelamento","cancel-candidatos",
+      "alerts-feed","avisos-admin","stock-board","reseller-finance-summary",
+      "reseller-dashboard"]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
   };
   const data = q.data;
   function status(chip: ChipRow) {
@@ -187,12 +191,18 @@ function ChipsPage() {
   function actions(chip: ChipRow) {
     return (
       <div className="flex items-center gap-1">
+        {chip.status === "inativo" && canExecuteChipAction(chip, "chip_ativado") && (
+          <Button variant="outline" size="sm"
+            onClick={() => setAction({ chip, action: "chip_ativado" })}>
+            Ativar linha
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
           title="Editar chip"
           aria-label={`Editar ICCID ${chip.iccid}`}
-          disabled={!options.data}
+          disabled={!options.data || chip.status === "descartado"}
           onClick={() => setForm({ initial: chip })}
         >
           <Pencil className="h-4 w-4" />
@@ -218,11 +228,16 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado").map((a) => (
-              <DropdownMenuItem key={a} disabled={!allowedActions(chip.status).includes(a)} onSelect={() => setAction({ chip, action: a })}>
+            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado" && canExecuteChipAction(chip, a)).map((a) => (
+              <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
+            {canExecuteChipAction(chip, "chip_cancelamento_enviado") && (
+              <DropdownMenuItem onSelect={() => void navigate({ to: "/cancelamentos" })}>
+                Enviar para cancelamento (motivo obrigatório)
+              </DropdownMenuItem>
+            )}
             {/* Corrige o inativo que na verdade a operadora cancelou. */}
             {chip.status === "inativo" && (
               <DropdownMenuItem onSelect={() => setRevert(chip)}>Corrigir: está cancelado</DropdownMenuItem>
@@ -231,9 +246,10 @@ function ChipsPage() {
             {chip.status !== "descartado" && (
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"
+                disabled={Boolean(chip.client_id || chip.reseller_id)}
                 onSelect={() => setDiscard(chip)}
               >
-                {ACTION_LABELS["chip_descartado"]}
+                {chip.client_id || chip.reseller_id ? "Desvincule antes de descartar" : ACTION_LABELS["chip_descartado"]}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -271,6 +287,11 @@ function ChipsPage() {
         descricao="Todas as linhas da CarBlock: situação, fornecedor, operadora e o cliente que está com o chip. O filtro sem IMEI mostra o que falta completar."
         acoes={
           <>
+            <Button variant={filter.status === "inativo" ? "default" : "outline"} asChild>
+              <Link to="/chips" search={chipFilterSchema.parse({ status: "inativo" })}>
+                Inativos — ativar ou tratar
+              </Link>
+            </Button>
             <Button variant="outline" asChild>
               <Link to="/importacao">Importar</Link>
             </Button>
@@ -292,6 +313,17 @@ function ChipsPage() {
         }
       />
       <ChipsOverview />
+      {filter.status === "inativo" && (
+        <Alert>
+          <AlertDescription>
+            As linhas inativas continuam disponíveis. Para ativar uma linha, clique em
+            <strong> Ativar linha</strong> na sua linha (confirme a data real de ativação).
+            Para cancelar, vá a Cancelamentos e informe o motivo obrigatório.
+            Para vincular, desvincular ou transferir, use o cadastro do chip e as
+            ferramentas de clientes ou revendedores. O descarte é a única baixa definitiva.
+          </AlertDescription>
+        </Alert>
+      )}
       <Tabs
         value={filter.status}
         onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}

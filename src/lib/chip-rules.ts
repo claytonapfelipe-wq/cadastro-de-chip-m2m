@@ -101,20 +101,36 @@ export function allowedActions(status: ChipStatus): ChipAction[] {
     case "ativo":
       return ["chip_cancelamento_enviado", "chip_inativado"];
     case "em_cancelamento":
-      return ["chip_cancelado", "chip_nao_cancelado", "chip_inativado"];
+      return ["chip_cancelado", "chip_nao_cancelado"];
     case "cancelado":
       return ["chip_reativacao_solicitada", "chip_inativado"];
     case "reativacao_solicitada":
-      return ["chip_reativado", "chip_inativado"];
-    // Inativo nao volta a ativar: a baixa do chip e o descarte (decisao do
-    // dono, 07/12/2026). Do inativo ainda se corrige para cancelado.
+      return ["chip_reativado"];
+    // Inativo não é terminal: pode ser ativado, enviado para cancelamento,
+    // corrigido para cancelado, vinculado ou descartado. Quem já teve
+    // cancelamento efetivado deve seguir o fluxo de pedido de reativação.
     case "inativo":
-      return ["chip_descartado"];
+      return ["chip_ativado", "chip_reativacao_solicitada", "chip_cancelamento_enviado", "chip_descartado"];
     // Descartado e o fim da vida do chip: nenhuma acao.
     case "descartado":
       return [];
   }
 }
+/** Confere histórico de cancelamento antes de liberar opções de inativo.
+ * Mesmo que o cache esteja antigo, o banco valida revisão e situação novamente. */
+export function canExecuteChipAction(
+  chip: Pick<ChipRow, "status" | "cancellation_effective_at">,
+  action: ChipAction,
+): boolean {
+  if (!allowedActions(chip.status).includes(action)) return false;
+  if (chip.status === "inativo") {
+    const foiCancelado = chip.cancellation_effective_at !== null;
+    if (action === "chip_ativado" || action === "chip_cancelamento_enviado") return !foiCancelado;
+    if (action === "chip_reativacao_solicitada") return foiCancelado;
+  }
+  return true;
+}
+
 const localDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data.")
@@ -199,6 +215,7 @@ export const chipRowSchema = z.object({
   notes: z.string().nullable(),
   revision: z.number(),
   client_id: z.string().nullable().optional(),
+  reseller_id: z.string().nullable().optional(),
   vehicle_model: z.string().nullable().optional(),
   cost_cents: z.number().int().nullable(),
   sale_cents: z.number().int().nullable(),

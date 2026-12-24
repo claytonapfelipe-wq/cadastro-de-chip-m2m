@@ -6,6 +6,7 @@ import {
   graceState,
   normalizeIccid,
   allowedActions,
+  canExecuteChipAction,
   chipFormSchema,
   chipActionSchema,
   CHIP_LABELS,
@@ -31,13 +32,13 @@ describe("regras de chips M2M", () => {
     expect(graceState("2026-01-01", "2026-03-30", 1)).toBe("no_prazo");
   });
   it("confirmar ou negar cancelamento somente em cancelamento", () => {
-    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado", "chip_inativado"]);
+    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado"]);
     for (const s of ["ativo", "aguardando_ativacao", "cancelado"] as const)
       expect(allowedActions(s)).not.toContain("chip_cancelado");
   });
   it("reativar somente cancelado; ativar somente aguardando", () => {
     expect(allowedActions("cancelado")).toEqual(["chip_reativacao_solicitada", "chip_inativado"]);
-    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado", "chip_inativado"]);
+    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado"]);
     expect(allowedActions("cancelado")).not.toContain("chip_reativado");
     expect(allowedActions("aguardando_ativacao")).toContain("chip_ativado");
     expect(allowedActions("ativo")).not.toContain("chip_reativado");
@@ -78,12 +79,33 @@ it("pedido de reativação não exige data manual; confirmação exige data",()=
 
 it("aceita limite manual, ativação retroativa e veículo sem cliente",()=>{const f={iccid:"000123",carrier_id:crypto.randomUUID(),supplier_id:crypto.randomUUID(),purchase_date:"2026-01-01",activation_date:"2016-01-01",activation_deadline_override:"2026-01-15",vehicle_model:"Teste",vehicle_plate:"ABC1D23"};expect(chipFormSchema.parse(f)).toMatchObject(f);});
 
-it("inativação não exige data e o inativo só segue para descarte",()=>{
-  // Decisão do dono (07/12/2026): inativo não volta a ativar; a baixa do chip
-  // é o descarte, que é o último ciclo de vida.
+it("inativação não exige data; inativo pode ser recuperado e descartado é terminal",()=>{
   expect(allowedActions("ativo")).toContain("chip_inativado");
-  expect(allowedActions("inativo")).toEqual(["chip_descartado"]);
+  expect(allowedActions("inativo")).toEqual([
+    "chip_ativado", "chip_reativacao_solicitada", "chip_cancelamento_enviado", "chip_descartado"
+  ]);
   expect(chipActionSchema.safeParse({id:crypto.randomUUID(),revision:1,action:"chip_inativado"}).success).toBe(true);
+});
+
+it("inativo sem cancelamento pode ativar ou enviar para cancelamento",()=>{
+  const chip={status:"inativo" as const,cancellation_effective_at:null};
+  expect(canExecuteChipAction(chip,"chip_ativado")).toBe(true);
+  expect(canExecuteChipAction(chip,"chip_cancelamento_enviado")).toBe(true);
+  expect(canExecuteChipAction(chip,"chip_reativacao_solicitada")).toBe(false);
+});
+
+it("inativo com cancelamento efetivado deve solicitar reativação",()=>{
+  const chip={status:"inativo" as const,cancellation_effective_at:"2026-10-01T12:00:00Z"};
+  expect(canExecuteChipAction(chip,"chip_ativado")).toBe(false);
+  expect(canExecuteChipAction(chip,"chip_reativacao_solicitada")).toBe(true);
+  expect(canExecuteChipAction(chip,"chip_cancelamento_enviado")).toBe(false);
+});
+
+it("somente descarte é terminal na máquina de estados",()=>{
+  expect(allowedActions("descartado")).toEqual([]);
+  for(const status of CHIP_STATUS.filter(s=>s!=="descartado")){
+    expect(allowedActions(status).length).toBeGreaterThan(0);
+  }
 });
 
 it("descartado é o fim: nenhuma ação depois dele",()=>{
