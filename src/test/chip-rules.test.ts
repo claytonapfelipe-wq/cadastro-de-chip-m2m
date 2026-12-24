@@ -32,13 +32,13 @@ describe("regras de chips M2M", () => {
     expect(graceState("2026-01-01", "2026-03-30", 1)).toBe("no_prazo");
   });
   it("confirmar ou negar cancelamento somente em cancelamento", () => {
-    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado", "chip_inativado"]);
+    expect(allowedActions("em_cancelamento")).toEqual(["chip_cancelado", "chip_nao_cancelado"]);
     for (const s of ["ativo", "aguardando_ativacao", "cancelado"] as const)
       expect(allowedActions(s)).not.toContain("chip_cancelado");
   });
   it("reativar somente cancelado; ativar somente aguardando", () => {
     expect(allowedActions("cancelado")).toEqual(["chip_reativacao_solicitada", "chip_inativado"]);
-    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado", "chip_inativado"]);
+    expect(allowedActions("reativacao_solicitada")).toEqual(["chip_reativado"]);
     expect(allowedActions("cancelado")).not.toContain("chip_reativado");
     expect(allowedActions("aguardando_ativacao")).toContain("chip_ativado");
     expect(allowedActions("ativo")).not.toContain("chip_reativado");
