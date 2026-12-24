@@ -246,9 +246,10 @@ function ChipsPage() {
             {chip.status !== "descartado" && (
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"
+                disabled={Boolean(chip.client_id || chip.reseller_id)}
                 onSelect={() => setDiscard(chip)}
               >
-                {ACTION_LABELS["chip_descartado"]}
+                {chip.client_id || chip.reseller_id ? "Desvincule antes de descartar" : ACTION_LABELS["chip_descartado"]}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
