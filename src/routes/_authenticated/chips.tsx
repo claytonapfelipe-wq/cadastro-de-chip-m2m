@@ -228,8 +228,8 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado").map((a) => (
-              <DropdownMenuItem key={a} disabled={!canExecuteChipAction(chip, a)} onSelect={() => setAction({ chip, action: a })}>
+            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado" && canExecuteChipAction(chip, a)).map((a) => (
+              <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
