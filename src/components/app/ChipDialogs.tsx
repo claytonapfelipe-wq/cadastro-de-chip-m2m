@@ -248,7 +248,7 @@ export function ChipFormDialog({
               <div>
                 <Label htmlFor="chip-effective">Data efetiva de ativação</Label>
                 <div className="flex items-center gap-2">
-                  <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} onChange={e=>setF({...f,activation_date:e.target.value})}/>
+                  <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} disabled={initial?.status === "inativo" || initial?.status === "descartado"} onChange={e=>setF({...f,activation_date:e.target.value})}/>
                   {f.activation_date && (
                     <Button
                       type="button"
@@ -262,7 +262,7 @@ export function ChipFormDialog({
                     </Button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">Informe uma data antiga se a linha já estiver ativa.</p>
+                <p className="text-xs text-muted-foreground">{initial?.status === "inativo" ? "Para ativar este chip, use o botão Ativar linha e confirme a data real junto à operadora." : "Informe uma data antiga se a linha já estiver ativa."}</p>
               </div>
               {initial && (
                 <>
