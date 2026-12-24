@@ -168,7 +168,7 @@ export function ChipsOverview() {
     {
       chave: "inativos",
       titulo: CHIP_LABELS.inativo,
-      ajuda: "Canceladas pela operadora — não voltam",
+      ajuda: "Podem ser ativadas, vinculadas ou enviadas para cancelamento",
       Icone: ShieldOff,
       cor: "text-slate-700 dark:text-slate-300",
       fundo: "bg-slate-100 dark:bg-slate-900/50",
