@@ -64,7 +64,7 @@ import {
 } from "@/components/ui/table";
 
 const chipsQuery = (filter: ChipFilter) =>
-  queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }) });
+  queryOptions({ queryKey: ["chips", filter], queryFn: () => listChipsFn({ data: filter }), refetchInterval: 30000 });
 export const Route = createFileRoute("/_authenticated/chips")({
   validateSearch: (raw: Record<string, unknown> & SearchSchemaInput): ChipFilter & {importId?:string} => {
     const r = chipFilterSchema.safeParse({ ...raw, page: Number(raw["page"] ?? 0) });
