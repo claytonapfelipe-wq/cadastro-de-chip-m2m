@@ -286,6 +286,11 @@ function ChipsPage() {
         descricao="Todas as linhas da CarBlock: situação, fornecedor, operadora e o cliente que está com o chip. O filtro sem IMEI mostra o que falta completar."
         acoes={
           <>
+            <Button variant={filter.status === "inativo" ? "default" : "outline"} asChild>
+              <Link to="/chips" search={chipFilterSchema.parse({ status: "inativo" })}>
+                Inativos — ativar ou tratar
+              </Link>
+            </Button>
             <Button variant="outline" asChild>
               <Link to="/importacao">Importar</Link>
             </Button>
