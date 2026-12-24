@@ -433,8 +433,12 @@ export function ChipActionDialog({
   const description =
     action === "chip_reativacao_solicitada"
       ? "Confirma o pedido de reativação? O horário será registrado. Prazo informado: até 24 horas. O vínculo com o cliente pode ser alterado a qualquer momento."
+      : action === "chip_inativado"
+      ? "Confirma a inativação desta linha? A linha continuará no sistema e poderá ser ativada novamente, vinculada ou enviada para cancelamento. Não envia comandos à operadora."
+      : action === "chip_ativado" && chip.status === "inativo"
+      ? "A operadora já confirmou que a linha inativa foi ativada? Informe a data real. O sistema preservará o vínculo e o histórico; esta confirmação não faz a ativação na operadora."
       : action === "chip_cancelamento_enviado"
-      ? "Confirma que o pedido de cancelamento foi enviado à operadora? O horário atual de Brasília será registrado."
+      ? "Envie cancelamentos pela aba Cancelamentos, com motivo obrigatório e desvinculação prévia."
       : action === "chip_nao_cancelado"
         ? "Confirma que o cancelamento ainda não foi efetivado? O chip permanecerá em cancelamento e esta conferência será registrada."
         : action === "chip_cancelado"
