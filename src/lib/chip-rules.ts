@@ -101,11 +101,11 @@ export function allowedActions(status: ChipStatus): ChipAction[] {
     case "ativo":
       return ["chip_cancelamento_enviado", "chip_inativado"];
     case "em_cancelamento":
-      return ["chip_cancelado", "chip_nao_cancelado", "chip_inativado"];
+      return ["chip_cancelado", "chip_nao_cancelado"];
     case "cancelado":
       return ["chip_reativacao_solicitada", "chip_inativado"];
     case "reativacao_solicitada":
-      return ["chip_reativado", "chip_inativado"];
+      return ["chip_reativado"];
     // Inativo não é terminal: pode ser ativado, enviado para cancelamento,
     // corrigido para cancelado, vinculado ou descartado. Quem já teve
     // cancelamento efetivado deve seguir o fluxo de pedido de reativação.
