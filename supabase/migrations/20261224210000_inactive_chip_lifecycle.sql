@@ -14,6 +14,9 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Chip não encontrado.' USING ERRCODE='P0002'; END IF;
  IF r.revision IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'Registro alterado por outro usuário. Atualize e tente novamente.' USING ERRCODE='40001'; END IF;
  IF p_action IS NULL OR p_action NOT IN ('chip_ativado','chip_cancelamento_enviado','chip_cancelado','chip_nao_cancelado','chip_reativacao_solicitada','chip_reativado','chip_inativado') THEN RAISE EXCEPTION 'Ação inválida.' USING ERRCODE='22023'; END IF;
+ IF p_action='chip_cancelamento_enviado' THEN
+   RAISE EXCEPTION 'Use a aba Cancelamentos: informe motivo obrigatório e desvincule antes do envio.' USING ERRCODE='22023';
+ END IF;
  IF p_action='chip_ativado' AND r.status='inativo' AND r.cancellation_effective_at IS NOT NULL THEN
     RAISE EXCEPTION 'Linha já cancelada pela operadora: solicite reativação em vez de ativar.' USING ERRCODE='22023';
   END IF;
@@ -28,6 +31,12 @@ BEGIN
  cancellation_sent_at=CASE WHEN p_action='chip_cancelamento_enviado' THEN now() ELSE cancellation_sent_at END,
  cancellation_effective_at=CASE WHEN p_action='chip_cancelado' THEN now() WHEN p_action='chip_cancelamento_enviado' THEN NULL ELSE cancellation_effective_at END
  WHERE id=p_id;
+ -- Notificação exclusiva da equipe: nenhuma mensagem é enviada ao cliente.
+ IF p_action IN ('chip_ativado','chip_reativado','chip_reativacao_solicitada','chip_inativado') THEN
+  INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
+  VALUES ('chip',NULL,'Situação do chip atualizada',
+          'ICCID '||r.iccid||' · ação '||p_action,'/chips');
+ END IF;
  RETURN p_id;
 end $function$;
 
