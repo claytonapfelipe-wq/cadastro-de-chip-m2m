@@ -202,7 +202,7 @@ function ChipsPage() {
           size="icon"
           title="Editar chip"
           aria-label={`Editar ICCID ${chip.iccid}`}
-          disabled={!options.data}
+          disabled={!options.data || chip.status === "descartado"}
           onClick={() => setForm({ initial: chip })}
         >
           <Pencil className="h-4 w-4" />
