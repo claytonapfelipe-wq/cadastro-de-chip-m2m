@@ -26,6 +26,7 @@ import {
   ACTION_LABELS,
   chipFilterSchema,
   allowedActions,
+  canExecuteChipAction,
   graceState,
   formatLocalDate,
   type ChipFilter,
@@ -129,9 +130,12 @@ function ChipsPage() {
       replace: true,
     });
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["chips"] });
-    qc.invalidateQueries({ queryKey: ["chip-history"] });
-    qc.invalidateQueries({ queryKey: ["auditoria"] });
+    for (const key of ["chips","chip-history","auditoria","dashboard-geral",
+      "reativacao","cancel-painel","linhas-em-cancelamento","cancel-candidatos",
+      "alerts-feed","avisos-admin","stock-board","reseller-finance-summary",
+      "reseller-dashboard"]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
   };
   const data = q.data;
   function status(chip: ChipRow) {
@@ -187,6 +191,12 @@ function ChipsPage() {
   function actions(chip: ChipRow) {
     return (
       <div className="flex items-center gap-1">
+        {chip.status === "inativo" && canExecuteChipAction(chip, "chip_ativado") && (
+          <Button variant="outline" size="sm"
+            onClick={() => setAction({ chip, action: "chip_ativado" })}>
+            Ativar linha
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -218,11 +228,16 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado").map((a) => (
-              <DropdownMenuItem key={a} disabled={!allowedActions(chip.status).includes(a)} onSelect={() => setAction({ chip, action: a })}>
+            {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado").map((a) => (
+              <DropdownMenuItem key={a} disabled={!canExecuteChipAction(chip, a)} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
+            {canExecuteChipAction(chip, "chip_cancelamento_enviado") && (
+              <DropdownMenuItem onSelect={() => void navigate({ to: "/cancelamentos" })}>
+                Enviar para cancelamento (motivo obrigatório)
+              </DropdownMenuItem>
+            )}
             {/* Corrige o inativo que na verdade a operadora cancelou. */}
             {chip.status === "inativo" && (
               <DropdownMenuItem onSelect={() => setRevert(chip)}>Corrigir: está cancelado</DropdownMenuItem>
@@ -292,6 +307,17 @@ function ChipsPage() {
         }
       />
       <ChipsOverview />
+      {filter.status === "inativo" && (
+        <Alert>
+          <AlertDescription>
+            As linhas inativas continuam disponíveis. Para ativar uma linha, clique em
+            <strong> Ativar linha</strong> na sua linha (confirme a data real de ativação).
+            Para cancelar, vá a Cancelamentos e informe o motivo obrigatório.
+            Para vincular, desvincular ou transferir, use o cadastro do chip e as
+            ferramentas de clientes ou revendedores. O descarte é a única baixa definitiva.
+          </AlertDescription>
+        </Alert>
+      )}
       <Tabs
         value={filter.status}
         onValueChange={(s) => patch({ status: s as ChipFilter["status"] })}
