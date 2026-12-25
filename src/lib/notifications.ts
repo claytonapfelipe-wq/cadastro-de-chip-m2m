@@ -143,14 +143,14 @@ export async function estadoAtual(): Promise<EstadoNotificacao> {
     return "indisponivel";
   }
 
-  return tokenGuardado() ? "ligado" : "desligado";
+  return Notification.permission === "granted" && tokenGuardado() ? "ligado" : "desligado";
 }
 
 /**
  * Pede permissão, pega o token do FCM e registra o aparelho no sistema.
  * Lança erro com a causa em português quando algo falha.
  */
-export async function ativarNotificacoes(): Promise<{
+export async function ativarNotificacoes(pedirPermissao = true): Promise<{
   token: string;
   platform: "web" | "android" | "ios";
 }> {
@@ -175,6 +175,7 @@ export async function ativarNotificacoes(): Promise<{
   }
 
   // Se o navegador já liberou antes, não pergunta de novo: só reaproveita.
+  if (!pedirPermissao && Notification.permission !== "granted") throw new Error("Permissão necessária.");
   const permissao =
     Notification.permission === "granted"
       ? "granted"
@@ -188,16 +189,8 @@ export async function ativarNotificacoes(): Promise<{
   // isso o aparelho continuaria com o service worker antigo, que não exibia
   // o aviso com o app fechado.
   const registro = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-  await registro.update().catch(() => undefined);
+  if (pedirPermissao) await registro.update().catch(() => undefined);
   await navigator.serviceWorker.ready;
-
-  // Se o service worker mudou, o Firebase pode devolver um token novo:
-  // limpamos o guardado para garantir que o token usado é o atual.
-  try {
-    localStorage.removeItem(CHAVE_TOKEN);
-  } catch {
-    /* modo privado */
-  }
 
   const token = await getToken(getMessaging(app()), {
     vapidKey: cfg.vapidKey,
@@ -215,9 +208,11 @@ export async function ativarNotificacoes(): Promise<{
       ? "ios"
       : "web";
 
-  await registerDeviceFn({
+  const registered = await registerDeviceFn({
     data: { token, platform: plataforma, userAgent: navigator.userAgent.slice(0, 300) },
   });
+
+  if (!registered) throw new Error("O servidor não confirmou o aparelho.");
 
   try {
     localStorage.setItem(CHAVE_TOKEN, token);

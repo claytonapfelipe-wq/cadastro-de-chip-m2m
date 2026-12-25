@@ -211,6 +211,19 @@ function Abas() {
 
 function Shell() {
   const { me } = Route.useRouteContext();
+  const navigate = useNavigate();
+  return (
+    <AvisoAtivarNotificacoes key={me.id} userId={me.id} onExit={async () => {
+      await supabase.auth.signOut({ scope: "local" });
+      await navigate({ to: "/auth", search: { motivo: undefined } });
+    }}>
+      <AuthenticatedApp />
+    </AvisoAtivarNotificacoes>
+  );
+}
+
+function AuthenticatedApp() {
+  const { me } = Route.useRouteContext();
   // Avisos na hora, no sino e com som — vale também para o app instalado.
   useAvisosEmTempoReal();
   // O navegador só libera som depois de um gesto: destravamos no primeiro
@@ -378,8 +391,6 @@ function Shell() {
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
-      {/* Avisa quem chegou num aparelho novo e ainda não ligou as notificações. */}
-      <AvisoAtivarNotificacoes />
     </div>
   );
 }

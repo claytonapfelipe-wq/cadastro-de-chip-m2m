@@ -70,29 +70,9 @@ export function AgendaDefaults({
         {push === null ? "Preferências neste navegador." : "Preferências da sua conta."}
         Salvar define os valores padrão. Para agendar um aviso, crie um lembrete com título e data.
       </p>
-      {push !== null && (
-        <label className="mb-4 flex items-start gap-2">
-          <input
-            type="checkbox"
-            disabled={saving}
-            checked={push}
-            onChange={async (e) => {
-              setSaving(true);
-              const result = await syncReminders(id, { push: e.target.checked });
-              if (result) {
-                setPush(result.push);
-                saveFeedback.success("Preferência de notificações salva.");
-              } else saveFeedback.error();
-              setMessage(
-                result ? "Preferência de notificações salva." : "Falha ao salvar. Tente novamente.",
-              );
-              setSaving(false);
-            }}
-          />
-          Receber lembretes da agenda e da equipe nos aparelhos autorizados, mesmo com o app
-          fechado. Requer agendador ativo.
-        </label>
-      )}
+      <p className="mb-4 text-sm text-muted-foreground">
+        As notificações da agenda e da equipe são obrigatórias em cada aparelho.
+      </p>
       <form
         className="grid gap-3 sm:grid-cols-3"
         onSubmit={async (event) => {

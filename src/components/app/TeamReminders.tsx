@@ -147,7 +147,7 @@ export function useTeamReminders(user: string) {
       <summary className="cursor-pointer font-semibold">Tarefas comigo ({rows.length})</summary>
       <p className="my-2 text-xs text-muted-foreground">
         {online
-          ? "Preferências sincronizadas. Configure o push em Minha agenda."
+          ? "Preferências sincronizadas com sua conta."
           : "Avisos locais com o sistema aberto."}{" "}
         A prioridade alta aparece primeiro. Ao devolver ou concluir, os avisos param.
       </p>

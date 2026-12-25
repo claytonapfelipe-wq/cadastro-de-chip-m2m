@@ -45,15 +45,6 @@ import {
   smtpTestResultFn,
 } from "@/lib/api/settings.functions";
 import { Spinner } from "@/components/app/Loading";
-import {
-  ativarNotificacoes,
-  desativarNotificacoes,
-  estadoAtual,
-  suportaNotificacao,
-  diagnostico,
-  carregarConfigSeFaltar,
-  type EstadoNotificacao,
-} from "@/lib/notifications";
 import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";

@@ -210,7 +210,7 @@ export function Agenda() {
       <details className="rounded-xl border bg-card p-4 text-sm">
         <summary className="cursor-pointer font-semibold">Testar notificações com o aplicativo fechado</summary>
         <div className="mt-3 space-y-3">
-          <p>Ative o recebimento em Preferências de novos lembretes e confira este aparelho abaixo.</p>
+          <p>Confira o registro deste aparelho e teste o recebimento abaixo.</p>
           <CartaoAparelho compacto />
           <p className="text-muted-foreground">
             Para testar o agendamento, abra o formulário, confira o horário de São Paulo e clique em

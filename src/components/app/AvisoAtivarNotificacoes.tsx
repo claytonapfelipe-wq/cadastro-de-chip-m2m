@@ -1,154 +1,163 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { BellRing, X, Check, Smartphone, Monitor } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  ativarNotificacoes,
-  estadoAtual,
-  type EstadoNotificacao,
-} from "@/lib/notifications";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BellRing } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ativarNotificacoes, suportaNotificacao, tokenGuardado } from "@/lib/notifications";
+import { syncReminders } from "@/lib/reminder-sync";
 
-/**
- * Aviso de ativar notificações.
- *
- * Pedido do dono: quem instala o app num aparelho novo tem de ser avisado, e
- * conseguir dar a permissão ali mesmo — no celular e no computador.
- *
- * Como se comporta:
- *  - aparece só quando o aparelho NÃO está com as notificações ligadas
- *  - some de vez quando a pessoa ativa (fica guardado no aparelho)
- *  - "Agora não" esconde por 3 dias, para não virar praga
- *  - no iPhone, fora do navegador Safari/instalado, explica que não dá
- */
-const CHAVE = "carblock:convite-notificacao";
-const TRES_DIAS = 3 * 24 * 60 * 60 * 1000;
+type State = "checking" | "ready" | "activate" | "denied" | "unsupported" | "install" | "failed";
 
-function dispensadoRecentemente(): boolean {
-  try {
-    const v = localStorage.getItem(CHAVE);
-    if (!v) return false;
-    return Date.now() - Number(v) < TRES_DIAS;
-  } catch {
-    return false;
-  }
+function requirement(): State {
+  const apple =
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (
+    apple &&
+    !(navigator as Navigator & { standalone?: boolean }).standalone &&
+    !window.matchMedia("(display-mode: standalone)").matches
+  )
+    return "install";
+  if (!suportaNotificacao() || !("PushManager" in window)) return "unsupported";
+  if (Notification.permission === "denied") return "denied";
+  return Notification.permission === "granted" ? "ready" : "activate";
 }
 
-export function AvisoAtivarNotificacoes() {
-  const [estado, setEstado] = useState<EstadoNotificacao | "verificando">("verificando");
-  const [visivel, setVisivel] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const qc = useQueryClient();
+const messages = {
+  checking: "Verificando a permissão e o registro deste aparelho…",
+  activate:
+    "Ative as notificações para acessar o sistema. Você receberá avisos de tarefas e da agenda nos aparelhos autorizados, mesmo com o aplicativo fechado.",
+  denied:
+    "As notificações estão bloqueadas. Nas permissões deste site, escolha Notificações e selecione Permitir. Confira também as permissões do aplicativo no aparelho.",
+  unsupported:
+    "Este navegador não oferece as notificações necessárias. Abra o sistema em um navegador atualizado compatível com notificações push.",
+  install:
+    "No iPhone ou iPad com iOS 16.4 ou superior, abra o site no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início. Abra o aplicativo pelo ícone e ative as notificações.",
+  failed:
+    "Não foi possível confirmar o registro deste aparelho. Confira a conexão e tente novamente. Se o problema continuar, avise o administrador.",
+};
+
+export function AvisoAtivarNotificacoes({
+  userId,
+  children,
+  onExit,
+}: {
+  userId: string;
+  children: ReactNode;
+  onExit: () => void;
+}) {
+  const [state, setState] = useState<State>("checking");
+  const attempt = useRef(0);
+  const busy = useRef(false);
+  const verify = useCallback(
+    async (clicked = false) => {
+      if (busy.current) return;
+      const id = ++attempt.current;
+      busy.current = true;
+      const finish = (value: State) => {
+        if (attempt.current !== id) return;
+        busy.current = false;
+        setState(value);
+      };
+      const timer = window.setTimeout(() => {
+        finish("failed");
+        if (attempt.current === id) attempt.current++;
+      }, 30000);
+      try {
+        const initial = requirement();
+        if (initial !== "ready" && initial !== "activate") return finish(initial);
+        if (clicked) {
+          setState("checking");
+          // O pedido deve começar no próprio clique, antes de qualquer chamada de rede.
+          if (initial === "activate") await Notification.requestPermission();
+          if (requirement() !== "ready") return finish(requirement());
+        } else if (initial !== "ready" || !tokenGuardado()) return finish("activate");
+        if (attempt.current !== id) return;
+        const account = await syncReminders(userId);
+        if (attempt.current !== id) return;
+        if (!account) return finish("failed");
+        if (!account.push && !clicked) return finish("activate");
+        if (requirement() !== "ready") return finish(requirement());
+        const device = await ativarNotificacoes(false);
+        if (attempt.current !== id) return;
+        if (!device.token) return finish("failed");
+        if (!account.push && !(await syncReminders(userId, { push: true }))?.push)
+          return finish("failed");
+        finish(requirement());
+      } catch {
+        const current = requirement();
+        finish(current === "ready" ? "failed" : current);
+      } finally {
+        window.clearTimeout(timer);
+      }
+    },
+    [userId],
+  );
 
   useEffect(() => {
-    let ativo = true;
-    void estadoAtual().then((e) => {
-      if (!ativo) return;
-      setEstado(e);
-      // Só convida se realmente falta ligar neste aparelho.
-      if (e === "desligado" && !dispensadoRecentemente()) setVisivel(true);
-    });
-    return () => {
-      ativo = false;
+    let disposed = false;
+    let permission: PermissionStatus | undefined;
+    const check = () => {
+      if (document.hidden) return;
+      void verify();
     };
-  }, []);
+    const changed = () => {
+      if (requirement() !== "ready") {
+        attempt.current++;
+        busy.current = false;
+        setState(requirement());
+      } else check();
+    };
+    void verify();
+    navigator.permissions
+      ?.query({ name: "notifications" })
+      .then((p) => {
+        if (disposed) return;
+        permission = p;
+        p.addEventListener("change", changed);
+      })
+      .catch(() => undefined);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    const timer = window.setInterval(check, 300000);
+    return () => {
+      disposed = true;
+      attempt.current++;
+      busy.current = false;
+      permission?.removeEventListener("change", changed);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      window.clearInterval(timer);
+    };
+  }, [verify]);
 
-  if (!visivel || estado === "verificando") return null;
-
-  const ehCelular =
-    typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-
-  async function ativar() {
-    setErro(null);
-    setOcupado(true);
-    try {
-      await ativarNotificacoes();
-      setEstado("ligado");
-      setVisivel(false);
-      qc.invalidateQueries({ queryKey: ["dispositivos"] });
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível ativar agora.");
-      setEstado(await estadoAtual());
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  function agoraNao() {
-    try {
-      localStorage.setItem(CHAVE, String(Date.now()));
-    } catch {
-      // sem localStorage: só fecha nesta sessão
-    }
-    setVisivel(false);
-  }
-
-  return createPortal(
-    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-sm rounded-xl border border-primary/30 bg-card p-4 shadow-2xl">
-        <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <BellRing className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Ative as notificações deste aparelho</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              É assim que você recebe aviso de tarefa, estoque baixo e cancelamento — mesmo com o
-              sistema fechado.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={agoraNao}
-            aria-label="Fechar"
-            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
-          >
-            <X className="h-4 w-4" />
-          </button>
+  if (state === "ready") return <>{children}</>;
+  return (
+    <main className="grid min-h-dvh place-items-center bg-background p-5">
+      <section className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-sm">
+        <div className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
+          <BellRing aria-hidden="true" />
         </div>
-
-        {erro && (
-          <p role="alert" className="mt-2 rounded-lg bg-destructive/10 p-2 text-xs text-destructive">
-            {erro}
-          </p>
-        )}
-
-        {estado === "bloqueado" ? (
-          <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-            As notificações estão <strong>bloqueadas</strong> neste aparelho. Abra as configurações
-            do navegador, procure este site e permita as notificações.
-          </p>
-        ) : estado === "nao_configurado" ? (
-          <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-            O sistema ainda não conseguiu buscar as chaves do aplicativo. Recarregue a página; se
-            continuar, avise o administrador.
-          </p>
-        ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={ativar}
-              disabled={ocupado}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60"
-            >
-              <Check className="h-3.5 w-3.5" />
-              {ocupado ? "Ativando…" : "Ativar notificações"}
-            </button>
-            <button
-              type="button"
-              onClick={agoraNao}
-              className="rounded-md px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent"
-            >
-              Agora não
-            </button>
-            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-              {ehCelular ? <Smartphone className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}
-              vale só neste aparelho
-            </span>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+        <h1 className="text-xl font-bold">Notificações obrigatórias</h1>
+        <p role="status" className="text-sm leading-6 text-muted-foreground">
+          {messages[state]}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {state !== "checking" && (
+            <Button onClick={() => void verify(true)}>
+              {state === "activate" ? "Ativar notificações" : "Verificar novamente"}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              attempt.current++;
+              busy.current = false;
+              onExit();
+            }}
+          >
+            Sair
+          </Button>
+        </div>
+      </section>
+    </main>
   );
 }

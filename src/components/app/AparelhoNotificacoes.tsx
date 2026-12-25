@@ -7,7 +7,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { testPushFn } from "@/lib/api/settings.functions";
 import {
   ativarNotificacoes,
-  desativarNotificacoes,
   estadoAtual,
   diagnostico,
   carregarConfigSeFaltar,
@@ -56,19 +55,6 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
     } catch (e) {
       setErro((e as Error).message);
       setEstado(await estadoAtual());
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  async function desativar() {
-    setOcupado(true);
-    try {
-      await desativarNotificacoes();
-      setEstado("desligado");
-      qc.invalidateQueries({ queryKey: ["dispositivos"] });
-    } catch (e) {
-      setErro((e as Error).message);
     } finally {
       setOcupado(false);
     }
@@ -137,9 +123,6 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
         <div className="flex gap-2">
           {estado === "ligado" ? (
             <>
-              <Button variant="outline" onClick={desativar} disabled={ocupado}>
-                Desativar neste aparelho
-              </Button>
               <Button
                 variant="secondary"
                 disabled={ocupado}
