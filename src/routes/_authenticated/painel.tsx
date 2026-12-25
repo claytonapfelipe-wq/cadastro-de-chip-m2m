@@ -33,7 +33,6 @@ import { chipFilterSchema } from "@/lib/chip-rules";
 import { conferenceFilter } from "@/lib/conference-rules";
 import { reais, estoquePorFornecedor } from "@/lib/dashboard-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { StockAlerts } from "@/components/app/StockAlerts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -336,8 +335,6 @@ function Painel() {
         </div>
       </div>
 
-      {/* 3. alertas do sistema */}
-      <StockAlerts />
 
       {dash.isError && (
         <Alert variant="destructive">

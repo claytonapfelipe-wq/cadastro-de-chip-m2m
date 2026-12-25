@@ -98,7 +98,7 @@ export function Tarefas() {
     "abertas",
   );
   const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string } | null>(null);
-  const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado">("cancelado");
+  const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado" | "">("");
   const [dataReativ, setDataReativ] = useState(todayBR());
   const [confirmar, setConfirmar] = useState("");
   const confirmarFn = useServerFn(confirmTaskResultFn);
@@ -117,6 +117,7 @@ export function Tarefas() {
   });
 
   const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ["alerts-feed"] });
     qc.invalidateQueries({ queryKey: ["tarefas"] });
     qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
   };
@@ -135,7 +136,7 @@ export function Tarefas() {
           : r.acao === "chip_reativado"
             ? "Reativação confirmada no chip."
             : r.acao === "chip_nao_cancelado"
-              ? "Registrado: a operadora não cancelou."
+              ? "Reenvio registrado. Nova conferência em 72 horas úteis."
               : "Tarefa concluída.",
       );
       setConcluir(null);
@@ -479,7 +480,7 @@ export function Tarefas() {
                             {t.claimed_by && !t.claimed_by_me ? "Assumir de " + (t.claimed_name ?? "") : "Assumir"}
                           </Button>
                         )}
-                        <Button size="sm" onClick={() => { setResultado("cancelado"); setDataReativ(todayBR()); setConfirmar(""); setConcluir({ id: t.id, title: t.title, kind: t.kind }); }}>
+                        <Button size="sm" onClick={() => { setResultado(""); setDataReativ(todayBR()); setConfirmar(""); setConcluir({ id: t.id, title: t.title, kind: t.chip_id ? t.kind : "manual" }); }}>
                           <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
                         </Button>
                       </>
@@ -511,13 +512,13 @@ export function Tarefas() {
           {concluir && concluir.kind !== "manual" ? (
             <div className="space-y-3">
               <div className="space-y-2">
-                <Label>O que a operadora confirmou?</Label>
+                <Label>{concluir.kind === "conferir_cancelamento" ? "A linha já foi cancelada?" : "O que a operadora confirmou?"}</Label>
                 <div className="grid gap-2">
                   {([
-                    { v: "cancelado", t: "Cancelou", d: "A linha foi cancelada. O chip fica como cancelado." },
-                    { v: "nao_cancelado", t: "Não cancelou", d: "A linha continua ativa. O chip segue em cancelamento." },
+                    { v: "cancelado", t: "Linha cancelada", d: "A linha foi cancelada. O chip fica como cancelado." },
+                    { v: "nao_cancelado", t: "Reenviar para cancelamento", d: "Reenvie à operadora antes de confirmar. O sistema apenas registra o reenvio e reagenda a conferência em 72 horas úteis." },
                     { v: "reativado", t: "Voltou a funcionar", d: "A linha foi reativada. Informe a data." },
-                  ] as const).map((o) => (
+                  ] as const).filter(o => concluir.kind === "conferir_cancelamento" ? o.v !== "reativado" : o.v !== "nao_cancelado").map((o) => (
                     <button
                       key={o.v}
                       type="button"
@@ -605,7 +606,7 @@ export function Tarefas() {
             ) : (
               <Button
                 onClick={() =>
-                  concluir &&
+                  concluir && resultado &&
                   mResultado.mutate({
                     id: concluir.id,
                     result: resultado,
@@ -613,9 +614,9 @@ export function Tarefas() {
                     note: nota || undefined,
                   })
                 }
-                disabled={mResultado.isPending || confirmar !== "CONFIRMAR"}
+                disabled={!resultado || mResultado.isPending || confirmar !== "CONFIRMAR"}
               >
-                {mResultado.isPending ? "Salvando…" : "Confirmar e concluir"}
+                {mResultado.isPending ? "Salvando…" : resultado === "nao_cancelado" ? "Confirmar reenvio" : "Confirmar e concluir"}
               </Button>
             )}
           </DialogFooter>

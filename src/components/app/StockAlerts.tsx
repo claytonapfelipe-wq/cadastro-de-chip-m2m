@@ -18,8 +18,7 @@ import {
 import { toast } from "sonner";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ackAlertFn, alertsFeedFn, ackStockRequestFn, unackAlertFn } from "@/lib/api/suppliers.functions";
-import { listChipsFn } from "@/lib/api/chips.functions";
-import { ConferenceDialog } from "./ConferenceDialogs";
+import { ConferenceDialog, type ConferivelChip } from "./ConferenceDialogs";
 import { taskBadgeFn } from "@/lib/api/tasks.functions";
 import {
   myAdminNoticesFn,
@@ -29,7 +28,6 @@ import {
 } from "@/lib/api/settings.functions";
 import { ALERT_KIND_LABEL, alertCountLabel, groupAlerts, type AppAlert } from "@/lib/supplier-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
@@ -125,6 +123,7 @@ function ItemRow({
   busy: boolean;
   onNavigate?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const critico = a.severity === "critico";
   return (
     <li className={`rounded-md border p-2 ${critico ? "border-destructive/40" : ""}`}>
@@ -157,6 +156,12 @@ function ItemRow({
           >
             Reabrir
           </Button>
+        ) : !expanded ? (
+          <Button size="sm" disabled={busy} onClick={() =>
+            a.kind === "conferencia" ? onConferir?.(a) : setExpanded(true)
+          }>
+            <ClipboardCheck className="mr-1 h-4 w-4" /> Abrir
+          </Button>
         ) : a.kind === "estoque" ? (
           <>
             <Button
@@ -180,21 +185,6 @@ function ItemRow({
               Só resolvido
             </Button>
           </>
-        ) : a.kind === "conferencia" ? (
-          // Numa conferência, esconder o aviso não resolve nada: o dono precisa
-          // dizer se a operadora cancelou ou não, e é isso que tira a linha da
-          // contagem. Antes o botão só gravava "resolvido" e a linha continuava
-          // em cancelamento para sempre (19/12/2026).
-          <Button
-            size="sm"
-            className="h-7 text-xs"
-            disabled={busy}
-            onClick={() => onConferir?.(a)}
-            title="Dizer se a operadora cancelou a linha"
-          >
-            <ClipboardCheck className="mr-1 h-3 w-3" />
-            Confirmar
-          </Button>
         ) : (
           <Button
             size="sm"
@@ -207,11 +197,11 @@ function ItemRow({
             Resolvido
           </Button>
         )}
-        <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
+        {(expanded || acked) && <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
           <Link to={a.href as never} search={{} as never} onClick={onNavigate}>
-            Abrir
+            Ver detalhes
           </Link>
-        </Button>
+        </Button>}
       </div>
     </li>
   );
@@ -301,20 +291,13 @@ export function StockAlertBell({ userId }: { userId: string }) {
   const teamReminders = useTeamReminders(userId);
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
-  const buscarChips = useServerFn(listChipsFn);
   const qc = useQueryClient();
   const tarefas = useTaskBadge();
   const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
   const [verHistorico, setVerHistorico] = useState(false);
   const historico = useHistoricoAvisos(open && verHistorico);
   // Conferência pedida pelo sino: abre o MESMO diálogo da aba de conferências
-  const [conferindo, setConferindo] = useState<{
-    id: string;
-    iccid: string;
-    revision: number;
-    deadline?: string | null;
-  } | null>(null);
-  const [carregandoChip, setCarregandoChip] = useState(false);
+  const [conferindo, setConferindo] = useState<ConferivelChip | null>(null);
   const navigate = useNavigate();
 
   // Com o painel aberto no celular, o fundo não rola.
@@ -329,41 +312,27 @@ export function StockAlertBell({ userId }: { userId: string }) {
 
   if (isPending) return null;
 
-  const total = alerts.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
+  const conferencias = new Set(tarefas.data?.conferencias);
+  const outrosAlertas = alerts.filter(a => a.kind !== "conferencia" ||
+    !conferencias.has(String(a.context?.["chip_id"])));
+  const total = outrosAlertas.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
   const grupos = groupAlerts(alerts);
   const busy = marcar.isPending || reabrir.isPending || pedidoFeito.isPending;
 
-  /**
-   * "Confirmar" numa conferência abre o diálogo de conferência, que é o que
-   * realmente fecha a linha: cancelado tira da contagem, reativar volta para
-   * ativo. O aviso do sino sai sozinho quando o status deixa de ser
-   * em_cancelamento.
-   */
-  const conferirDa = async (a: AppAlert) => {
-    const ctx = a.context as { chip_id?: string; iccid?: string } | undefined;
-    if (!ctx?.chip_id || !ctx.iccid) return;
-    setCarregandoChip(true);
-    try {
-      // o alerta não carrega a revisão do chip, e ela é obrigatória para
-      // conferir: busca o chip pelo ICCID
-      const lista = await buscarChips({
-        data: { q: ctx.iccid, status: "todos", carrier: "", supplier: "", grace: "todos",
-                sem_imei: "", sem_venda: "", sort: "atualizado", page: 0 },
-      });
-      const chip = lista.rows.find((c) => c.id === ctx.chip_id) ?? lista.rows[0];
-      if (!chip) throw new Error("Linha não encontrada.");
-      setOpen(false);
-      setConferindo({
-        id: chip.id,
-        iccid: chip.iccid,
-        revision: chip.revision,
-        deadline: a.when ?? null,
-      });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a conferência.");
-    } finally {
-      setCarregandoChip(false);
+  const conferirDa = (a: AppAlert) => {
+    const ctx = a.context;
+    if (typeof ctx?.["chip_id"] !== "string" || typeof ctx["iccid"] !== "string" ||
+        typeof ctx["revision"] !== "number") {
+      toast.error("Dados da linha incompletos. Atualize a página.");
+      return;
     }
+    setOpen(false);
+    setConferindo({
+      id: ctx["chip_id"], iccid: ctx["iccid"], revision: ctx["revision"],
+      msisdn: typeof ctx["msisdn"] === "string" ? ctx["msisdn"] : null,
+      carrier_name: typeof ctx["carrier_name"] === "string" ? ctx["carrier_name"] : null,
+      deadline: a.when ?? null,
+    });
   };
 
   return (
@@ -499,6 +468,7 @@ export function StockAlertBell({ userId }: { userId: string }) {
                   </span>
                 )}
               </span>
+              <span className="font-semibold text-primary">Abrir</span>
             </button>
           )}
 
@@ -613,58 +583,15 @@ export function StockAlertBell({ userId }: { userId: string }) {
       {/* Confirmar a conferência sem sair do sino: é o que fecha a linha. */}
       {conferindo && (
         <ConferenceDialog
-          chip={conferindo}
+          fromBell chip={conferindo}
           onClose={() => setConferindo(null)}
-          onSaved={() => {
+          onSaved={(result) => {
             setConferindo(null);
             atualizarIndicadoresDeChips(qc);
-            toast.success("Conferência registrada.");
+            toast.success(result === "nao_cancelado" ? "Reenvio registrado. Nova conferência em 72 horas úteis." : "Cancelamento confirmado.");
           }}
         />
       )}
     </div>
-  );
-}
-
-/** Faixa do Dashboard: o mesmo feed, só o que ainda não foi confirmado. */
-export function StockAlerts() {
-  const { alerts, isPending, marcar } = useAlerts();
-  if (isPending || alerts.length === 0) return null;
-
-  const criticos = alerts.filter((a) => a.severity === "critico").length;
-
-  return (
-    <Alert variant="destructive" role="status" aria-live="polite">
-      <AlertTriangle className="h-4 w-4" />
-      <AlertTitle>
-        {alerts.length === 1 ? "1 alerta pendente" : `${alerts.length} alertas pendentes`}
-        {criticos > 0 ? ` · ${plural(criticos, "crítico", "críticos")}` : ""}
-      </AlertTitle>
-      <AlertDescription>
-        <ul className="mt-1 space-y-1">
-          {alerts.slice(0, 5).map((a) => (
-            <li key={a.key} className="flex flex-wrap items-center gap-2">
-              <span className="flex-1">
-                <span className="font-medium">{a.title}</span>
-                {a.detail && <span className="ml-1 text-xs opacity-80">{a.detail}</span>}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs"
-                disabled={marcar.isPending}
-                onClick={() => marcar.mutate(a.key)}
-              >
-                <Check className="mr-1 h-3 w-3" />
-                Resolvido
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {alerts.length > 5 && (
-          <p className="mt-1 text-xs opacity-80">e mais {alerts.length - 5} no sino do topo.</p>
-        )}
-      </AlertDescription>
-    </Alert>
   );
 }

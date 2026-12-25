@@ -92,8 +92,12 @@ export async function taskBadge(caller: DB) {
   if (error) fail(error);
   const r = data as unknown as {
     counts: { pendentes: number; atrasadas: number; sem_dono: number; comigo: number };
+    rows: { kind: string; chip_id: string | null }[];
   };
-  return r.counts;
+  const conferencias = (r.rows ?? []).flatMap(t =>
+    t.kind === "conferir_cancelamento" && t.chip_id ? [t.chip_id] : []
+  );
+  return { ...r.counts, conferencias };
 }
 
 

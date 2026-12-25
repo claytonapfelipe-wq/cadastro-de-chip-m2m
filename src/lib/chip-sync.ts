@@ -8,6 +8,8 @@ export const CHIP_SYNC_KEYS = [
   "dashboard-indicadores",
   "dashboard",
   "alerts-feed",
+  "tarefas",
+  "tarefas-badge",
   "avisos-admin",
   "cancel-painel",
   "cancel-candidatos",

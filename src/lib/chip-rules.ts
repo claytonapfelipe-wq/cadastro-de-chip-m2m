@@ -38,7 +38,7 @@ export const ACTION_LABELS: Record<string, string> = {
   chip_ativado: "Ativação confirmada",
   chip_cancelamento_enviado: "Enviado para cancelamento",
   chip_cancelado: "Cancelamento confirmado",
-  chip_nao_cancelado: "Conferido: não cancelado",
+  chip_nao_cancelado: "Registrar reenvio de cancelamento",
   chip_reativacao_solicitada: "Solicitar reativação",
   chip_reativado: "Reativação confirmada",
   chip_inativado: "Inativar linha",

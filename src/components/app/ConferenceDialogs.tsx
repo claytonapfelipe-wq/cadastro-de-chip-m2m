@@ -18,13 +18,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 import { OperationalTimeline } from "./OperationalTimeline";
 /**
  * O que o diálogo de conferência precisa de um chip.
@@ -38,22 +31,26 @@ export type ConferivelChip = {
   id: string;
   iccid: string;
   revision: number;
+  msisdn?: string | null;
+  carrier_name?: string | null;
   purchase_date?: string | null;
   /** Prazo mostrado no diálogo (o da conferência). */
   deadline?: string | null;
 };
 
 export function ConferenceDialog({
+  fromBell = false,
   chip,
   onClose,
   onSaved,
 }: {
+  fromBell?: boolean;
   chip: ConferivelChip;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (result: string) => void;
 }) {
   const check = useServerFn(conferenceCheckFn);
-  const [result, setResult] = useState<"cancelado" | "nao_cancelado" | "reativar">("nao_cancelado"),
+  const [result, setResult] = useState<"cancelado" | "nao_cancelado" | "reativar" | null>(null),
     [date, setDate] = useState(todayBR()),
     [notes, setNotes] = useState(""),
     [error, setError] = useState("");
@@ -63,14 +60,14 @@ export function ConferenceDialog({
         data: {
           chip: chip.id,
           revision: chip.revision,
-          result,
+          result: result!,
           ...(result === "reativar" ? { activation: date } : {}),
           notes,
           confirm: true,
         },
       }),
     onSuccess: () => {
-      onSaved();
+      onSaved(result!);
       onClose();
     },
     onError: (e) => setError(e.message),
@@ -84,9 +81,9 @@ export function ConferenceDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Confirmar conferência</DialogTitle>
+          <DialogTitle>A linha já foi cancelada?</DialogTitle>
           <DialogDescription>
-            ICCID {chip.iccid}. Resultado de controle: nenhuma ação é enviada à operadora.
+            {[chip.msisdn, chip.carrier_name, "ICCID " + chip.iccid].filter(Boolean).join(" · ")}
           </DialogDescription>
         </DialogHeader>
         {chip.deadline && (
@@ -97,16 +94,13 @@ export function ConferenceDialog({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <Select value={result} onValueChange={(v) => setResult(v as typeof result)}>
-          <SelectTrigger aria-label="Resultado">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="cancelado">Cancelado</SelectItem>
-            <SelectItem value="nao_cancelado">Não cancelado — mantém prazo</SelectItem>
-            <SelectItem value="reativar">Reativar — efetivação externa confirmada</SelectItem>
-          </SelectContent>
-        </Select>
+        <fieldset disabled={m.isPending} className="grid gap-2">
+          <Button aria-pressed={result === "cancelado"} variant={result === "cancelado" ? "default" : "outline"} onClick={() => setResult("cancelado")}>Linha cancelada</Button>
+          <Button aria-pressed={result === "nao_cancelado"} variant={result === "nao_cancelado" ? "default" : "outline"} onClick={() => setResult("nao_cancelado")}>Reenviar para cancelamento</Button>
+          {!fromBell && <Button variant={result === "reativar" ? "default" : "outline"} onClick={() => setResult("reativar")}>Reativação confirmada pela operadora</Button>}
+        </fieldset>
+        {result === "nao_cancelado" && <p className="text-sm">Reenvie o pedido à operadora antes de confirmar. O sistema apenas registra o reenvio, retira o alerta e agenda a conferência para daqui a 72 horas úteis.</p>}
+        {result === "cancelado" && <p className="text-sm">Confirme somente se a operadora já cancelou a linha. A conferência será encerrada para toda a equipe.</p>}
         {result === "reativar" && (
           <>
             <Label htmlFor="conference-date">Data efetiva de ativação</Label>
@@ -132,7 +126,7 @@ export function ConferenceDialog({
             Voltar
           </Button>
           <Button
-            disabled={m.isPending}
+            disabled={!result || m.isPending}
             onClick={() => {
               const d = conferenceSchema.safeParse({
                 chip: chip.id,
@@ -149,7 +143,7 @@ export function ConferenceDialog({
               m.mutate();
             }}
           >
-            Confirmar resultado
+            {result === "nao_cancelado" ? "Confirmar reenvio" : result === "cancelado" ? "Confirmar cancelamento" : "Confirmar resultado"}
           </Button>
         </DialogFooter>
       </DialogContent>

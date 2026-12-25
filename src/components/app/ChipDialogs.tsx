@@ -539,7 +539,7 @@ export function ChipActionDialog({
       : action === "chip_cancelamento_enviado"
       ? "Envie cancelamentos pela aba Cancelamentos, com motivo obrigatório e desvinculação prévia."
       : action === "chip_nao_cancelado"
-        ? "Confirma que o cancelamento ainda não foi efetivado? O chip permanecerá em cancelamento e esta conferência será registrada."
+        ? "Você já reenviou o pedido à operadora? O sistema apenas registra o reenvio e reinicia o prazo de 72 horas úteis."
         : action === "chip_cancelado"
           ? "Confirma que o cancelamento foi efetivado externamente? O horário atual será registrado."
           : "Confirma que a ativação foi efetivada externamente? Esta ação não envia comandos à operadora; o histórico anterior será preservado.";
