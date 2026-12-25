@@ -333,7 +333,7 @@ function Shell() {
         <BuscaGlobal />
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <BotaoInstalar />
-          <StockAlertBell />
+          <StockAlertBell key={me.id} userId={me.id} />
           {/* Data em cima, hora embaixo. */}
           <span className="hidden shrink-0 flex-col items-end leading-tight text-muted-foreground sm:flex">
             <span className="text-[11px] tabular-nums">{agoraDataHora(now).data}</span>

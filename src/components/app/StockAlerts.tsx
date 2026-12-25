@@ -1,3 +1,4 @@
+import { useTeamReminders } from "./TeamReminders";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -296,7 +297,8 @@ export function useHistoricoAvisos(habilitado: boolean) {
 }
 
 /** Sino do cabeçalho: contador de alertas ativos e a lista ao abrir. */
-export function StockAlertBell() {
+export function StockAlertBell({ userId }: { userId: string }) {
+  const teamReminders = useTeamReminders(userId);
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
   const buscarChips = useServerFn(listChipsFn);
@@ -472,6 +474,7 @@ export function StockAlertBell() {
             </div>
           )}
 
+          {teamReminders}
           {(tarefas.data?.pendentes ?? 0) > 0 && (
             <button
               onClick={() => {
