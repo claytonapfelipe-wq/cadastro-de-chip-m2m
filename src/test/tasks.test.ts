@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { taskFilterSchema, saveTaskSchema } from "@/lib/api/tasks.functions";
+import { taskFilterSchema, saveTaskSchema, personalTaskSchema } from "@/lib/api/tasks.functions";
 
 describe("central de tarefas", () => {
   it("mostra as tarefas abertas por padrão", () => {
@@ -57,5 +57,21 @@ describe("central de tarefas", () => {
         due_date: "08/12/2026",
       }),
     ).toThrow();
+  });
+});
+
+describe("agenda pessoal com horário e avisos",()=>{
+  const dados={title:"Conferir rastreadores",due_date:"2026-12-26"};
+  it("define 09:00, intervalo 60 minutos e 3 avisos como padrão",()=>{
+    const r=personalTaskSchema.parse(dados);
+    expect(r).toMatchObject({remind_time:"09:00",reminder_interval_minutes:60,reminder_limit:3});
+  });
+  it("aceita hora configurada e intervalo em minutos",()=>{
+    const r=personalTaskSchema.parse({...dados,remind_time:"14:30",reminder_interval_minutes:15,reminder_limit:10});
+    expect(r).toMatchObject({remind_time:"14:30",reminder_interval_minutes:15,reminder_limit:10});
+  });
+  it("rejeita horário inválido e avisos abusivos",()=>{
+    for(const values of [{remind_time:"25:99"},{reminder_interval_minutes:1},{reminder_limit:99}])
+      expect(personalTaskSchema.safeParse({...dados,...values}).success).toBe(false);
   });
 });
