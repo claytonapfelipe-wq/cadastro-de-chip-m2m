@@ -1,5 +1,5 @@
 import { plural } from "@/lib/utils";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { customersFn, customerIdentityFn } from "@/lib/api/customers.functions";
@@ -7,7 +7,7 @@ import { normalizeDocument } from "@/lib/customer-rules";
 import { format, parseISO } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { chipOptionsFn, saveChipFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn, myProfileFn } from "@/lib/api/chips.functions";
+import { chipOptionsFn, saveChipFn, checkChipImeiFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn, myProfileFn } from "@/lib/api/chips.functions";
 import {
   ACTION_LABELS,
   CHIP_LABELS,
@@ -60,6 +60,7 @@ export function ChipFormDialog({
   onSaved: () => void;
 }) {
   const save = useServerFn(saveChipFn);
+  const checkImei = useServerFn(checkChipImeiFn);
   const list=useServerFn(customersFn), identity=useServerFn(customerIdentityFn);
   const [customer,setCustomer]=useState(initial?.client_id??"none");
   const [customerQ,setCustomerQ]=useState("");
@@ -86,10 +87,40 @@ export function ChipFormDialog({
   });
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
+  const [imeiReview,setImeiReview]=useState<Awaited<ReturnType<typeof checkChipImeiFn>>|null>(null);
+  const [imeiApproved,setImeiApproved]=useState(false);
+  const [imeiToCheck,setImeiToCheck]=useState(f.imei.trim());
+  useEffect(()=>{
+    const timer=setTimeout(()=>setImeiToCheck(f.imei.trim()),400);
+    return ()=>clearTimeout(timer);
+  },[f.imei]);
+  const imeiCheck=useQuery({
+    queryKey:["chip-imei-check",imeiToCheck.toLowerCase(),initial?.id],
+    queryFn:()=>checkImei({data:{imei:imeiToCheck,excludeId:initial?.id}}),
+    enabled:imeiToCheck.length>=10,
+    staleTime:0,
+    refetchOnWindowFocus:false,
+  });
+  const showingImeiCheck=imeiToCheck===f.imei.trim() && imeiCheck.isSuccess
+    ? imeiCheck.data : null;
   const mutation = useMutation({
-    mutationFn: (ids: string[]) => {return save({data:{form:{...f,purchase_date:f.purchase_date||null,activation_deadline_override:f.activation_deadline_override||null,activation_date:f.activation_date||null},duplicateIds:ids,...(changed?{holder:{expected:initial?.client_id??null,customer:customer==="none"?null:customer}}:{})}});},
+    mutationFn: ({ids,confirmed}:{ids:string[];confirmed:boolean}) => {
+      return save({data:{
+        form:{...f,purchase_date:f.purchase_date||null,
+          activation_deadline_override:f.activation_deadline_override||null,
+          activation_date:f.activation_date||null},
+        duplicateIds:ids,imeiConfirmed:confirmed,
+        ...(changed?{holder:{expected:initial?.client_id??null,
+          customer:customer==="none"?null:customer}}:{}),
+      }});
+    },
     onSuccess: (r) => {
       if (!r.ok) {
+        if (r.kind==="imei") {
+          setImeiReview(r.conflicts);
+          setDuplicateIds(null);
+          return;
+        }
         setDuplicateIds(r.duplicateIds);
         return;
       }
@@ -99,6 +130,7 @@ export function ChipFormDialog({
     },
     onError: (e) => {
       setDuplicateIds(null);
+      setImeiReview(null);
       setError(e.message);
     },
   });
@@ -151,7 +183,7 @@ export function ChipFormDialog({
             onSubmit={(e) => {
               e.preventDefault();
               setError("");
-              mutation.mutate([]);
+              mutation.mutate({ids:[],confirmed:false});
             }}
             className="space-y-4"
           >
@@ -163,7 +195,40 @@ export function ChipFormDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               {field("msisdn", "Linha (MSISDN)")}
               {field("iccid", "ICCID", true)}
-              {field("imei", "IMEI do rastreador")}
+              <div className="space-y-2">
+                {field("imei", "IMEI do rastreador")}
+                {f.imei.trim().length>=10 && imeiToCheck!==f.imei.trim() && (
+                  <p className="text-xs text-muted-foreground">Conferindo IMEI…</p>
+                )}
+                {f.imei.trim().length>=10 && showingImeiCheck && !showingImeiCheck.unchanged
+                  && showingImeiCheck.total>0 && (
+                  <Alert>
+                    <AlertDescription>
+                      <strong>Atenção: IMEI já utilizado em {showingImeiCheck.total} {showingImeiCheck.total===1?"outro chip":"outros chips"}.</strong>
+                      <div className="mt-2 space-y-1">
+                        {showingImeiCheck.rows.slice(0,5).map(c=>(
+                          <p key={c.id} className="text-xs">
+                            ICCID {c.iccid} · {CHIP_LABELS[c.status as keyof typeof CHIP_LABELS]??c.status}
+                            {c.vinculado_cliente?" · vinculado a cliente":c.vinculado_revendedor?" · vinculado a revendedor":" · sem vínculo"}
+                          </p>
+                        ))}
+                        {showingImeiCheck.total>5&&<p className="text-xs">
+                          E mais {showingImeiCheck.total-5} registro(s).
+                        </p>}
+                      </div>
+                      <p className="mt-2 text-xs">
+                        Confira se é o rastreador correto. Você pode deixar o IMEI em branco
+                        para preencher depois, ou confirmar o uso repetido ao salvar.
+                      </p>
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {imeiCheck.isError && imeiToCheck===f.imei.trim() && f.imei.trim().length>=10 && (
+                  <p className="text-xs text-destructive">
+                    Não foi possível conferir o IMEI agora. Ao salvar, o servidor fará uma nova verificação.
+                  </p>
+                )}
+              </div>
               {field("vehicle_model", "Veículo (marca / modelo)")}
               {field("vehicle_plate", "Placa")}
               <div className="space-y-1.5">
@@ -388,11 +453,40 @@ export function ChipFormDialog({
             <Button
               disabled={mutation.isPending}
               onClick={() => {
-                if (duplicateIds) mutation.mutate(duplicateIds);
+                if (duplicateIds) mutation.mutate({ids:duplicateIds,confirmed:imeiApproved});
               }}
             >
               Confirmar linha repetida
             </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={imeiReview!==null}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>IMEI informado em outro chip</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esse número já aparece em {imeiReview?.total} registro(s).
+              Verifique antes de reutilizar um IMEI que pode pertencer a um cliente ou revendedor.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="max-h-48 space-y-2 overflow-y-auto text-sm">
+            {imeiReview?.rows.map(c=>(
+              <p key={c.id} className="rounded border p-2">
+                ICCID: {c.iccid} · {CHIP_LABELS[c.status as keyof typeof CHIP_LABELS]??c.status}
+                {c.vinculado_cliente?" · cliente vinculado":c.vinculado_revendedor?" · revendedor vinculado":" · sem vínculo"}
+              </p>
+            ))}
+            {(imeiReview?.total??0)>20 && <p>Outros registros foram omitidos desta prévia.</p>}
+          </div>
+          <AlertDialogFooter>
+            <Button variant="outline" disabled={mutation.isPending}
+              onClick={()=>setImeiReview(null)}>Voltar e corrigir IMEI</Button>
+            <Button disabled={mutation.isPending} onClick={()=>{
+              setImeiApproved(true);
+              setImeiReview(null);
+              mutation.mutate({ids:[],confirmed:true});
+            }}>Confirmar IMEI repetido e salvar</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
