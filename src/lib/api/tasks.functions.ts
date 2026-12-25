@@ -139,6 +139,9 @@ export const myPersonalTasksFn = createServerFn({ method: "GET" })
   );
 
 export const personalTaskSchema = z.object({
+  remind_time: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/).default("09:00"),
+  reminder_interval_minutes: z.coerce.number().int().min(15).max(1440).default(60),
+  reminder_limit: z.coerce.number().int().min(1).max(20).default(3),
   title: z.string().trim().min(3, "Descreva a tarefa em pelo menos 3 caracteres.").max(160),
   detail: z.string().trim().max(600).optional(),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -166,6 +169,17 @@ export const updatePersonalTaskFn = createServerFn({ method: "POST" })
         detail: data.detail,
         due_date: data.due_date,
       }),
+    ),
+  );
+
+/** Conclui lembrete pessoal, mantendo o histórico e gerando a próxima recorrência. */
+export const completePersonalTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: {id:string}) => z.object({id:z.string().uuid()}).parse(i))
+  .handler(({data,context}) =>
+    safeOperation(async () =>
+      (await import("./tasks.server")).setTaskStatus(context.supabase,context.userId,
+        data.id,"concluida"),
     ),
   );
 
