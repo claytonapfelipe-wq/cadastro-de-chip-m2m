@@ -11,7 +11,7 @@
  * era aceito pelo Firebase (o servidor recebia "sucesso"), mas o aviso nunca
  * aparecia no aparelho — era o sintoma de "ativou e não chega nada".
  */
-const CACHE = "carblock-static-v4";
+const CACHE = "carblock-static-v5";
 const ESTATICOS = [
   "/manifest.webmanifest",
   "/icon-192.png",

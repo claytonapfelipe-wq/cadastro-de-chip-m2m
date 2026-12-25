@@ -167,7 +167,7 @@ export function BotaoInstalar({ compacto = false }: { compacto?: boolean }) {
                       4
                     </span>
                     <span>
-                      Confirme em <strong>Adicionar</strong>. O ícone do CarBlock aparece na tela
+                      Confirme em <strong>Adicionar</strong>. O ícone do Chip Carblock aparece na tela
                       inicial — sempre abra por ele.
                     </span>
                   </li>
@@ -195,12 +195,12 @@ export function BotaoInstalar({ compacto = false }: { compacto?: boolean }) {
                     <span>
                       <strong>Computador (Chrome/Edge):</strong> o ícone de instalar aparece no fim
                       da barra de endereço, ou menu <strong>⋮</strong> ›{" "}
-                      <strong>Instalar CarBlock Chips M2M</strong>.
+                      <strong>Instalar Chip Carblock</strong>.
                     </span>
                   </li>
                 </ul>
                 <p className="rounded-lg bg-accent p-2 text-xs">
-                  Depois de instalar, o CarBlock abre numa janela própria, sem a barra do navegador.
+                  Depois de instalar, o Chip Carblock abre numa janela própria, sem a barra do navegador.
                 </p>
               </div>
             )}

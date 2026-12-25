@@ -1,7 +1,7 @@
 {
   "id": "/?app=carblock",
-  "name": "CarBlock Chips M2M",
-  "short_name": "CarBlock",
+  "name": "Chip Carblock",
+  "short_name": "Chip Carblock",
   "description": "Sistema interno de controle de chips M2M da CarBlock Rastreadores.",
   "start_url": "/painel",
   "scope": "/",

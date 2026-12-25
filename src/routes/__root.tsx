@@ -93,8 +93,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "apple-mobile-web-app-title", content: "CarBlock" },
-      { name: "application-name", content: "CarBlock Chips M2M" },
+      { name: "apple-mobile-web-app-title", content: "Chip Carblock" },
+      { name: "application-name", content: "Chip Carblock" },
     ],
     links: [
       {
