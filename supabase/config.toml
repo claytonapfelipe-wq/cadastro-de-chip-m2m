@@ -1,1 +1,4 @@
 project_id = "zebkdaihkkcjikndaduo"
+[functions.reminder-push]
+# A função valida e consome um ticket de uso único antes de acessar o Firebase.
+verify_jwt = false
