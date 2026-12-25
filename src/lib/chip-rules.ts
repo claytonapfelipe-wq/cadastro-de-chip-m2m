@@ -166,7 +166,7 @@ export const chipFormSchema = z
   .strict()
   .refine((v) => !v.id || !!v.revision, "Atualize o registro antes de editar.");
 export const chipSaveSchema = z
-  .object({ form: chipFormSchema, holder: z.object({expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS).optional()}).optional(), duplicateIds: z.array(z.string().uuid()).max(1000).default([]) })
+  .object({ form: chipFormSchema, holder: z.object({expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS).optional()}).optional(), duplicateIds: z.array(z.string().uuid()).max(1000).default([]), imeiConfirmed: z.boolean().default(false) })
   .strict();
 export const chipActionSchema = z
   .object({

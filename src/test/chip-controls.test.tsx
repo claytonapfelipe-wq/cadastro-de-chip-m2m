@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChipRow } from "@/lib/chip-rules";
-const mocks = vi.hoisted(() => ({ save: vi.fn(), action: vi.fn(), assign: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), imeiCheck: vi.fn(), action: vi.fn(), assign: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
 vi.mock("@/lib/api/chips.functions", () => ({
   saveChipFn: mocks.save,
+  checkChipImeiFn: mocks.imeiCheck,
   chipActionFn: mocks.action,
   chipOptionsFn: vi.fn(),
   chipHistoryFn: vi.fn(),
@@ -52,11 +53,28 @@ function mount(ui: React.ReactNode) {
 }
 beforeEach(() => {
   mocks.save.mockReset();
+  mocks.imeiCheck.mockReset();
+  mocks.imeiCheck.mockResolvedValue({total:0,unchanged:true,rows:[]});
   mocks.action.mockReset();
   mocks.assign.mockReset();
 });
 afterEach(cleanup);
 describe("controles de chips — confirmações e payload operacional", () => {
+  it("IMEI repetido requer confirmação antes de gravar",async()=>{
+    const conflict={id:"44444444-4444-4444-8444-444444444444",iccid:"89550531120043334483",imei:"864893030083235",status:"ativo",vinculado_cliente:true,vinculado_revendedor:false};
+    mocks.save
+      .mockResolvedValueOnce({ok:false,kind:"imei",conflicts:{total:1,unchanged:false,rows:[conflict]}})
+      .mockResolvedValueOnce({ok:true,id:chip.id});
+    const saved=vi.fn();
+    mount(<ChipFormDialog initial={chip} options={options} onClose={vi.fn()} onSaved={saved}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Salvar chip"}));
+    await screen.findByRole("button",{name:"Confirmar IMEI repetido e salvar"});
+    expect(saved).not.toHaveBeenCalled();
+    expect(mocks.save.mock.calls[0]?.[0].data.imeiConfirmed).toBe(false);
+    fireEvent.click(screen.getByRole("button",{name:"Confirmar IMEI repetido e salvar"}));
+    await waitFor(()=>expect(saved).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[1]?.[0].data.imeiConfirmed).toBe(true);
+  });
   it("linha repetida exige confirmação explícita dos IDs retornados", async () => {
     const other = "44444444-4444-4444-8444-444444444444";
     mocks.save
