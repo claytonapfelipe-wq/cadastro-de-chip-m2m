@@ -133,6 +133,10 @@ export async function myPersonalTasks(caller: DB, incluirConcluidas = false) {
     repeat_kind: "uma_vez" | "semanal" | "mensal" | null;
     repeat_weekday: number | null;
     repeat_day: number | null;
+    remind_time: string | null;
+    reminder_interval_minutes: number;
+    reminder_limit: number;
+    reminders_sent: number;
     done_note: string | null;
     atrasada: boolean;
   }[];
@@ -147,6 +151,9 @@ export async function createPersonalTask(
     repeat?: "uma_vez" | "semanal" | "mensal" | undefined;
     weekday?: number | undefined;
     month_day?: number | undefined;
+    remind_time?: string | undefined;
+    reminder_interval_minutes?: number | undefined;
+    reminder_limit?: number | undefined;
   },
 ) {
   const { data, error } = await caller.rpc("create_personal_task" as never, {

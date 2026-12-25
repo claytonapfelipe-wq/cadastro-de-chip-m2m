@@ -163,6 +163,8 @@ export function useAvisosEmTempoReal(): void {
             void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
             void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
             void qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
+            void qc.invalidateQueries({ queryKey: ["agenda-pessoal"] });
+            void qc.invalidateQueries({ queryKey: ["tarefas"] });
             void qc.invalidateQueries({ queryKey: ["stock-board"] });
             void qc.invalidateQueries({ queryKey: ["stock-requests"] });
             void qc.invalidateQueries({ queryKey: ["dashboard"] });
