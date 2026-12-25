@@ -1,3 +1,4 @@
+import { AgendaDefaults, readDefaults } from "@/components/app/AgendaDefaults";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -71,6 +72,7 @@ const REPETIR: Record<string, string> = {
 };
 
 export function Agenda() {
+  const { me } = Route.useRouteContext();
   const qc = useQueryClient();
   const listar = useServerFn(myPersonalTasksFn);
   const criar = useServerFn(createPersonalTaskFn);
@@ -101,13 +103,13 @@ export function Agenda() {
   });
 
   const q = useQuery({
-    queryKey: ["agenda-pessoal", verConcluidas],
+    queryKey: ["agenda-pessoal", me.id, verConcluidas],
     queryFn: () => listar({ data: { incluirConcluidas: verConcluidas } }),
     refetchInterval: 60_000,
   });
 
   const h = useQuery({
-    queryKey: ["agenda-historico", historicoId],
+    queryKey: ["agenda-historico", me.id, historicoId],
     queryFn: () => historico({ data: { id: historicoId! } }),
     enabled: historicoId !== null,
     retry: false,
@@ -179,12 +181,14 @@ export function Agenda() {
         <Button onClick={() => {
           setEdicao(null); setErro(null); setJustificativa("");
           setF({ title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1",
-            remind_time: "09:00", reminder_interval_minutes: "60", reminder_limit: "3" });
+            ...readDefaults(me.id) });
           setAberto(true);
         }}>
           <Plus className="mr-1.5 h-4 w-4" /> Novo lembrete
         </Button>
       </div>
+
+      <AgendaDefaults key={me.id} id={me.id} />
 
       {erro && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -266,6 +270,11 @@ export function Agenda() {
                       </Badge>
                     )}
                   </div>
+                  {t.status === "pendente" && t.reminder_limit > 0 && t.reminders_sent >= t.reminder_limit && (
+                    <p className="mt-1 text-sm font-medium text-destructive">
+                      Limite de avisos atingido. Reagende ou conclua o lembrete.
+                    </p>
+                  )}
                   {t.detail && <p className="mt-0.5 text-sm text-muted-foreground">{t.detail}</p>}
                   <p className="mt-1 text-xs text-muted-foreground">
                     para {formatLocalDate(t.due_date)}
