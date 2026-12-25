@@ -98,7 +98,7 @@ export function ChipFormDialog({
   },[f.imei]);
   const imeiCheck=useQuery({
     queryKey:["chip-imei-check",imeiToCheck.toLowerCase(),initial?.id],
-    queryFn:()=>checkImei({data:{imei:imeiToCheck,excludeId:initial?.id}}),
+    queryFn:()=>checkImei({data:{imei:imeiToCheck,...(initial?.id?{excludeId:initial.id}:{})}}),
     enabled:imeiToCheck.length>=10,
     staleTime:0,
     refetchOnWindowFocus:false,
