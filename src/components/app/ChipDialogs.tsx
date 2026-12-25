@@ -91,6 +91,8 @@ export function ChipFormDialog({
   const [imeiApproved,setImeiApproved]=useState(false);
   const [imeiToCheck,setImeiToCheck]=useState(f.imei.trim());
   useEffect(()=>{
+    // Qualquer alteração de IMEI exige nova verificação e confirmação.
+    setImeiApproved(false);
     const timer=setTimeout(()=>setImeiToCheck(f.imei.trim()),400);
     return ()=>clearTimeout(timer);
   },[f.imei]);
