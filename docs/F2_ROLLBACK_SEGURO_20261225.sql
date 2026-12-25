@@ -1,0 +1,11 @@
+-- Recuperação controlada da Fase 2A.
+-- Código original dos módulos guardado pelo commit inicial da branch.
+-- Definições SQL originais: F2_FUNCOES_ORIGINAIS_20261225.sql,
+-- F2_FUNCAO_SAVE_TASK_ORIGINAL.sql, F2_FUNCOES_OPERACAO_ORIGINAIS.sql,
+-- F2_FUNCAO_LISTAR_AVISOS_ORIGINAL.sql.
+-- O roteiro abaixo para a rotina nova, sem apagar históricos nem avisos.
+-- Evite restaurar políticas antigas: isso reabriria acesso a lembretes privados.
+SELECT cron.unschedule('carblock_lembretes_pessoais_minuto');
+-- Não apagar colunas de lembretes, a tabela privada nem os registros gerados.
+-- Reversão de funções requer revisão do estado atual e backup completo do banco.
+-- Rollback destrutivo completo NÃO executado nem homologado.
