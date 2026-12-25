@@ -31,6 +31,23 @@ export const chipOptionsFn = createServerFn({ method: "GET" })
   .handler(({ context }) =>
     run(async () => (await import("./chips.server")).chipOptions(context.supabase, context.userId)),
   );
+/** Confere IMEI em outros chips sem bloquear reutilizações legítimas. */
+export const checkChipImeiFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { imei: string; excludeId?: string }) =>
+    z.object({
+      imei: z.string().trim().max(32),
+      excludeId: z.string().uuid().optional(),
+    }).parse(input),
+  )
+  .handler(({ data, context }) =>
+    run(async () =>
+      (await import("./chips.server")).checkChipImei(
+        context.supabase, context.userId, data.imei, data.excludeId ?? null,
+      ),
+    ),
+  );
+
 export const saveChipFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: z.input<typeof chipSaveSchema>) => i)
