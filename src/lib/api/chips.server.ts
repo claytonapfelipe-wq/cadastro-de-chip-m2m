@@ -64,9 +64,37 @@ export async function chipOptions(caller: DB, userId: string) {
     carriers,
   };
 }
+export type ChipImeiConflict = {
+  id: string;
+  iccid: string;
+  imei: string;
+  status: string;
+  vinculado_cliente: boolean;
+  vinculado_revendedor: boolean;
+};
+export type ChipImeiCheck = {
+  total: number;
+  unchanged: boolean;
+  rows: ChipImeiConflict[];
+};
+/** A busca é validada no banco, sem expor dados pessoais de clientes. */
+export async function checkChipImei(caller: DB,userId:string,imei:string,excludeId:string|null):Promise<ChipImeiCheck>{
+  await requireActiveUser(caller,userId);
+  const r=await caller.rpc("check_chip_imei_conflicts" as never,{
+    p_imei:imei,p_exclude_id:excludeId,
+  } as never);
+  if(r.error) fail(r.error);
+  return r.data as unknown as ChipImeiCheck;
+}
 export async function saveChip(caller: DB, userId: string, raw: z.input<typeof chipSaveSchema>) {
   await requireActiveUser(caller, userId);
-  const { form, duplicateIds, holder } = chipSaveSchema.parse(raw);
+  const { form, duplicateIds, holder, imeiConfirmed } = chipSaveSchema.parse(raw);
+  if (form.imei?.trim()) {
+    const check=await checkChipImei(caller,userId,form.imei,form.id??null);
+    if (!check.unchanged && check.total>0 && !imeiConfirmed) {
+      return { ok:false as const,kind:"imei" as const,conflicts:check };
+    }
+  }
   const r = holder ? await caller.rpc("save_chip_with_holder" as never, {p_data:form,p_duplicate_ids:duplicateIds,p_expected:holder.expected,p_customer:holder.customer,p_reason:holder.reason??null} as never) : await caller.rpc("save_chip", { p_data: form, p_duplicate_ids: duplicateIds });
   if (r.error?.code === "P0001") {
     let ids: string[] = [];
@@ -76,7 +104,7 @@ export async function saveChip(caller: DB, userId: string, raw: z.input<typeof c
     } catch {
       /* handled as an error below */
     }
-    if (ids.length) return { ok: false as const, duplicateIds: ids, message: r.error.message };
+    if (ids.length) return { ok: false as const,kind:"linha" as const, duplicateIds: ids, message: r.error.message };
   }
   if (r.error) fail(r.error);
   return { ok: true as const, id: r.data as string };
