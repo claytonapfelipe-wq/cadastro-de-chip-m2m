@@ -49,6 +49,7 @@ export async function customerActive(
 export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmentSchema>) {
   await requireActiveUser(c, u);
   const d = assignmentSchema.parse(raw);
+  const sale = parseMoney(d.sale);
   const r = await c.rpc("assign_chip", {
     p_chip: d.chip,
     p_revision: d.revision,
@@ -57,8 +58,8 @@ export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmen
     p_model: d.model,
     p_plate: d.plate,
     p_confirm: d.confirm,
-    p_imei: d.imei ?? null,
-    p_sale_cents: parseMoney(d.sale) === "invalido" ? null : parseMoney(d.sale),
+    ...(d.imei != null ? { p_imei: d.imei } : {}),
+    ...(typeof sale === "number" ? { p_sale_cents: sale } : {}),
   });
   if (r.error) operationError(r.error);
   return { ok: true };

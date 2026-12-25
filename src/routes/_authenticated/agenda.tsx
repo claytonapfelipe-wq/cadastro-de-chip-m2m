@@ -11,6 +11,8 @@ import {
   XCircle,
   BellRing,
   NotebookPen,
+  Pencil,
+  History,
 } from "lucide-react";
 import {
   myPersonalTasksFn,
@@ -18,6 +20,9 @@ import {
   deletePersonalTaskFn,
   completePersonalTaskFn,
   personalTaskSchema,
+  personalTaskEditSchema,
+  updatePersonalTaskFn,
+  personalTaskHistoryFn,
 } from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -40,6 +45,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { formatDateTimeBR } from "@/lib/datetime";
 import { formatLocalDate } from "@/lib/chip-rules";
 
 export const Route = createFileRoute("/_authenticated/agenda")({
@@ -47,6 +53,10 @@ export const Route = createFileRoute("/_authenticated/agenda")({
     meta: [
       { title: "Minha agenda | CarBlock" },
       { name: "description", content: "Lembretes e rotinas pessoais de cada colaborador." },
+      { property: "og:title", content: "Minha agenda | CarBlock" },
+      { property: "og:description", content: "Lembretes e histórico privados da sua agenda." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Agenda,
@@ -66,6 +76,11 @@ export function Agenda() {
   const criar = useServerFn(createPersonalTaskFn);
   const cancelar = useServerFn(deletePersonalTaskFn);
   const concluir = useServerFn(completePersonalTaskFn);
+  const editar = useServerFn(updatePersonalTaskFn);
+  const historico = useServerFn(personalTaskHistoryFn);
+  const [edicao, setEdicao] = useState<{ id: string; revision: number } | null>(null);
+  const [justificativa, setJustificativa] = useState("");
+  const [historicoId, setHistoricoId] = useState<string | null>(null);
 
   const [aberto, setAberto] = useState(false);
   const [verConcluidas, setVerConcluidas] = useState(false);
@@ -91,22 +106,39 @@ export function Agenda() {
     refetchInterval: 60_000,
   });
 
-  const recarregar = () => qc.invalidateQueries({ queryKey: ["agenda-pessoal"] });
+  const h = useQuery({
+    queryKey: ["agenda-historico", historicoId],
+    queryFn: () => historico({ data: { id: historicoId! } }),
+    enabled: historicoId !== null,
+    retry: false,
+  });
+  const recarregar = () => {
+    void qc.invalidateQueries({ queryKey: ["agenda-pessoal"] });
+    void qc.invalidateQueries({ queryKey: ["agenda-historico"] });
+  };
+  const dadosFormulario = () => ({
+    title: f.title, detail: f.detail, due_date: f.due_date, repeat: f.repeat,
+    weekday: f.repeat === "semanal" ? Number(f.weekday) : undefined,
+    month_day: f.repeat === "mensal" ? Number(f.month_day) : undefined,
+    remind_time: f.remind_time,
+    reminder_interval_minutes: Number(f.reminder_interval_minutes),
+    reminder_limit: Number(f.reminder_limit),
+  });
+  const mEditar = useMutation({
+    mutationFn: () => {
+      if (!edicao) throw new Error("Abra o lembrete novamente.");
+      return editar({ data: personalTaskEditSchema.parse({
+        ...dadosFormulario(), id: edicao.id, expected_revision: edicao.revision, reason: justificativa,
+      }) });
+    },
+    onSuccess: () => { recarregar(); setAberto(false); setEdicao(null); setErro(null); },
+    onError: (e: Error) => setErro(e.message),
+  });
 
   const mCriar = useMutation({
     mutationFn: () =>
       criar({
-        data: personalTaskSchema.parse({
-          title: f.title,
-          detail: f.detail || undefined,
-          due_date: f.due_date,
-          repeat: f.repeat,
-          weekday: f.repeat === "semanal" ? Number(f.weekday) : undefined,
-          month_day: f.repeat === "mensal" ? Number(f.month_day) : undefined,
-          remind_time: f.remind_time,
-          reminder_interval_minutes: Number(f.reminder_interval_minutes),
-          reminder_limit: Number(f.reminder_limit),
-        }),
+        data: personalTaskSchema.parse(dadosFormulario()),
       }),
     onSuccess: () => {
       recarregar();
@@ -144,7 +176,12 @@ export function Agenda() {
             Seus lembretes e rotinas. Só você vê. Os avisos aparecem no sininho do sistema no horário programado.
           </p>
         </div>
-        <Button onClick={() => setAberto(true)}>
+        <Button onClick={() => {
+          setEdicao(null); setErro(null); setJustificativa("");
+          setF({ title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1",
+            remind_time: "09:00", reminder_interval_minutes: "60", reminder_limit: "3" });
+          setAberto(true);
+        }}>
           <Plus className="mr-1.5 h-4 w-4" /> Novo lembrete
         </Button>
       </div>
@@ -177,7 +214,7 @@ export function Agenda() {
 
       <div className="flex items-center gap-3">
         <Button variant="outline" size="sm" onClick={() => setVerConcluidas((v) => !v)}>
-          {verConcluidas ? "Mostrar só em aberto" : "Mostrar também as concluídas"}
+          {verConcluidas ? "Mostrar só em aberto" : "Mostrar concluídos e cancelados"}
         </Button>
       </div>
 
@@ -202,7 +239,7 @@ export function Agenda() {
         <div className="space-y-2">
           {linhas.map((t) => (
             <Card key={t.id} className={t.atrasada ? "border-destructive/40" : ""}>
-              <CardContent className="flex flex-wrap items-center gap-3 p-4">
+              <CardContent className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-4 sm:flex sm:flex-wrap">
                 <span className="rounded-xl bg-accent p-2">
                   {t.repeat_kind && t.repeat_kind !== "uma_vez" ? (
                     <Repeat className="h-4 w-4 text-primary" />
@@ -212,7 +249,7 @@ export function Agenda() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{t.title}</span>
+                    <span className="break-words font-semibold">{t.title}</span>
                     {t.repeat_kind && t.repeat_kind !== "uma_vez" && (
                       <Badge variant="secondary">
                         {REPETIR[t.repeat_kind]}
@@ -237,17 +274,34 @@ export function Agenda() {
                     {t.status==="pendente"&&t.remind_time ? " · "+t.reminders_sent+"/"+t.reminder_limit+" aviso(s) enviado(s)" : ""}
                   </p>
                 </div>
-                {t.status === "pendente" && (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" title="Cancelar, preservando o histórico"
+                <div className="col-span-2 flex flex-wrap gap-2 sm:ml-auto">
+                  <Button size="sm" variant="outline" onClick={() => setHistoricoId(t.id)}
+                    aria-label={"Histórico de " + t.title}>
+                    <History className="mr-1.5 h-4 w-4" /> Histórico
+                  </Button>
+                {t.status === "pendente" && (<>
+                    <Button size="sm" variant="outline" disabled={!t.personal_revision}
+                      title={!t.personal_revision ? "Aplique a migração Fase 2B para habilitar edição." : "Editar ou reagendar"}
+                      onClick={() => {
+                        if (!t.personal_revision) return;
+                        setEdicao({ id: t.id, revision: t.personal_revision }); setJustificativa(""); setErro(null);
+                        setF({ title: t.title, detail: t.detail ?? "", due_date: t.due_date,
+                          repeat: t.repeat_kind ?? "uma_vez", weekday: String(t.repeat_weekday ?? 1),
+                          month_day: String(t.repeat_day ?? 1), remind_time: t.remind_time?.slice(0,5) ?? "09:00",
+                          reminder_interval_minutes: String(t.reminder_interval_minutes), reminder_limit: String(t.reminder_limit) });
+                        setAberto(true);
+                      }}>
+                      <Pencil className="mr-1.5 h-4 w-4" /> Editar / Reagendar
+                    </Button>
+                    <Button size="sm" variant="ghost" title="Cancelar, preservando o histórico" aria-label={"Cancelar lembrete " + t.title}
                       onClick={() => mCancelar.mutate(t.id)} disabled={mCancelar.isPending}>
                       <XCircle className="h-4 w-4" />
                     </Button>
                     <Button size="sm" onClick={() => mConcluir.mutate(t.id)} disabled={mConcluir.isPending}>
                       <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
                     </Button>
-                  </div>
-                )}
+                </>)}
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -255,11 +309,11 @@ export function Agenda() {
       )}
 
       <Dialog open={aberto} onOpenChange={setAberto}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Novo lembrete</DialogTitle>
+            <DialogTitle>{edicao ? "Editar / Reagendar lembrete" : "Novo lembrete"}</DialogTitle>
             <DialogDescription>
-              Só você vê. A tarefa recorrente será renovada quando você concluir.
+              Só você vê. Horários de São Paulo. A tarefa recorrente será renovada quando você concluir.
             </DialogDescription>
           </DialogHeader>
 
@@ -282,12 +336,12 @@ export function Agenda() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Repetir</Label>
+              <Label htmlFor="a-repeat">Repetir</Label>
               <Select
                 value={f.repeat}
                 onValueChange={(v) => setF({ ...f, repeat: v as typeof f.repeat })}
               >
-                <SelectTrigger>
+                <SelectTrigger id="a-repeat">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -298,14 +352,14 @@ export function Agenda() {
               </Select>
             </div>
 
-            {f.repeat === "uma_vez" && (
+            {(edicao || f.repeat === "uma_vez") && (
               <div className="space-y-1.5">
                 <Label htmlFor="a-date">Data</Label>
                 <Input
                   id="a-date"
                   type="date"
                   value={f.due_date}
-                  min={hoje}
+                  min={edicao ? undefined : hoje}
                   onChange={(e) => setF({ ...f, due_date: e.target.value })}
                 />
               </div>
@@ -313,9 +367,9 @@ export function Agenda() {
 
             {f.repeat === "semanal" && (
               <div className="space-y-1.5">
-                <Label>Dia da semana</Label>
+                <Label htmlFor="a-weekday">Dia da semana</Label>
                 <Select value={f.weekday} onValueChange={(v) => setF({ ...f, weekday: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger id="a-weekday">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -331,9 +385,9 @@ export function Agenda() {
 
             {f.repeat === "mensal" && (
               <div className="space-y-1.5">
-                <Label>Dia do mês</Label>
+                <Label htmlFor="a-monthday">Dia do mês</Label>
                 <Select value={f.month_day} onValueChange={(v) => setF({ ...f, month_day: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger id="a-monthday">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -357,20 +411,20 @@ export function Agenda() {
                   onChange={e=>setF({...f,remind_time:e.target.value})}/>
               </div>
               <div className="space-y-1.5">
-                <Label>Reavisar a cada</Label>
+                <Label htmlFor="a-interval">Reavisar a cada</Label>
                 <Select value={f.reminder_interval_minutes} onValueChange={v=>setF({...f,reminder_interval_minutes:v})}>
-                  <SelectTrigger><SelectValue/></SelectTrigger>
+                  <SelectTrigger id="a-interval"><SelectValue/></SelectTrigger>
                   <SelectContent>
-                    {[15,30,60,120,240,1440].map(min=><SelectItem key={min} value={String(min)}>{min===1440?"24 horas":min+" min"}</SelectItem>)}
+                    {Array.from(new Set([15,30,60,120,240,1440,Number(f.reminder_interval_minutes)])).sort((a,b)=>a-b).map(min=><SelectItem key={min} value={String(min)}>{min===1440?"24 horas":min+" min"}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Quantidade de avisos</Label>
+                <Label htmlFor="a-limit">Quantidade de avisos</Label>
                 <Select value={f.reminder_limit} onValueChange={v=>setF({...f,reminder_limit:v})}>
-                  <SelectTrigger><SelectValue/></SelectTrigger>
+                  <SelectTrigger id="a-limit"><SelectValue/></SelectTrigger>
                   <SelectContent>
-                    {[1,2,3,5,10,20].map(n=><SelectItem key={n} value={String(n)}>{n} aviso(s)</SelectItem>)}
+                    {Array.from(new Set([1,2,3,5,10,20,Number(f.reminder_limit)])).sort((a,b)=>a-b).map(n=><SelectItem key={n} value={String(n)}>{n} aviso(s)</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -378,7 +432,13 @@ export function Agenda() {
             <p className="text-xs text-muted-foreground">
               Os avisos são internos, no sininho. A tarefa fica no histórico até ser concluída ou cancelada.
             </p>
-            {erro && <p className="text-sm text-destructive">{erro}</p>}
+            {edicao && <div className="space-y-1.5">
+              <Label htmlFor="a-reason">Justificativa da alteração (obrigatória)</Label>
+              <Input id="a-reason" value={justificativa} maxLength={600} required
+                onChange={e => setJustificativa(e.target.value)} />
+              <p className="text-xs text-muted-foreground">Somente mudanças na data, hora ou repetição reiniciam os avisos enviados.</p>
+            </div>}
+            {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           </div>
 
           <DialogFooter>
@@ -386,14 +446,53 @@ export function Agenda() {
               Cancelar
             </Button>
             <Button
-              onClick={() => mCriar.mutate()}
-              disabled={mCriar.isPending || f.title.trim().length < 3}
+              onClick={() => edicao ? mEditar.mutate() : mCriar.mutate()}
+              disabled={mCriar.isPending || mEditar.isPending || f.title.trim().length < 3 || (!!edicao && !justificativa.trim())}
             >
-              {mCriar.isPending ? "Salvando…" : "Salvar"}
+              {mCriar.isPending || mEditar.isPending ? "Salvando…" : edicao ? "Salvar alterações" : "Salvar"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={historicoId !== null} onOpenChange={v => { if (!v) setHistoricoId(null); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Histórico privado do lembrete</DialogTitle>
+            <DialogDescription>Somente você pode consultar. Datas e horários de São Paulo.</DialogDescription>
+          </DialogHeader>
+          {h.isPending ? <Spinner label="Carregando histórico…" /> : h.isError ?
+            <p role="alert">Não foi possível carregar o histórico. Verifique se a migração Fase 2B foi aplicada.
+              <Button variant="outline" onClick={() => h.refetch()}>Tentar novamente</Button></p> :
+            !h.data?.length ? <p>Nenhuma alteração registrada desde a Fase 2B. Registros anteriores não foram reconstruídos.</p> :
+            <ol className="space-y-4">{h.data.map(e => <li key={e.id} className="rounded-lg border p-3">
+              <p className="font-semibold">{ACOES[e.action] ?? e.action}</p>
+              <p className="text-xs text-muted-foreground">{e.actor_name} · {formatDateTimeBR(e.created_at)}</p>
+              {e.reason && <p className="mt-2 break-words text-sm">Justificativa: {e.reason}</p>}
+              <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+                <Snapshot titulo="Antes" dados={e.before_data} />
+                <Snapshot titulo="Depois" dados={e.after_data} />
+              </div>
+            </li>)}</ol>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+
+const ACOES: Record<string,string> = { criado: "Criado", editado: "Editado", reagendado: "Reagendado", concluido: "Concluído", cancelado: "Cancelado", reaberto: "Reaberto" };
+function Snapshot({ titulo, dados }: { titulo: string; dados: Record<string, unknown> | null }) {
+  const text = (key: string) => dados?.[key] == null ? "—" : String(dados[key]);
+  return <section className="min-w-0 rounded-md bg-muted/40 p-2 text-sm">
+    <h3 className="font-semibold">{titulo}</h3>
+    {!dados ? <p>Não havia lembrete.</p> : <dl className="space-y-1 break-words">
+      <div><dt className="text-muted-foreground">Título</dt><dd>{text("title")}</dd></div>
+      <div><dt className="text-muted-foreground">Anotação</dt><dd className="whitespace-pre-wrap">{text("detail")}</dd></div>
+      <div><dt className="text-muted-foreground">Data e hora</dt><dd>{formatLocalDate(text("due_date"))} às {text("remind_time").slice(0,5)}</dd></div>
+      <div><dt className="text-muted-foreground">Repetição</dt><dd>{REPETIR[text("repeat_kind")] ?? "—"}{text("repeat_kind") === "semanal" ? " · " + DIAS[Number(text("repeat_weekday"))] : text("repeat_kind") === "mensal" ? " · dia " + text("repeat_day") : ""}</dd></div>
+      <div><dt className="text-muted-foreground">Avisos</dt><dd>A cada {text("reminder_interval_minutes")} min · limite {text("reminder_limit")} · enviados {text("reminders_sent")}</dd></div>
+      <div><dt className="text-muted-foreground">Situação</dt><dd>{{ pendente: "Pendente", concluida: "Concluído", cancelada: "Cancelado" }[text("status")] ?? text("status")}</dd></div>
+      <div><dt className="text-muted-foreground">Próximo aviso</dt><dd>{formatDateTimeBR(typeof dados["next_reminder_at"] === "string" ? dados["next_reminder_at"] : null)}</dd></div>
+    </dl>}
+  </section>;
 }

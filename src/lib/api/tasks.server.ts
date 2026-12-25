@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { AppError } from "./core.server";
 
 type DB = SupabaseClient<Database>;
@@ -137,6 +137,7 @@ export async function myPersonalTasks(caller: DB, incluirConcluidas = false) {
     reminder_interval_minutes: number;
     reminder_limit: number;
     reminders_sent: number;
+    personal_revision?: number;
     done_note: string | null;
     atrasada: boolean;
   }[];
@@ -166,13 +167,24 @@ export async function createPersonalTask(
 export async function updatePersonalTask(
   caller: DB,
   id: string,
-  payload: { title?: string | undefined; detail?: string | undefined; due_date?: string | undefined },
+  payload: Omit<import("zod").z.output<typeof import("./tasks.functions").personalTaskEditSchema>, "id">,
 ) {
   const { error } = await caller.rpc("update_personal_task" as never, {
     p_id: id,
     p_payload: payload,
   } as never);
   if (error) fail(error);
+}
+
+export type PersonalTaskHistoryEntry = {
+  id: string; action: string; actor_name: string; created_at: string; reason: string | null;
+  before_data: Record<string, Json> | null; after_data: Record<string, Json>;
+};
+
+export async function personalTaskHistory(caller: DB, id: string) {
+  const { data, error } = await caller.rpc("personal_task_history_list" as never, { p_id: id } as never);
+  if (error) fail(error);
+  return data as unknown as PersonalTaskHistoryEntry[];
 }
 
 export async function deletePersonalTask(caller: DB, id: string) {

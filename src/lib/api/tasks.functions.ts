@@ -159,18 +159,38 @@ export const createPersonalTaskFn = createServerFn({ method: "POST" })
     ),
   );
 
+export const personalTaskEditSchema = personalTaskSchema.extend({
+  id: z.string().uuid(),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data."),
+  reason: z.string().trim().min(1, "Informe a justificativa.").max(600),
+  expected_revision: z.number().int().positive(),
+}).strict().superRefine((data, ctx) => {
+  if (data.repeat === "semanal" && data.weekday === undefined)
+    ctx.addIssue({ code: "custom", path: ["weekday"], message: "Escolha o dia da semana." });
+  if (data.repeat === "mensal" && data.month_day === undefined)
+    ctx.addIssue({ code: "custom", path: ["month_day"], message: "Escolha o dia do mês." });
+  const [year, month, day] = data.due_date.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 0, (month ?? 0) - 1, day));
+  if (date.toISOString().slice(0, 10) !== data.due_date)
+    ctx.addIssue({ code: "custom", path: ["due_date"], message: "Informe uma data válida." });
+});
+
 export const updatePersonalTaskFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string; title?: string; detail?: string; due_date?: string }) => i)
-  .handler(({ data, context }) =>
-    safeOperation(async () =>
-      (await import("./tasks.server")).updatePersonalTask(context.supabase, data.id, {
-        title: data.title,
-        detail: data.detail,
-        due_date: data.due_date,
-      }),
-    ),
-  );
+  .inputValidator((i: z.input<typeof personalTaskEditSchema>) => personalTaskEditSchema.parse(i))
+  .handler(({ data, context }) => {
+    const { id, ...payload } = data;
+    return safeOperation(async () =>
+      (await import("./tasks.server")).updatePersonalTask(context.supabase, id, payload),
+    );
+  });
+
+export const personalTaskHistoryFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof taskIdSchema>) => taskIdSchema.parse(i))
+  .handler(({ data, context }) => safeOperation(async () =>
+    (await import("./tasks.server")).personalTaskHistory(context.supabase, data.id),
+  ));
 
 /** Conclui lembrete pessoal, mantendo o histórico e gerando a próxima recorrência. */
 export const completePersonalTaskFn = createServerFn({ method: "POST" })

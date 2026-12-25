@@ -13,3 +13,8 @@
 - [ ] Verificar visualmente importação/exportação autenticadas: bloqueado pela indisponibilidade de sessão; não solicitar credenciais.
 - [x] Banco correto confirmado pelo proprietário: `zebkdaihkkcjikndaduo`; conexão e 20 migrations originais verificadas, sem criar outro banco. Migração 21 revoga chamada pública da rotina interna de RLS.
 - [x] Relatar primeira versão e limitações sem publicar.
+# Fase 2B — agenda privada (base 7e9e779 preservada)
+- [ ] Preparar SQL aditivo offline e testes locais de dono, RLS, bypass, concorrência e histórico imutável.
+- [ ] Reutilizar formulário 2A para editar/reagendar pendentes e mostrar histórico privado de todos os estados.
+- [ ] Executar testes, build e typecheck; salvar commit sem publicar ou executar SQL externo.
+- [ ] Aplicação da migração e validação no Supabase externo: a cargo do proprietário.
