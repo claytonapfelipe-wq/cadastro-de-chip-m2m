@@ -38,8 +38,8 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
       await ativarNotificacoes();
       setEstado("ligado");
       qc.invalidateQueries({ queryKey: ["dispositivos"] });
-      // Prova na hora: dispara um aviso de teste para este aparelho.
-      setTeste("Enviando um aviso de teste para este aparelho…");
+      // Prova na hora: dispara um aviso de teste para os aparelhos autorizados da conta.
+      setTeste("Enviando um aviso de teste para os aparelhos autorizados da conta…");
       try {
         const r = await testarFn({});
         setTeste(
@@ -150,7 +150,7 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
                     const r = await testarFn({});
                     setTeste(
                       r.enviados > 0
-                        ? "Teste enviado. Confira o aviso no aparelho."
+                        ? `Envios aceitos pelo Firebase — ${r.enviados} de ${r.total}. Confira o aviso no celular.`
                         : "O Firebase não confirmou a entrega. Confira se o aparelho continua autorizado.",
                     );
                   } catch (e) {

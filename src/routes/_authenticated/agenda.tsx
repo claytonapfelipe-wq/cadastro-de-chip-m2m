@@ -1,3 +1,5 @@
+import { lembreteDeTeste } from "@/lib/reminder-test";
+import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
 import { saveFeedback } from "@/lib/save-feedback";
 import { AgendaDefaults, readDefaults } from "@/components/app/AgendaDefaults";
 import { createFileRoute } from "@tanstack/react-router";
@@ -149,7 +151,9 @@ export function Agenda() {
         data: personalTaskSchema.parse(dadosFormulario()),
       }),
     onSuccess: () => {
-      saveFeedback.success("Lembrete salvo na agenda.");
+      saveFeedback.success(f.repeat === "uma_vez"
+        ? `Lembrete salvo para ${formatLocalDate(f.due_date)} às ${f.remind_time} (São Paulo).`
+        : "Lembrete recorrente salvo na agenda.");
       recarregar();
       setAberto(false);
       setF({ ...f, title: "", detail: "" });
@@ -173,11 +177,11 @@ export function Agenda() {
     onError: (e: Error) => setErro(e.message),
   });
 
-  function novoLembrete(defaults: ReturnType<typeof readDefaults>) {
+  function novoLembrete(defaults: ReturnType<typeof readDefaults>, teste = false) {
     setEdicao(null);
     setErro(null);
     setJustificativa("");
-    setF({ title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1", ...defaults });
+    setF(teste ? lembreteDeTeste() : { title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1", ...defaults });
     setAberto(true);
   }
 
@@ -202,6 +206,22 @@ export function Agenda() {
       </div>
 
       <AgendaDefaults key={me.id} id={me.id} onCreate={novoLembrete} />
+
+      <details className="rounded-xl border bg-card p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">Testar notificações com o aplicativo fechado</summary>
+        <div className="mt-3 space-y-3">
+          <p>Ative o recebimento em Preferências de novos lembretes e confira este aparelho abaixo.</p>
+          <CartaoAparelho compacto />
+          <p className="text-muted-foreground">
+            Para testar o agendamento, abra o formulário, confira o horário de São Paulo e clique em
+            “Salvar lembrete”. Feche o aplicativo e aguarde o aviso. O teste fica na sua agenda e
+            pode ser concluído ou cancelado.
+          </p>
+          <Button variant="outline" className="h-auto whitespace-normal" onClick={() => novoLembrete(readDefaults(me.id), true)}>
+            <Clock className="mr-2 size-4" /> Preparar teste em 5 minutos
+          </Button>
+        </div>
+      </details>
 
       {erro && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -452,7 +472,7 @@ export function Agenda() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Os avisos são internos, no sininho. A tarefa fica no histórico até ser concluída ou cancelada.
+              Os avisos aparecem no sininho e, se você ativou as notificações, nos aparelhos autorizados.
             </p>
             {edicao && <div className="space-y-1.5">
               <Label htmlFor="a-reason">Justificativa da alteração (obrigatória)</Label>

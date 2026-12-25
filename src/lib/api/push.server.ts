@@ -164,7 +164,8 @@ export async function enviarFcm(
                 badge: "/icon-192.png",
                 tag: dados["tipo"] ?? "carblock",
               },
-              fcm_options: { link },
+              // O FCM aceita apenas links HTTPS. Rotas internas seguem em data.url para o service worker.
+              ...(link.startsWith("https://") ? { fcm_options: { link } } : {}),
             },
           },
         };
