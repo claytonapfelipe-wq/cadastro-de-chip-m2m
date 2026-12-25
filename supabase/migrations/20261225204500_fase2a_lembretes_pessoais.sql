@@ -10,6 +10,37 @@ ALTER TABLE public.daily_tasks ADD COLUMN IF NOT EXISTS archived_by uuid REFEREN
 ALTER TABLE public.daily_tasks ADD CONSTRAINT daily_tasks_reminder_interval_check CHECK (reminder_interval_minutes BETWEEN 15 AND 1440);
 ALTER TABLE public.daily_tasks ADD CONSTRAINT daily_tasks_reminder_limit_check CHECK (reminder_limit BETWEEN 1 AND 20);
 ALTER TABLE public.daily_tasks ADD CONSTRAINT daily_tasks_reminder_sent_check CHECK (reminders_sent >= 0);
+-- Avisos particulares só podem ser lidos pelo destinatário.
+ALTER TABLE public.admin_notices ADD COLUMN IF NOT EXISTS private_notice boolean NOT NULL DEFAULT false;
+CREATE POLICY admin_notices_private_read ON public.admin_notices
+ AS RESTRICTIVE FOR SELECT TO authenticated
+ USING (private_notice IS FALSE OR target_user=auth.uid());
+CREATE OR REPLACE FUNCTION public.list_admin_notices()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v jsonb;
+begin
+  if not public.is_active_admin(auth.uid()) then
+    raise exception 'Acesso restrito a administradores.' using errcode='42501';
+  end if;
+  select coalesce(jsonb_agg(x order by x.created_at desc),'[]'::jsonb) into v
+  from (
+    select n.id, n.title, n.scope, n.channels, n.created_at, n.push_enviados,
+           coalesce(t.full_name, t.username) as destino_nome,
+           (select count(*) from public.admin_notice_reads l where l.notice_id = n.id) as recebedores,
+           (select count(*) from public.admin_notice_reads l where l.notice_id = n.id and l.read_at is not null) as lidos
+    from public.admin_notices n
+    left join public.profiles t on t.id = n.target_user
+    where n.created_at > now() - interval '60 days' AND NOT n.private_notice
+    limit 40
+  ) x;
+  return v;
+end $function$
+;
+
 DROP POLICY IF EXISTS daily_tasks_read ON public.daily_tasks;
 CREATE POLICY daily_tasks_read ON public.daily_tasks FOR SELECT TO authenticated
  USING (public.is_active_user(auth.uid()) AND (personal IS FALSE OR created_by=auth.uid()));
@@ -567,7 +598,7 @@ end $function$;
 
 CREATE OR REPLACE FUNCTION public.dispatch_personal_reminders()
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $function$
-DECLARE r record; v_sent integer:=0;
+DECLARE r record; v_sent integer:=0; v_notice uuid;
 BEGIN
  IF auth.uid() IS NOT NULL OR session_user NOT IN ('postgres','supabase_admin') THEN
   RAISE EXCEPTION 'Rotina interna somente.' USING ERRCODE='42501';
@@ -581,10 +612,13 @@ BEGIN
     AND t.reminders_sent<t.reminder_limit AND p.active
   ORDER BY t.next_reminder_at,t.id LIMIT 60 FOR UPDATE OF t SKIP LOCKED
  LOOP
-   INSERT INTO public.admin_notices(title,body,scope,target_user,channels,created_by,href,cancela_em)
+   INSERT INTO public.admin_notices(title,body,scope,target_user,channels,created_by,href,cancela_em,private_notice)
    VALUES('Lembrete: '||left(r.title,140),
      coalesce(nullif(r.detail,''),'Você tem uma tarefa pendente na sua agenda.'),
-     'um',r.created_by,ARRAY['web']::text[],r.created_by,'/agenda',now()+interval '7 days');
+     'um',r.created_by,ARRAY['web']::text[],r.created_by,'/agenda',now()+interval '7 days',true)
+   RETURNING id INTO v_notice;
+   INSERT INTO public.admin_notice_reads(notice_id,user_id)
+   VALUES(v_notice,r.created_by);
    INSERT INTO public.realtime_pings(kind,target_user,title,body,href)
    VALUES('lembrete',r.created_by,'Lembrete: '||left(r.title,140),'Confira sua agenda.','/agenda');
    UPDATE public.daily_tasks SET reminders_sent=reminders_sent+1,reminder_last_sent_at=now(),
