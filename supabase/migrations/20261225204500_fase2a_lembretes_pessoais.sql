@@ -61,7 +61,8 @@ begin
       kind = coalesce(nullif(p_payload->>'kind',''),'manual')::public.task_kind,
       due_date = coalesce(nullif(p_payload->>'due_date','')::date, due_date),
       assigned_to = nullif(p_payload->>'assigned_to','')::uuid
-    where id = v_id AND NOT personal;\n    IF NOT FOUND THEN RAISE EXCEPTION 'Tarefa da equipe não encontrada ou lembrete privado.' USING ERRCODE='42501'; END IF;
+    where id = v_id AND NOT personal;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Tarefa da equipe não encontrada ou lembrete privado.' USING ERRCODE='42501'; END IF;
   end if;
 
   return v_id;
