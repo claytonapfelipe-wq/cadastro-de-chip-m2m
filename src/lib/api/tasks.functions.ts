@@ -139,7 +139,7 @@ export const myPersonalTasksFn = createServerFn({ method: "GET" })
   );
 
 export const personalTaskSchema = z.object({
-  remind_time: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/).default("09:00"),
+  remind_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default("09:00"),
   reminder_interval_minutes: z.coerce.number().int().min(15).max(1440).default(60),
   reminder_limit: z.coerce.number().int().min(1).max(20).default(3),
   title: z.string().trim().min(3, "Descreva a tarefa em pelo menos 3 caracteres.").max(160),
