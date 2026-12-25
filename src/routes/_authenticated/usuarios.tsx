@@ -431,15 +431,23 @@ function UsuariosPage() {
 /** Mostra que cada colaborador ativo está ligado nos dois canais de aviso. */
 function PainelSincronizacao() {
   const ler = useServerFn(syncStatusFn);
-  const q = useQuery({ queryKey: ["sync-colaboradores"], queryFn: () => ler({}) });
+  const [somentePendentes, setSomentePendentes] = useState(false);
+  const q = useQuery({
+    queryKey: ["sync-colaboradores"],
+    queryFn: () => ler({}),
+    refetchInterval: 60_000,
+  });
+  const ativos = q.data?.colaboradores.filter(c => c.active) ?? [];
+  const pendentes = ativos.filter(c => c.aparelhos === 0);
+  const filtrar = somentePendentes && pendentes.length > 0;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Avisos dos colaboradores</CardTitle>
         <CardDescription>
-          Todo colaborador ativo recebe as tarefas e os alertas. Quem entra por convite já entra
-          ligado — não precisa configurar nada.
+          Cada colaborador precisa permitir notificações em cada navegador ou aplicativo instalado.
+          O cadastro do aparelho não confirma a entrega de um aviso.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -453,7 +461,7 @@ function PainelSincronizacao() {
               {[
                 { n: q.data.resumo.total, l: "colaboradores ativos" },
                 { n: q.data.resumo.com_email, l: "recebem e-mail" },
-                { n: q.data.resumo.com_aparelho, l: "com aparelho ligado" },
+                { n: ativos.length - pendentes.length, l: "com aparelho registrado" },
                 { n: q.data.resumo.sem_papel, l: "sem papel definido" },
               ].map(({ n, l }) => (
                 <div key={l} className="rounded-lg border p-3 text-center">
@@ -461,6 +469,28 @@ function PainelSincronizacao() {
                   <div className="text-xs text-muted-foreground">{l}</div>
                 </div>
               ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div className="min-w-0 flex-1 basis-60" role="status">
+                {pendentes.length ? (
+                  <>
+                    <p className="font-semibold text-destructive">
+                      {plural(pendentes.length, "colaborador", "colaboradores")} sem aparelho registrado
+                    </p>
+                    <p>Oriente cada pessoa a entrar no sistema, tocar em “Ativar notificações” e permitir os avisos.</p>
+                  </>
+                ) : ativos.length ? "Todos os colaboradores ativos têm aparelho registrado." : "Nenhum colaborador ativo."}
+              </div>
+              {pendentes.length > 0 && (
+                <Button size="sm" variant="outline" aria-pressed={filtrar}
+                  onClick={() => setSomentePendentes(!filtrar)}>
+                  {filtrar ? "Mostrar todos" : "Ver sem aparelho"}
+                </Button>
+              )}
+              <Button size="sm" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}>
+                {q.isFetching ? "Atualizando…" : "Atualizar"}
+              </Button>
             </div>
 
             {q.data.resumo.sem_papel > 0 && (
@@ -484,8 +514,7 @@ function PainelSincronizacao() {
                   </tr>
                 </thead>
                 <tbody>
-                  {q.data.colaboradores
-                    .filter((c) => c.active)
+                  {(filtrar ? pendentes : ativos)
                     .map((c) => (
                       <tr key={c.id} className="border-b">
                         <td className="p-2">{c.nome}</td>
@@ -502,7 +531,7 @@ function PainelSincronizacao() {
                           )}
                         </td>
                         <td className="p-2 text-muted-foreground">
-                          {c.aparelhos > 0 ? plural(c.aparelhos, "aparelho") : "nenhum ainda"}
+                          {c.aparelhos > 0 ? plural(c.aparelhos, "aparelho") : <span className="font-medium text-destructive">Ativação pendente</span>}
                         </td>
                       </tr>
                     ))}
