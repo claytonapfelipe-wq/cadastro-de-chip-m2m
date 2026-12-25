@@ -8,6 +8,7 @@ import {
   allowedActions,
   canExecuteChipAction,
   chipFormSchema,
+  chipSaveSchema,
   chipActionSchema,
   CHIP_LABELS,
   CHIP_STATUS,
@@ -169,5 +170,26 @@ describe("datas opcionais no chip", () => {
   it("continua recusando data de ativação no futuro", () => {
     const future = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
     expect(chipFormSchema.safeParse({ ...base, activation_date: future }).success).toBe(false);
+  });
+});
+
+describe("aviso de IMEI já utilizado",()=>{
+  const form={
+    iccid:"89550531120043334483",
+    imei:"864893030083235",
+    carrier_id:"550e8400-e29b-41d4-a716-446655440000",
+    supplier_id:"550e8400-e29b-41d4-a716-446655440001",
+    msisdn:"", purchase_date:null,
+  };
+  it("confirmação de IMEI repetido é falsa por padrão",()=>{
+    const parsed=chipSaveSchema.parse({form,duplicateIds:[]});
+    expect(parsed.imeiConfirmed).toBe(false);
+  });
+  it("aceita confirmação explícita sem alterar as regras do ICCID",()=>{
+    expect(chipSaveSchema.parse({form,imeiConfirmed:true}).imeiConfirmed).toBe(true);
+    expect(chipSaveSchema.safeParse({form:{...form,iccid:123},imeiConfirmed:true}).success).toBe(false);
+  });
+  it("rejeita valor de confirmação que não seja booleano",()=>{
+    expect(chipSaveSchema.safeParse({form,imeiConfirmed:"sim"}).success).toBe(false);
   });
 });
