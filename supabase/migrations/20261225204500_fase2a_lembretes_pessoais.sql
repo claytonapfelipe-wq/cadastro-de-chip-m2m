@@ -216,7 +216,7 @@ begin
     nullif(btrim(coalesce(p_payload->>'detail','')),''),
     'manual', v_due, v_uid, v_uid, now(), v_uid, true, v_kind,
     v_weekday, v_day, encode(extensions.gen_random_bytes(8),'hex'),
-    v_time,((v_due::timestamp + v_time) AT TIME ZONE 'America/Sao_Paulo'),v_interval,v_limit)
+    v_time,((v_due + v_time) AT TIME ZONE 'America/Sao_Paulo'),v_interval,v_limit)
   returning id into v_id;
 
   return v_id;
@@ -247,7 +247,7 @@ begin
     reminder_interval_minutes=coalesce(v_interval,reminder_interval_minutes),
     reminder_limit=coalesce(v_limit,reminder_limit),
     next_reminder_at=CASE WHEN p_payload ? 'due_date' OR v_time IS NOT NULL THEN
-      ((coalesce(nullif(p_payload->>'due_date','')::date,due_date)::timestamp + coalesce(v_time,remind_time,time '09:00')) AT TIME ZONE 'America/Sao_Paulo')
+      ((coalesce(nullif(p_payload->>'due_date','')::date,due_date) + coalesce(v_time,remind_time,time '09:00')) AT TIME ZONE 'America/Sao_Paulo')
       ELSE next_reminder_at END,
     reminders_sent=CASE WHEN p_payload ? 'due_date' OR v_time IS NOT NULL THEN 0 ELSE reminders_sent END
   where id = p_id and personal and claimed_by = v_uid and status='pendente';
@@ -301,7 +301,7 @@ begin
   values (
     t.title, t.detail, t.kind, v_prox, t.claimed_by, t.claimed_by, now(),
     t.created_by, true, t.repeat_kind, t.repeat_weekday, t.repeat_day, t.routine_key,
-    t.remind_time,((v_prox::timestamp + coalesce(t.remind_time,time '09:00')) AT TIME ZONE 'America/Sao_Paulo'),
+    t.remind_time,((v_prox + coalesce(t.remind_time,time '09:00')) AT TIME ZONE 'America/Sao_Paulo'),
     t.reminder_interval_minutes,t.reminder_limit)
   on conflict (source_key) do nothing;
 end $function$;
