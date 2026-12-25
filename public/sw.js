@@ -7,11 +7,11 @@
  * para o ícone abrir rápido quando o celular está sem rede.
  *
  * Notificações: o Firebase Cloud Messaging só consegue exibir um aviso com o
- * app fechado se este arquivo carregar o SDK do Firebase. Sem isso o envio
+ * app fechado se houver um receptor de push ativo. Sem isso o envio
  * era aceito pelo Firebase (o servidor recebia "sucesso"), mas o aviso nunca
  * aparecia no aparelho — era o sintoma de "ativou e não chega nada".
  */
-const CACHE = "carblock-static-v3";
+const CACHE = "carblock-static-v4";
 const ESTATICOS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -35,9 +35,7 @@ self.addEventListener("activate", (evento) => {
   evento.waitUntil(
     caches
       .keys()
-      .then((chaves) =>
-        Promise.all(chaves.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
-      )
+      .then((chaves) => Promise.all(chaves.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -56,124 +54,76 @@ self.addEventListener("fetch", (evento) => {
 
   // Estáticos conhecidos: cache primeiro, rede como reserva.
   if (ESTATICOS.includes(url.pathname)) {
-    evento.respondWith(
-      caches.match(req).then((emCache) => emCache ?? fetch(req)),
-    );
+    evento.respondWith(caches.match(req).then((emCache) => emCache ?? fetch(req)));
   }
 });
 
-/* ------------------------------------------------------------------
- * Firebase Cloud Messaging
- *
- * As chaves do aplicativo web são públicas (as mesmas que qualquer site
- * entrega no HTML). Aqui elas vêm do próprio sistema, para não ficarem
- * presas no código: se o administrador trocar as chaves na tela, o aviso
- * passa a usar as novas sem ninguém mexer aqui.
- * ---------------------------------------------------------------- */
-const SUPABASE = "https://zebkdaihkkcjikndaduo.supabase.co";
-const SUPABASE_KEY = "sb_publishable_v7vV4k6Wzc1penDAIcGVQQ_2fDRMekw";
-
-let configFirebase = null;
-let pronto = null;
-
-async function lerConfig() {
-  if (configFirebase) return configFirebase;
-  const r = await fetch(`${SUPABASE}/rest/v1/rpc/firebase_web_config`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: "{}",
-  });
-  if (!r.ok) throw new Error("sem configuração: " + r.status);
-  const j = await r.json();
-  if (!j || !j.apiKey || !j.messagingSenderId || !j.appId) {
-    throw new Error("configuração incompleta");
-  }
-  configFirebase = j;
-  return j;
+// Um único receptor Web Push para o JSON do FCM e mensagens simples.
+function rotaInterna(valor) {
+  try {
+    const url = new URL(valor || "/tarefas", self.location.origin);
+    if (url.origin === self.location.origin && !url.pathname.startsWith("//"))
+      return url.pathname + url.search + url.hash;
+  } catch {}
+  return "/tarefas";
 }
 
-/** Carrega o SDK do Firebase uma vez e inicializa o app. */
-function preparar() {
-  if (pronto) return pronto;
-  pronto = (async () => {
-    importScripts("https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js");
-    importScripts("https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js");
-    const cfg = await lerConfig();
-    if (!self.firebase.apps.length) self.firebase.initializeApp(cfg);
-    const messaging = self.firebase.messaging();
-    messaging.onBackgroundMessage((payload) => {
-      const n = (payload && payload.notification) || {};
-      const d = (payload && payload.data) || {};
-      const titulo = n.title || d.title || "CarBlock Rastreadores";
-      const corpo = n.body || d.body || "Você tem uma nova tarefa.";
-      self.registration.showNotification(titulo, {
-        body: corpo,
+self.addEventListener("push", (event) => {
+  let payload;
+  try {
+    payload = event.data?.json();
+  } catch {
+    return;
+  }
+  if (!payload) return;
+  const data = payload.data || payload;
+  const notice = payload.notification || data;
+  const url = rotaInterna(data.url || payload.fcmOptions?.link);
+  const privateReminder = data.tipo === "reminder";
+  const title = privateReminder ? "CarBlock" : notice.title || "CarBlock";
+  const body = privateReminder
+    ? url === "/agenda"
+      ? "Confira sua agenda."
+      : "Confira suas tarefas da equipe."
+    : notice.body || "Você tem um novo aviso.";
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const active = windows.filter((c) => c.visibilityState === "visible");
+      if (active.length && payload.from && !privateReminder) {
+        for (const client of active)
+          client.postMessage({
+            ...payload,
+            isFirebaseMessaging: true,
+            messageType: "push-received",
+          });
+        return;
+      }
+      await self.registration.showNotification(title, {
+        body,
         icon: "/icon-192.png",
         badge: "/icon-192.png",
-        tag: "carblock",
-        // Toque do sistema e vibração: é o que faz o celular "chamar" a pessoa
-        // com o app fechado, inclusive no PWA instalado.
-        vibrate: [120, 60, 120],
-        silent: false,
-        requireInteraction: false,
-        data: { url: d.url || "/painel" },
+        data: { url },
+        tag: privateReminder ? "reminder" + url : data.tag || data.tipo || "carblock",
       });
-    });
-    return true;
-  })().catch((e) => {
-    console.error("[sw] Firebase não iniciou:", e && e.message);
-    pronto = null;
-    return false;
-  });
-  return pronto;
-}
-
-/* Tenta preparar assim que o service worker acorda. */
-preparar();
-
-/* ------------------------------------------------------------------
- * Aviso recebido com o app fechado ou em segundo plano.
- *
- * Este tratador é a rede de segurança: se o SDK do Firebase não carregar
- * (sem internet no primeiro acesso, por exemplo) e o corpo vier em JSON
- * simples, ainda assim o aviso aparece.
- * ---------------------------------------------------------------- */
-self.addEventListener("push", (evento) => {
-  let dados = { title: "CarBlock", body: "Você tem uma nova tarefa.", url: "/tarefas" };
-  try {
-    if (evento.data) dados = { ...dados, ...evento.data.json() };
-  } catch {
-    /* corpo não-JSON (payload do FCM já tratado acima): usa o padrão */
-  }
-
-  evento.waitUntil(
-    self.registration.showNotification(dados.title, {
-      body: dados.body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      data: { url: dados.url },
-      tag: dados.tag || "carblock",
-    }),
+    })(),
   );
 });
 
-/* Ao tocar na notificação, abre o sistema na tela certa. */
-self.addEventListener("notificationclick", (evento) => {
-  evento.notification.close();
-  const destino = (evento.notification.data && evento.notification.data.url) || "/tarefas";
-  evento.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
-      for (const c of lista) {
-        if (c.url.includes(self.location.origin) && "focus" in c) {
-          c.navigate(destino);
-          return c.focus();
-        }
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = rotaInterna(event.notification.data?.url);
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const current = windows.find(
+        (c) => new URL(c.url).origin === self.location.origin && "navigate" in c,
+      );
+      if (current) {
+        const target = await current.navigate(path);
+        if (target) return target.focus();
       }
-      return self.clients.openWindow(destino);
-    }),
+      return self.clients.openWindow(path);
+    })(),
   );
 });

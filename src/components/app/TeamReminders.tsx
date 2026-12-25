@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { syncReminders } from "@/lib/reminder-sync";
+import { useEffect, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -49,6 +50,9 @@ export function useTeamReminders(user: string) {
   const key = "carblock:team:v1:" + user;
   const [prefs, setPrefs] = useState<Settings>({});
   const [error, setError] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const revision = useRef(0);
   const q = useQuery({
     queryKey: ["tarefas", "minhas", user],
     queryFn: () => list({ data: { situacao: "minhas" } }),
@@ -83,7 +87,36 @@ export function useTeamReminders(user: string) {
     }
   }, [key, user, q.data, q.dataUpdatedAt, q.isFetchedAfterMount, q.isError, q.isFetching]);
 
-  function change(id: string, patch: { minutes?: number; high?: boolean }) {
+  useEffect(() => {
+    if (!q.data || q.isFetching || q.isError || busy) return;
+    let active = true;
+    const version = revision.current;
+    void syncReminders(user).then((remote) => {
+      if (!active || version !== revision.current) return;
+      setOnline(!!remote);
+      if (!remote) return;
+      try {
+        const saved = read(key);
+        for (const task of owned(q.data.rows, user)) {
+          const item = remote.tasks[task.id];
+          if (!item) continue;
+          const prior = saved[task.id];
+          saved[task.id] = {
+            ...item,
+            next: prior?.minutes === item.minutes ? prior.next : Date.now() + item.minutes * 60000,
+          };
+        }
+        localStorage.setItem(key, JSON.stringify(saved));
+        setPrefs(saved);
+      } catch {
+        setError(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [key, user, q.data, q.dataUpdatedAt, q.isFetching, q.isError, busy]);
+  async function change(id: string, patch: { minutes?: number; high?: boolean }) {
     try {
       const all = read(key);
       const p = all[id] ?? { minutes: 0, high: false, next: 0 };
@@ -94,6 +127,15 @@ export function useTeamReminders(user: string) {
       };
       localStorage.setItem(key, JSON.stringify(all));
       setPrefs(all);
+      revision.current++;
+      if (online) setBusy(true);
+      const remote = await syncReminders(user, {
+        task: id,
+        minutes: all[id].minutes,
+        high: all[id].high,
+      });
+      setOnline(!!remote);
+      setBusy(false);
       setError(false);
     } catch {
       setError(true);
@@ -104,8 +146,10 @@ export function useTeamReminders(user: string) {
     <details className="mb-2 rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-semibold">Tarefas comigo ({rows.length})</summary>
       <p className="my-2 text-xs text-muted-foreground">
-        Avisos neste navegador com o sistema aberto. A prioridade alta aparece primeiro. Ao devolver
-        ou concluir, os avisos param.
+        {online
+          ? "Preferências sincronizadas. Configure o push em Minha agenda."
+          : "Avisos locais com o sistema aberto."}{" "}
+        A prioridade alta aparece primeiro. Ao devolver ou concluir, os avisos param.
       </p>
       {error && (
         <p role="alert" className="text-destructive">
@@ -114,7 +158,7 @@ export function useTeamReminders(user: string) {
       )}
       <div className="max-h-64 divide-y overflow-auto">
         {rows.map((t) => (
-          <fieldset key={t.id} className="min-w-0 py-2">
+          <fieldset disabled={busy} key={t.id} className="min-w-0 py-2">
             <legend className="break-words pt-2 font-medium">{t.title}</legend>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="flex items-center gap-1 text-xs">

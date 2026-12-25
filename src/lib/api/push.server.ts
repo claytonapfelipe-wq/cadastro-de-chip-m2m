@@ -135,7 +135,7 @@ type ResultadoUm = {
  * Manda uma mensagem para vários aparelhos, um a um pela API HTTP v1.
  * Devolve o resultado de cada token, para limpar os que não existem mais.
  */
-async function enviarFcm(
+export async function enviarFcm(
   cred: Credencial,
   tokens: string[],
   titulo: string,

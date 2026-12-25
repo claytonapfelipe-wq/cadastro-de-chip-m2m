@@ -1,0 +1,59 @@
+import { it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+function worker() {
+  const listeners: Record<string, (event: unknown) => void> = {};
+  const showNotification = vi.fn(),
+    openWindow = vi.fn();
+  runInNewContext(readFileSync("public/sw.js", "utf8"), {
+    URL,
+    self: {
+      addEventListener: (k: string, fn: (event: unknown) => void) => {
+        listeners[k] = fn;
+      },
+      location: { origin: "https://example.test" },
+      clients: { matchAll: async () => [], openWindow },
+      registration: { showNotification },
+    },
+  });
+  return {
+    showNotification,
+    openWindow,
+    async emit(type: string, event: object) {
+      let done: Promise<void> | undefined;
+      listeners[type]!({
+        ...event,
+        waitUntil: (p: Promise<void>) => {
+          done = p;
+        },
+      });
+      await done;
+    },
+  };
+}
+it("recebe um único aviso privado sem revelar os dados da agenda", async () => {
+  const w = worker();
+  await w.emit("push", {
+    data: {
+      json: () => ({
+        notification: { title: "sigiloso", body: "detalhes" },
+        data: { tipo: "reminder", url: "/agenda" },
+      }),
+    },
+  });
+  expect(w.showNotification).toHaveBeenCalledTimes(1);
+  expect(w.showNotification).toHaveBeenCalledWith(
+    "CarBlock",
+    expect.objectContaining({ body: "Confira sua agenda.", data: { url: "/agenda" } }),
+  );
+});
+it.each([
+  ["/agenda", "/agenda"],
+  ["https://outside.invalid", "/tarefas"],
+  ["//outside.invalid", "/tarefas"],
+])("confere destino %s", async (url, target) => {
+  const w = worker();
+  await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url } } });
+  expect(w.openWindow).toHaveBeenCalledWith(target);
+});
