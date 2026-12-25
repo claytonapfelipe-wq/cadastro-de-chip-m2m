@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -118,6 +119,7 @@ export function ChipFormDialog({
     },
     onSuccess: (r) => {
       if (!r.ok) {
+        saveFeedback.warning("Chip ainda não salvo. Confira a duplicidade e confirme para continuar.");
         if (r.kind==="imei") {
           setImeiReview(r.conflicts);
           setDuplicateIds(null);
@@ -126,11 +128,12 @@ export function ChipFormDialog({
         setDuplicateIds(r.duplicateIds);
         return;
       }
-      toast.success(initial ? "Chip atualizado." : "Chip cadastrado.");
+      saveFeedback.success(initial ? "Chip atualizado." : "Chip cadastrado.");
       onSaved();
       onClose();
     },
     onError: (e) => {
+      saveFeedback.error(e);
       setDuplicateIds(null);
       setImeiReview(null);
       setError(e.message);

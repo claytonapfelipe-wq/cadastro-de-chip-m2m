@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -68,23 +69,29 @@ export function CarrierPicker({
   const criar = useMutation({
     mutationFn: (name: string) => addCarrier({ data: { name } }),
     onSuccess: (c) => {
-      toast.success(`Operadora "${c.name}" criada.`);
+      saveFeedback.success(`Operadora "${c.name}" criada.`);
       setNovo("");
       if (!selected.includes(c.id)) onChange([...selected, c.id]);
       recarregar();
     },
-    onError: (e) => onError?.(e instanceof Error ? e.message : "Erro ao criar operadora."),
+    onError: (e) => {
+      saveFeedback.error(e);
+      onError?.(e instanceof Error ? e.message : "Erro ao criar operadora.");
+    },
   });
 
   const renomear = useMutation({
     mutationFn: (v: { id: string; name: string }) =>
       saveCarrier({ data: { id: v.id, name: v.name } }),
     onSuccess: (r) => {
-      toast.success(`Operadora renomeada para "${r.name}".`);
+      saveFeedback.success(`Operadora renomeada para "${r.name}".`);
       setEditar(null);
       recarregar();
     },
-    onError: (e) => onError?.(e instanceof Error ? e.message : "Erro ao renomear."),
+    onError: (e) => {
+      saveFeedback.error(e);
+      onError?.(e instanceof Error ? e.message : "Erro ao renomear.");
+    },
   });
 
   const trocarStatus = useMutation({
@@ -219,6 +226,7 @@ export function CarrierPicker({
                 e.preventDefault();
                 onError?.(null);
                 if (editar.name.trim().length < 2) {
+                  saveFeedback.warning("Informe o nome da operadora antes de salvar.");
                   onError?.("Informe o nome da operadora.");
                   return;
                 }

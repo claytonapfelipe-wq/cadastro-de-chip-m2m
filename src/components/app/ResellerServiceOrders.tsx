@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useMutation,useQuery,useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -30,12 +31,12 @@ export function ResellerServiceOrders({resellerId,company}:{resellerId:string;co
  const m=useMutation({
    mutationFn:()=>create({data:{reseller:resellerId,date,title,location,technician,notes,items}}),
    onSuccess:async data=>{
-     toast.success(`OS nº ${data.number} salva no histórico.`);
+     saveFeedback.success(`OS nº ${data.number} salva no histórico.`);
      await baixar({number:data.number,service_date:date,title,location,technician,notes,items,total_cents:data.total_cents});
      setTitle("");setLocation("");setTechnician("");setNotes("");setItems([{...blank}]);
      void qc.invalidateQueries({queryKey:["reseller-service-orders",resellerId]});
    },
-   onError:(e:Error)=>toast.error(e.message)
+   onError:(e:Error) => saveFeedback.error(e)
  });
  const alterar=(index:number,field:keyof Item,value:string)=>{
    setItems(prev=>prev.map((item,i)=>i!==index?item:{

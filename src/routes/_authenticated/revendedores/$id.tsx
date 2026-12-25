@@ -1,9 +1,9 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, Check, Loader2, Save, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
 import { resellersFn, saveResellerFn } from "@/lib/api/resellers.functions";
 import { ResellerPanels } from "@/components/app/ResellerPanels";
 import { ResellerInstallmentsPanel } from "@/components/app/ResellerFinance";
@@ -194,7 +194,7 @@ function RevendedorPage() {
         },
       }),
     onSuccess: async () => {
-      toast.success("Revendedor salvo.");
+      saveFeedback.success("Revendedor salvo.");
       setErro("");
       await qc.invalidateQueries({ queryKey: ["resellers"] });
       const nova = await lista({});
@@ -218,7 +218,10 @@ function RevendedorPage() {
         setOriginal(f);
       }
     },
-    onError: (e) => setErro(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const descartar = () => {

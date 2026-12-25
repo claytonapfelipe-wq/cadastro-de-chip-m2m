@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 /**
  * Aba Personalização: a marca do sistema trocada pela tela.
  *
@@ -89,11 +90,11 @@ export function AbaPersonalizacao() {
   const m = useMutation({
     mutationFn: (v: Marca) => salvar({ data: v }),
     onSuccess: () => {
-      toast.success("Personalização salva. O sistema já está com a nova cara.");
+      saveFeedback.success("Personalização salva. O sistema já está com a nova cara.");
       setSujo(false);
       recarregar();
     },
-    onError: (e: Error) => toast.error(e.message || "Não foi possível salvar."),
+    onError: (e: Error) => saveFeedback.error(e),
   });
 
   async function enviar(campo: Campo, arquivo: File) {

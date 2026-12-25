@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -126,7 +127,9 @@ export function CustomerLines({
         },
       });
     },
+    onError: (e) => saveFeedback.error(e),
     onSuccess: () => {
+      saveFeedback.success("Vínculo da linha atualizado.");
       setPending(null);
       void linked.refetch();
       void encontrados.refetch();

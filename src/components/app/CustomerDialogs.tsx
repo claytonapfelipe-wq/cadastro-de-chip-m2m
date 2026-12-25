@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -61,10 +62,14 @@ export function CustomerForm({
   const m = useMutation({
     mutationFn: () => save({ data: f }),
     onSuccess: () => {
+      saveFeedback.success("Cliente salvo.");
       onSaved();
       onClose();
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setError(e.message);
+    },
   });
   return (
     <Dialog
@@ -98,6 +103,7 @@ export function CustomerForm({
             e.preventDefault();
             const v = customerSchema.safeParse(f);
             if (!v.success) {
+              saveFeedback.warning("Cliente não salvo. Revise os campos indicados.");
               setError(v.error.issues[0]?.message ?? "Dados inválidos");
               return;
             }
@@ -212,10 +218,14 @@ export function AssignmentDialog({
         },
       }),
     onSuccess: () => {
+      saveFeedback.success("Vínculo do chip salvo.");
       onSaved();
       onClose();
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setError(e.message);
+    },
   });
   return (
     <Dialog

@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -126,12 +127,15 @@ function UsuariosPage() {
   const mCpf = useMutation({
     mutationFn: (v: { id: string; cpf: string }) => setCpf({ data: v }),
     onSuccess: () => {
-      toast.success("CPF salvo.");
+      saveFeedback.success("CPF salvo.");
       setCpfDe(null);
       setCpfErro(null);
       qc.invalidateQueries({ queryKey: ["usuarios"] });
     },
-    onError: (e: Error) => setCpfErro(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setCpfErro(e.message);
+    },
   });
 
   const save = useMutation({
@@ -150,11 +154,14 @@ function UsuariosPage() {
       return create({ data: { ...base, password: f.password } });
     },
     onSuccess: (_d, f) => {
-      toast.success(f.id ? "Usuário atualizado." : "Usuário criado.");
+      saveFeedback.success(f.id ? "Usuário atualizado." : "Usuário criado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["usuarios"] });
     },
-    onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao salvar."),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setFormError(e instanceof Error ? e.message : "Erro ao salvar.");
+    },
   });
   const status = useMutation({
     mutationFn: (u: User) => toggle({ data: { id: u.id, active: !u.active } }),

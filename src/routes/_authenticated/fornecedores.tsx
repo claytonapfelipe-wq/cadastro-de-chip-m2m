@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -182,15 +183,18 @@ function FornecedoresPage() {
     onSuccess: (d, f) => {
       const avisos = (d as { avisos?: string[] }).avisos ?? [];
       if (avisos.length)
-        toast.warning(
+        saveFeedback.warning(
           `${f.id ? "Fornecedor atualizado" : "Fornecedor cadastrado"}, mas não foi possível gravar: ${avisos.join(" e ")}. Tente de novo mais tarde.`,
         );
-      else toast.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
+      else saveFeedback.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
       qc.invalidateQueries({ queryKey: ["stock-summary"] });
     },
-    onError: (e) => setFormError(e instanceof Error ? e.message : "Erro ao salvar."),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setFormError(e instanceof Error ? e.message : "Erro ao salvar.");
+    },
   });
   const statusM = useMutation({
     mutationFn: (s: Supplier) => toggle({ data: { id: s.id, active: !s.active } }),
@@ -474,7 +478,7 @@ function FornecedoresPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 setFormError(null);
-                if (!form.company_name.trim()) return setFormError("Informe o nome da empresa.");
+                if (!form.company_name.trim()) { saveFeedback.warning("Informe o nome da empresa antes de salvar."); return setFormError("Informe o nome da empresa."); }
                 saveM.mutate(form);
               }}
             >

@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -65,11 +66,11 @@ export function TabelaDePreco() {
   const m = useMutation({
     mutationFn: (dados: Tabela) => salvar({ data: dados }),
     onSuccess: () => {
-      toast.success("Tabela de preço salva. Os novos cálculos já usam estes valores.");
+      saveFeedback.success("Tabela de preço salva. Os novos cálculos já usam estes valores.");
       qc.invalidateQueries({ queryKey: ["tabela-preco"] });
       setF(null);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => saveFeedback.error(e),
   });
 
   const [novo, setNovo] = useState({ name: "", category: "servico", value: "" });
@@ -93,12 +94,12 @@ export function TabelaDePreco() {
         data: { ...dados, charge_kind: "mensal" },
       }),
     onSuccess: (_r, dados) => {
-      toast.success(dados.id ? "Serviço atualizado." : "Serviço adicionado ao catálogo.");
+      saveFeedback.success(dados.id ? "Serviço atualizado." : "Serviço adicionado ao catálogo.");
       setNovo({ name: "", category: "servico", value: "" });
       setEditando(null);
       qc.invalidateQueries({ queryKey: ["catalogo-servicos"] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => saveFeedback.error(e),
   });
 
   const excluir = useMutation({

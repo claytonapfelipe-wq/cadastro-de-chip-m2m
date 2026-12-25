@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
@@ -53,7 +54,6 @@ import {
   carregarConfigSeFaltar,
   type EstadoNotificacao,
 } from "@/lib/notifications";
-import { toast } from "sonner";
 import type { Settings } from "@/lib/api/settings.server";
 import { PainelAvisoTeste } from "@/components/app/PainelAvisoTeste";
 import { TabelaDePreco } from "@/components/app/TabelaDePreco";
@@ -378,7 +378,10 @@ function useSalvar<T extends Record<string, unknown>>(
 
   const m = useMutation({
     mutationFn: () => save({ data: { section, value } }),
+    onMutate: () => setSalvo(false),
+    onError: (e) => saveFeedback.error(e),
     onSuccess: () => {
+      saveFeedback.success("Configurações salvas.");
       setSalvo(true);
       setTimeout(() => setSalvo(false), 2500);
       qc.invalidateQueries({ queryKey: ["configuracoes"] });
@@ -849,6 +852,7 @@ function CartaoSmtp() {
   const mSalvar = useMutation({
     mutationFn: () => gravarFn({ data: { ...f, password: senha } }),
     onSuccess: (r) => {
+      r.ok ? saveFeedback.success("Configuração de e-mail salva.") : saveFeedback.warning("Configuração salva com pendências. Confira os avisos.");
       setSenha("");
       qc.invalidateQueries({ queryKey: ["smtp-config"] });
       qc.invalidateQueries({ queryKey: ["email-check"] });
@@ -858,7 +862,10 @@ function CartaoSmtp() {
           : { tipo: "erro", texto: "Salvo, mas ainda falta: " + r.avisos.join(" ") },
       );
     },
-    onError: (e: Error) => setMsg({ tipo: "erro", texto: e.message }),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setMsg({ tipo: "erro", texto: e.message });
+    },
   });
 
   async function testar() {
@@ -1124,12 +1131,16 @@ function CartaoContaServico() {
   const m = useMutation({
     mutationFn: () => salvarConta({ data: { json } }),
     onSuccess: (r) => {
+      saveFeedback.success("Conta de serviço salva.");
       setJson("");
       setMsg(`Conta de serviço guardada no cofre (projeto ${r.projeto}).`);
       qc.invalidateQueries({ queryKey: ["firebase-conta"] });
       qc.invalidateQueries({ queryKey: ["push-setup"] });
     },
-    onError: (e: Error) => setMsg(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setMsg(e.message);
+    },
   });
 
   return (
@@ -1230,11 +1241,15 @@ function CartaoFirebaseWeb() {
   const m = useMutation({
     mutationFn: () => gravarFn({ data: f }),
     onSuccess: (r) => {
+      saveFeedback.success("Chaves do aplicativo salvas.");
       setMsg(`Chaves guardadas (projeto ${r.projeto}). Ative as notificações neste aparelho abaixo.`);
       qc.invalidateQueries({ queryKey: ["firebase-web"] });
       qc.invalidateQueries({ queryKey: ["push-setup"] });
     },
-    onError: (e: Error) => setMsg(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setMsg(e.message);
+    },
   });
 
   return (

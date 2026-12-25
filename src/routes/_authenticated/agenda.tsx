@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { AgendaDefaults, readDefaults } from "@/components/app/AgendaDefaults";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -133,8 +134,13 @@ export function Agenda() {
         ...dadosFormulario(), id: edicao.id, expected_revision: edicao.revision, reason: justificativa,
       }) });
     },
-    onSuccess: () => { recarregar(); setAberto(false); setEdicao(null); setErro(null); },
-    onError: (e: Error) => setErro(e.message),
+    onSuccess: () => {
+      saveFeedback.success("Lembrete atualizado."); recarregar(); setAberto(false); setEdicao(null); setErro(null);
+    },
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const mCriar = useMutation({
@@ -143,12 +149,16 @@ export function Agenda() {
         data: personalTaskSchema.parse(dadosFormulario()),
       }),
     onSuccess: () => {
+      saveFeedback.success("Lembrete salvo na agenda.");
       recarregar();
       setAberto(false);
       setF({ ...f, title: "", detail: "" });
       setErro(null);
     },
-    onError: (e: Error) => setErro(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const mConcluir = useMutation({

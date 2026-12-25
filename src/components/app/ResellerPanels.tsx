@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -231,6 +232,7 @@ function MovementPanel({
         },
       }),
     onSuccess: () => {
+      saveFeedback.success("Movimentação registrada.");
       setQty(0);
       setReason("");
       setErro("");
@@ -238,7 +240,10 @@ function MovementPanel({
       void qc.invalidateQueries({ queryKey: ["reseller-movements", resellerId] });
       onChanged();
     },
-    onError: (e) => setErro(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   return (
@@ -371,13 +376,17 @@ function ChipsPanel({
     mutationFn: (vinculo: boolean) =>
       vincular({ data: { reseller: resellerId, chips: sel, vinculo } }),
     onSuccess: () => {
+      saveFeedback.success("Vínculos atualizados.");
       setSel([]);
       setErro("");
       void qc.invalidateQueries({ queryKey: ["chips-binding"] });
       void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
       onChanged();
     },
-    onError: (e) => setErro(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const disponiveis = (q.data?.available ?? []).filter((c) => {
@@ -578,12 +587,16 @@ function ServicesPanel({
         },
       }),
     onSuccess: () => {
+      saveFeedback.success("Serviços do revendedor salvos.");
       setErro("");
       void qc.invalidateQueries({ queryKey: ["reseller-charges", resellerId] });
       void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
       onChanged();
     },
-    onError: (e) => setErro(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const total = itens.reduce((soma, item) => {

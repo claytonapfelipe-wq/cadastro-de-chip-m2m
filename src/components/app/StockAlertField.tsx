@@ -1,9 +1,9 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { BellOff, BellRing, Check, Loader2, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
 import { saveNoNewOrdersFn, saveStockMinFn, stockBoardFn } from "@/lib/api/suppliers.functions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -65,11 +65,11 @@ export function StockAlertField({
         },
       }),
     onSuccess: () => {
-      toast.success("Mínimo da operadora salvo.");
+      saveFeedback.success("Mínimo da operadora salvo.");
       void qc.invalidateQueries({ queryKey: ["stock-board"] });
       void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
+    onError: (e) => saveFeedback.error(e),
   });
 
   const semPedido = useMutation({
@@ -82,7 +82,7 @@ export function StockAlertField({
         },
       }),
     onSuccess: (_r, v) => {
-      toast.success(
+      saveFeedback.success(
         v.no_new_orders
           ? "Pronto: esta linha não pede mais reposição."
           : "Esta linha voltou a pedir reposição.",
@@ -91,7 +91,7 @@ export function StockAlertField({
       void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
       void qc.invalidateQueries({ queryKey: ["fornecedores"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
+    onError: (e) => saveFeedback.error(e),
   });
 
   return (

@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -54,11 +55,15 @@ function HolidaysPage() {
       return save({ data: { ...f, calendarRevision: q.data.calendarRevision } });
     },
     onSuccess: () => {
+      saveFeedback.success("Calendário atualizado.");
       setF(null);
       for (const k of ["holidays", "conferences", "auditoria"])
         qc.invalidateQueries({ queryKey: [k] });
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => {
+      saveFeedback.error(e);
+      setError(e.message);
+    },
   });
   return (
     <div className="space-y-5">

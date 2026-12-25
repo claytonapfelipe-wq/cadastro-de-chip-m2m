@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +56,6 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { formatLocalDate, todayBR } from "@/lib/chip-rules";
-import { toast } from "sonner";
 import { jornadaHojeFn } from "@/lib/api/tasks.functions";
 import { Link } from "@tanstack/react-router";
 
@@ -129,7 +129,7 @@ export function Tarefas() {
       note?: string | undefined;
     }) => confirmarFn({ data: v }),
     onSuccess: (r) => {
-      toast.success(
+      saveFeedback.success(
         r.acao === "chip_cancelado"
           ? "Cancelamento confirmado no chip."
           : r.acao === "chip_reativado"
@@ -142,19 +142,23 @@ export function Tarefas() {
       setConfirmar("");
       recarregar();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => saveFeedback.error(e),
   });
 
   const mStatus = useMutation({
     mutationFn: (v: { id: string; status: "concluida" | "pendente"; note?: string }) =>
       setStatus({ data: v }),
     onSuccess: () => {
+      saveFeedback.success("Situação da tarefa salva.");
       recarregar();
       setConcluir(null);
       setNota("");
       setErro(null);
     },
-    onError: (e: Error) => setErro(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   const mClaim = useMutation({
@@ -657,12 +661,16 @@ export function NovaTarefa({
         data: { title, detail: detail || undefined, kind: "manual", due_date: hoje },
       }),
     onSuccess: () => {
+      saveFeedback.success("Tarefa criada.");
       setTitle("");
       setDetail("");
       setErro(null);
       onSaved();
     },
-    onError: (e: Error) => setErro(e.message),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setErro(e.message);
+    },
   });
 
   return (

@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -86,6 +87,7 @@ export function PaginaEmail() {
   const mSalvar = useMutation({
     mutationFn: () => salvar({ data: { ...form, password: senha } }),
     onSuccess: (r) => {
+      r.avisos.length ? saveFeedback.warning("Configuração salva com pendências. Confira os avisos.") : saveFeedback.success("Configuração de e-mail salva.");
       setSenha("");
       q.refetch();
       if (r.avisos.length) {
@@ -94,7 +96,10 @@ export function PaginaEmail() {
         setMsg({ tipo: "ok", texto: "Configuração salva. Senha guardada no cofre." });
       }
     },
-    onError: (e: Error) => setMsg({ tipo: "erro", texto: e.message }),
+    onError: (e: Error) => {
+      saveFeedback.error(e);
+      setMsg({ tipo: "erro", texto: e.message });
+    },
   });
 
   const mTestar = useMutation({

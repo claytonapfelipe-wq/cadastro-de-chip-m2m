@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { syncReminders } from "@/lib/reminder-sync";
 import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
@@ -78,7 +79,10 @@ export function AgendaDefaults({
             onChange={async (e) => {
               setSaving(true);
               const result = await syncReminders(id, { push: e.target.checked });
-              if (result) setPush(result.push);
+              if (result) {
+                setPush(result.push);
+                saveFeedback.success("Preferência de notificações salva.");
+              } else saveFeedback.error();
               setMessage(
                 result ? "Preferência de notificações salva." : "Falha ao salvar. Tente novamente.",
               );
@@ -95,7 +99,10 @@ export function AgendaDefaults({
           event.preventDefault();
           setSaved(false);
           const result = schema.safeParse(values);
-          if (!result.success) return setMessage("Revise o horário, o intervalo e o limite.");
+          if (!result.success) {
+            saveFeedback.warning("Revise o horário, o intervalo e o limite.");
+            return setMessage("Revise o horário, o intervalo e o limite.");
+          }
           try {
             localStorage.setItem(key(id), JSON.stringify(result.data));
             setSaving(true);
@@ -109,11 +116,15 @@ export function AgendaDefaults({
                   ([k, v]) => confirmed.data[k as keyof typeof initial] !== v,
                 ))
             ) {
+              saveFeedback.error();
               setMessage(
                 "O servidor não confirmou os valores. Confira os campos e tente novamente.",
               );
               return;
             }
+            if (remote) saveFeedback.success("Preferências salvas na conta.");
+            else
+              saveFeedback.warning("Salvo apenas neste navegador. A conta não foi sincronizada.");
             setSaved(true);
             if (remote) {
               dirty.current = false;
@@ -125,6 +136,7 @@ export function AgendaDefaults({
                 : "Salvo apenas neste navegador. Sincronização indisponível.",
             );
           } catch {
+            saveFeedback.error();
             setMessage("Não foi possível salvar. Verifique o armazenamento do navegador.");
           } finally {
             setSaving(false);

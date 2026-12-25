@@ -1,3 +1,4 @@
+import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -110,11 +111,11 @@ function LinhaEstoque({ par }: { par: StockPair }) {
         },
       }),
     onSuccess: () => {
-      toast.success("Mínimo desta operadora salvo.");
+      saveFeedback.success("Mínimo desta operadora salvo.");
       setMin("");
       atualizar();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar."),
+    onError: (e) => saveFeedback.error(e),
   });
 
   const semPedido = useMutation({
@@ -317,12 +318,12 @@ export function PainelEstoque() {
   const fornecedorMutation = useMutation({
     mutationFn: (d: { supplier_id: string; no_new_orders: boolean }) => salvarSemPedidos({ data: { supplier_id: d.supplier_id, carrier_id: null, no_new_orders: d.no_new_orders } }),
     onSuccess: () => {
-      toast.success("Política de reposição do fornecedor atualizada.");
+      saveFeedback.success("Política de reposição do fornecedor atualizada.");
       void qc.invalidateQueries({ queryKey: ["stock-board"] });
       void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
       void qc.invalidateQueries({ queryKey: ["fornecedores"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível alterar o fornecedor."),
+    onError: (e) => saveFeedback.error(e),
   });
   const pedidos = useServerFn(stockRequestsListFn);
   const historico = useQuery({
