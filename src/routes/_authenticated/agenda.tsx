@@ -8,15 +8,15 @@ import {
   Clock,
   Plus,
   Repeat,
-  Trash2,
+  XCircle,
   BellRing,
   NotebookPen,
 } from "lucide-react";
 import {
   myPersonalTasksFn,
   createPersonalTaskFn,
-  updatePersonalTaskFn,
   deletePersonalTaskFn,
+  completePersonalTaskFn,
   personalTaskSchema,
 } from "@/lib/api/tasks.functions";
 import { Spinner } from "@/components/app/Loading";
@@ -64,8 +64,8 @@ export function Agenda() {
   const qc = useQueryClient();
   const listar = useServerFn(myPersonalTasksFn);
   const criar = useServerFn(createPersonalTaskFn);
-  const salvar = useServerFn(updatePersonalTaskFn);
-  const apagar = useServerFn(deletePersonalTaskFn);
+  const cancelar = useServerFn(deletePersonalTaskFn);
+  const concluir = useServerFn(completePersonalTaskFn);
 
   const [aberto, setAberto] = useState(false);
   const [verConcluidas, setVerConcluidas] = useState(false);
@@ -80,11 +80,15 @@ export function Agenda() {
     repeat: "uma_vez" as "uma_vez" | "semanal" | "mensal",
     weekday: String(new Date().getDay()),
     month_day: String(new Date().getDate()),
+    remind_time: "09:00",
+    reminder_interval_minutes: "60",
+    reminder_limit: "3",
   });
 
   const q = useQuery({
     queryKey: ["agenda-pessoal", verConcluidas],
     queryFn: () => listar({ data: { incluirConcluidas: verConcluidas } }),
+    refetchInterval: 60_000,
   });
 
   const recarregar = () => qc.invalidateQueries({ queryKey: ["agenda-pessoal"] });
@@ -99,6 +103,9 @@ export function Agenda() {
           repeat: f.repeat,
           weekday: f.repeat === "semanal" ? Number(f.weekday) : undefined,
           month_day: f.repeat === "mensal" ? Number(f.month_day) : undefined,
+          remind_time: f.remind_time,
+          reminder_interval_minutes: Number(f.reminder_interval_minutes),
+          reminder_limit: Number(f.reminder_limit),
         }),
       }),
     onSuccess: () => {
@@ -111,13 +118,14 @@ export function Agenda() {
   });
 
   const mConcluir = useMutation({
-    mutationFn: (id: string) => salvar({ data: { id } }),
+    mutationFn: (id: string) => concluir({ data: { id } }),
+    onSuccess: () => { recarregar(); setErro(null); },
     onError: (e: Error) => setErro(e.message),
   });
 
-  const mApagar = useMutation({
-    mutationFn: (id: string) => apagar({ data: { id } }),
-    onSuccess: recarregar,
+  const mCancelar = useMutation({
+    mutationFn: (id: string) => cancelar({ data: { id } }),
+    onSuccess: () => { recarregar(); setErro(null); },
     onError: (e: Error) => setErro(e.message),
   });
 
@@ -133,7 +141,7 @@ export function Agenda() {
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">Minha agenda</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Seus lembretes e rotinas. Só você vê. Não se mistura com o quadro da equipe.
+            Seus lembretes e rotinas. Só você vê. Os avisos aparecem no sininho do sistema no horário programado.
           </p>
         </div>
         <Button onClick={() => setAberto(true)}>
@@ -224,14 +232,18 @@ export function Agenda() {
                   {t.detail && <p className="mt-0.5 text-sm text-muted-foreground">{t.detail}</p>}
                   <p className="mt-1 text-xs text-muted-foreground">
                     para {formatLocalDate(t.due_date)}
+                    {t.remind_time ? " às " + t.remind_time.slice(0,5) : ""}
+                    {t.status==="cancelada"?" · cancelado":""}
+                    {t.status==="pendente"&&t.remind_time ? " · "+t.reminders_sent+"/"+t.reminder_limit+" aviso(s) enviado(s)" : ""}
                   </p>
                 </div>
                 {t.status === "pendente" && (
                   <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => mApagar.mutate(t.id)}>
-                      <Trash2 className="h-4 w-4" />
+                    <Button size="sm" variant="ghost" title="Cancelar, preservando o histórico"
+                      onClick={() => mCancelar.mutate(t.id)} disabled={mCancelar.isPending}>
+                      <XCircle className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" onClick={() => mConcluir.mutate(t.id)}>
+                    <Button size="sm" onClick={() => mConcluir.mutate(t.id)} disabled={mConcluir.isPending}>
                       <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
                     </Button>
                   </div>
@@ -247,7 +259,7 @@ export function Agenda() {
           <DialogHeader>
             <DialogTitle>Novo lembrete</DialogTitle>
             <DialogDescription>
-              Só você vê. Se for rotina, ela se renova sozinha quando você concluir.
+              Só você vê. A tarefa recorrente será renovada quando você concluir.
             </DialogDescription>
           </DialogHeader>
 
@@ -338,6 +350,34 @@ export function Agenda() {
               </div>
             )}
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="a-time">Hora do lembrete</Label>
+                <Input id="a-time" type="time" value={f.remind_time}
+                  onChange={e=>setF({...f,remind_time:e.target.value})}/>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Reavisar a cada</Label>
+                <Select value={f.reminder_interval_minutes} onValueChange={v=>setF({...f,reminder_interval_minutes:v})}>
+                  <SelectTrigger><SelectValue/></SelectTrigger>
+                  <SelectContent>
+                    {[15,30,60,120,240,1440].map(min=><SelectItem key={min} value={String(min)}>{min===1440?"24 horas":min+" min"}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Quantidade de avisos</Label>
+                <Select value={f.reminder_limit} onValueChange={v=>setF({...f,reminder_limit:v})}>
+                  <SelectTrigger><SelectValue/></SelectTrigger>
+                  <SelectContent>
+                    {[1,2,3,5,10,20].map(n=><SelectItem key={n} value={String(n)}>{n} aviso(s)</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Os avisos são internos, no sininho. A tarefa fica no histórico até ser concluída ou cancelada.
+            </p>
             {erro && <p className="text-sm text-destructive">{erro}</p>}
           </div>
 
