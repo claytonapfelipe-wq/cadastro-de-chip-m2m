@@ -26,9 +26,16 @@ export function readDefaults(id: string) {
   }
 }
 
-export function AgendaDefaults({ id }: { id: string }) {
+export function AgendaDefaults({
+  id,
+  onCreate,
+}: {
+  id: string;
+  onCreate?: (defaults: typeof initial) => void;
+}) {
   const [values, setValues] = useState(() => readDefaults(id));
   const [message, setMessage] = useState("");
+  const [saved, setSaved] = useState(false);
   const dirty = useRef(false);
   const [push, setPush] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,8 +66,8 @@ export function AgendaDefaults({ id }: { id: string }) {
     <details className="rounded-xl border bg-card p-4 text-sm">
       <summary className="cursor-pointer font-semibold">Preferências de novos lembretes</summary>
       <p className="my-3 text-muted-foreground">
-        {push === null ? "Preferências neste navegador." : "Preferências da sua conta."} Os
-        lembretes existentes continuam iguais.
+        {push === null ? "Preferências neste navegador." : "Preferências da sua conta."}
+        Salvar define os valores padrão. Para agendar um aviso, crie um lembrete com título e data.
       </p>
       {push !== null && (
         <label className="mb-4 flex items-start gap-2">
@@ -86,12 +93,28 @@ export function AgendaDefaults({ id }: { id: string }) {
         className="grid gap-3 sm:grid-cols-3"
         onSubmit={async (event) => {
           event.preventDefault();
+          setSaved(false);
           const result = schema.safeParse(values);
           if (!result.success) return setMessage("Revise o horário, o intervalo e o limite.");
           try {
             localStorage.setItem(key(id), JSON.stringify(result.data));
             setSaving(true);
+            setMessage("Salvando preferências…");
             const remote = await syncReminders(id, { defaults: result.data });
+            const confirmed = schema.safeParse(remote?.defaults);
+            if (
+              remote &&
+              (!confirmed.success ||
+                Object.entries(result.data).some(
+                  ([k, v]) => confirmed.data[k as keyof typeof initial] !== v,
+                ))
+            ) {
+              setMessage(
+                "O servidor não confirmou os valores. Confira os campos e tente novamente.",
+              );
+              return;
+            }
+            setSaved(true);
             if (remote) {
               dirty.current = false;
               setPush(remote.push);
@@ -101,9 +124,10 @@ export function AgendaDefaults({ id }: { id: string }) {
                 ? "Preferências salvas na conta."
                 : "Salvo apenas neste navegador. Sincronização indisponível.",
             );
-            setSaving(false);
           } catch {
             setMessage("Não foi possível salvar. Verifique o armazenamento do navegador.");
+          } finally {
+            setSaving(false);
           }
         }}
       >
@@ -124,6 +148,7 @@ export function AgendaDefaults({ id }: { id: string }) {
               required
               value={values[name]}
               onChange={(e) => {
+                setSaved(false);
                 dirty.current = true;
                 setMessage("");
                 setValues({ ...values, [name]: e.target.value });
@@ -135,6 +160,16 @@ export function AgendaDefaults({ id }: { id: string }) {
           <Button disabled={saving} type="submit">
             Salvar preferências
           </Button>
+          {saved && onCreate && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => onCreate(values)}
+            >
+              Criar lembrete com essas preferências
+            </Button>
+          )}
           <span role="status">{message}</span>
         </div>
       </form>

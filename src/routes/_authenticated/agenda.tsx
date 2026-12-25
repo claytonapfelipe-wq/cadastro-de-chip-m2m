@@ -163,6 +163,14 @@ export function Agenda() {
     onError: (e: Error) => setErro(e.message),
   });
 
+  function novoLembrete(defaults: ReturnType<typeof readDefaults>) {
+    setEdicao(null);
+    setErro(null);
+    setJustificativa("");
+    setF({ title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1", ...defaults });
+    setAberto(true);
+  }
+
   const linhas = q.data ?? [];
   const atrasadas = linhas.filter((t) => t.atrasada);
 
@@ -178,17 +186,12 @@ export function Agenda() {
             Seus lembretes e rotinas. Só você vê. Os avisos aparecem no sininho do sistema no horário programado.
           </p>
         </div>
-        <Button onClick={() => {
-          setEdicao(null); setErro(null); setJustificativa("");
-          setF({ title: "", detail: "", due_date: hoje, repeat: "uma_vez", weekday: "1", month_day: "1",
-            ...readDefaults(me.id) });
-          setAberto(true);
-        }}>
+        <Button onClick={() => novoLembrete(readDefaults(me.id))}>
           <Plus className="mr-1.5 h-4 w-4" /> Novo lembrete
         </Button>
       </div>
 
-      <AgendaDefaults key={me.id} id={me.id} />
+      <AgendaDefaults key={me.id} id={me.id} onCreate={novoLembrete} />
 
       {erro && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -458,7 +461,7 @@ export function Agenda() {
               onClick={() => edicao ? mEditar.mutate() : mCriar.mutate()}
               disabled={mCriar.isPending || mEditar.isPending || f.title.trim().length < 3 || (!!edicao && !justificativa.trim())}
             >
-              {mCriar.isPending || mEditar.isPending ? "Salvando…" : edicao ? "Salvar alterações" : "Salvar"}
+              {mCriar.isPending || mEditar.isPending ? "Salvando…" : edicao ? "Salvar alterações" : "Salvar lembrete"}
             </Button>
           </DialogFooter>
         </DialogContent>

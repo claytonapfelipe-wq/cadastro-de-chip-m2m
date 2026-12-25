@@ -32,3 +32,19 @@ it("ignora valores corrompidos ou fora dos limites", () => {
   );
   expect(readDefaults("a").reminder_limit).toBe("3");
 });
+
+it("salvar padrões não cria uma tarefa até abrir o formulário pelo atalho", async () => {
+  const created: unknown[] = [];
+  render(<AgendaDefaults id="a" onCreate={(values) => created.push(values)} />);
+  fireEvent.click(screen.getByText("Preferências de novos lembretes"));
+  fireEvent.change(screen.getByLabelText(/Horário/), { target: { value: "15:25" } });
+  fireEvent.click(screen.getByText("Salvar preferências"));
+  const button = await screen.findByText("Criar lembrete com essas preferências");
+  expect(created).toHaveLength(0);
+  fireEvent.click(button);
+  expect(created).toEqual([
+    { remind_time: "15:25", reminder_interval_minutes: "60", reminder_limit: "3" },
+  ]);
+  fireEvent.change(screen.getByLabelText(/Horário/), { target: { value: "15:30" } });
+  expect(screen.queryByText("Criar lembrete com essas preferências")).toBeNull();
+});
