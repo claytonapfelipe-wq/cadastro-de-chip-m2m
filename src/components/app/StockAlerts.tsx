@@ -1,3 +1,4 @@
+import { chipFilterSchema } from "@/lib/chip-rules";
 import { useTeamReminders } from "./TeamReminders";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -105,6 +106,7 @@ export function useAlerts() {
 
 function ItemRow({
   alert: a,
+  destacar,
   acked,
   onAck,
   onUnack,
@@ -114,6 +116,7 @@ function ItemRow({
   onNavigate,
 }: {
   alert: AppAlert;
+  destacar?: boolean;
   acked?: boolean;
   onAck?: (key: string) => void;
   onUnack?: (key: string) => void;
@@ -124,6 +127,11 @@ function ItemRow({
   onNavigate?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [conferido, setConferido] = useState(false);
+  const iccid = String(a.context?.["iccid"] ?? "");
+  const ativa = a.context?.["ativa"] === true;
+  const vinculada = a.context?.["vinculada"] === true;
+  const mensagem = "Olá! A linha " + (a.context?.["msisdn"] || "com ICCID " + iccid) + " foi reativada e já está ativa. Por favor, teste o serviço e nos avise caso precise de ajuda.";
   const critico = a.severity === "critico";
   return (
     <li className={`rounded-md border p-2 ${critico ? "border-destructive/40" : ""}`}>
@@ -156,12 +164,42 @@ function ItemRow({
           >
             Reabrir
           </Button>
-        ) : !expanded ? (
+        ) : a.kind === "reativacao" && !ativa ? (
+          <Button size="sm" asChild>
+            <Link to="/reativacao" search={{ iccid }} onClick={onNavigate}>Abrir</Link>
+          </Button>
+        ) : !expanded && !destacar ? (
           <Button size="sm" disabled={busy} onClick={() =>
             a.kind === "conferencia" ? onConferir?.(a) : setExpanded(true)
           }>
             <ClipboardCheck className="mr-1 h-4 w-4" /> Abrir
           </Button>
+        ) : a.kind === "reativacao" ? (
+          <div className="grid w-full min-w-0 gap-2 text-sm">
+            <p>Confira se o vínculo corresponde a quem pediu a reativação. Corrija o cadastro antes de avisar.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/chips" search={chipFilterSchema.parse({q:iccid})} onClick={onNavigate}>Vincular cliente</Link>
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/revendedores" onClick={onNavigate}>Revendedores</Link>
+              </Button>
+            </div>
+            {vinculada && <>
+              <p className="rounded-md bg-muted p-2">{mensagem}</p>
+              <Button size="sm" variant="outline" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(mensagem);
+                  toast.success("Mensagem copiada. Envie ao solicitante.");
+                } catch { toast.error("Selecione e copie o texto manualmente."); }
+              }}>Copiar mensagem</Button>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={conferido} onChange={e => setConferido(e.target.checked)} />
+                Conferi o vínculo e já avisei o solicitante.
+              </label>
+              <Button size="sm" disabled={!conferido || busy} onClick={() => onAck?.(a.key)}>Registrar aviso</Button>
+            </>}
+          </div>
         ) : a.kind === "estoque" ? (
           <>
             <Button
@@ -197,7 +235,7 @@ function ItemRow({
             Resolvido
           </Button>
         )}
-        {(expanded || acked) && <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
+        {a.kind !== "reativacao" && (expanded || acked) && <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
           <Link to={a.href as never} search={{} as never} onClick={onNavigate}>
             Ver detalhes
           </Link>
@@ -293,6 +331,19 @@ export function StockAlertBell({ userId }: { userId: string }) {
   const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
   const qc = useQueryClient();
   const tarefas = useTaskBadge(userId);
+  const [reativada, setReativada] = useState("");
+  useEffect(() => {
+    function revisar(e: Event) {
+      setReativada((e as CustomEvent<string>).detail);
+      void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
+      setOpen(true);
+    }
+    window.addEventListener("linha-reativada", revisar);
+    return () => window.removeEventListener("linha-reativada", revisar);
+  }, [qc]);
+  useEffect(() => {
+    if (!open) setReativada("");
+  }, [open]);
   const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
   const [verHistorico, setVerHistorico] = useState(false);
   const historico = useHistoricoAvisos(open && verHistorico);
@@ -313,10 +364,15 @@ export function StockAlertBell({ userId }: { userId: string }) {
   if (isPending) return null;
 
   const conferencias = new Set(tarefas.data?.conferencias);
-  const outrosAlertas = alerts.filter(a => a.kind !== "conferencia" ||
-    !conferencias.has(String(a.context?.["chip_id"])));
+  const reativacoes = new Set(tarefas.data?.reativacoes);
+  const outrosAlertas = alerts.filter(a => {
+    const id = String(a.context?.["chip_id"]);
+    if (a.kind === "conferencia") return !conferencias.has(id);
+    return a.kind !== "reativacao" || a.context?.["ativa"] || !reativacoes.has(id);
+  });
   const total = outrosAlertas.length + (tarefas.data?.pendentes ?? 0) + avisos.length;
-  const grupos = groupAlerts(alerts);
+  const destaque = reativada && alerts.find(a => a.context?.["ativa"] && a.context?.["chip_id"] === reativada);
+  const grupos = groupAlerts(alerts.filter(a => a !== destaque));
   const busy = marcar.isPending || reabrir.isPending || pedidoFeito.isPending;
 
   const conferirDa = (a: AppAlert) => {
@@ -489,6 +545,8 @@ export function StockAlertBell({ userId }: { userId: string }) {
           )}
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+            {destaque && <ul><ItemRow key={destaque.key} destacar alert={destaque} busy={busy}
+              onAck={k => marcar.mutate(k)} onNavigate={() => setOpen(false)} /></ul>}
             {grupos.map((g) => (
               <div key={g.kind}>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

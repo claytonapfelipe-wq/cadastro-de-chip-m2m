@@ -93,7 +93,10 @@ export async function taskBadge(caller: DB) {
   const conferencias = (r.rows ?? []).flatMap(t =>
     t.kind === "conferir_cancelamento" && t.chip_id ? [t.chip_id] : []
   );
-  return { ...r.counts, conferencias, gerenciais: r.gerenciais.length };
+  const reativacoes = r.rows.flatMap(t =>
+    t.kind === "conferir_reativacao" && t.chip_id ? [t.chip_id] : []
+  );
+  return { ...r.counts, conferencias, reativacoes, gerenciais: r.gerenciais.length };
 }
 
 

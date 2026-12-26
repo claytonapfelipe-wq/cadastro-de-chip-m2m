@@ -1,3 +1,4 @@
+import { prazoReativacaoFn } from "@/lib/api/reativacao.functions";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -511,6 +512,12 @@ export function ChipActionDialog({
   onSaved: () => void;
 }) {
   const act = useServerFn(chipActionFn);
+  const prever = useServerFn(prazoReativacaoFn);
+  const pedido = action === "chip_reativacao_solicitada";
+  const prazo = useQuery({
+    queryKey: ["previsao-reativacao",chip.id], queryFn: () => prever({}),
+    enabled: pedido, refetchInterval: 30_000, refetchOnMount: "always",
+  });
   const needsDate = action === "chip_ativado" || action === "chip_reativado";
   const [date, setDate] = useState(todayBR());
   const m = useMutation({
@@ -524,14 +531,18 @@ export function ChipActionDialog({
         },
       }),
     onSuccess: () => {
-      toast.success(ACTION_LABELS[action]);
+      toast.success(pedido ? "Pedido registrado. Confira o prazo no sino." :
+        action === "chip_reativado" ? "Linha ativa. Confira o vínculo e avise o solicitante." : ACTION_LABELS[action]);
+      if (action === "chip_reativado") window.dispatchEvent(new CustomEvent("linha-reativada", { detail: chip.id }));
       onSaved();
       onClose();
     },
   });
   const description =
     action === "chip_reativacao_solicitada"
-      ? "Confirma o pedido de reativação? O horário será registrado. Prazo informado: até 24 horas. O vínculo com o cliente pode ser alterado a qualquer momento."
+      ? "Registre após solicitar à operadora. Prazo de até 72 horas comerciais, de segunda a sexta, das 8h às 18h de São Paulo, exceto feriados cadastrados. A equipe receberá um lembrete diário."
+      : action === "chip_reativado"
+      ? "A operadora confirmou que a linha está ativa? Depois de confirmar, confira o cliente ou revendedor vinculado e avise quem pediu a reativação."
       : action === "chip_inativado"
       ? "Confirma a inativação desta linha? A linha continuará no sistema e poderá ser ativada novamente, vinculada ou enviada para cancelamento. Não envia comandos à operadora."
       : action === "chip_ativado" && chip.status === "inativo"
@@ -563,6 +574,10 @@ export function ChipActionDialog({
             <AlertDescription>{m.error.message}</AlertDescription>
           </Alert>
         )}
+        {pedido && <p className="text-sm font-semibold" role="status">
+          {prazo.data ? "Se registrar agora, o prazo termina em " + formatDateTimeBR(prazo.data) :
+            prazo.isError ? "Prazo indisponível. Reabra o pedido para tentar novamente." : "Calculando prazo…"}
+        </p>}
         {needsDate && (
           <div className="space-y-2">
             <Label htmlFor="activation-date">{action === "chip_reativado" ? "Data da reativação efetiva *" : "Data da ativação efetiva *"}</Label>
@@ -579,7 +594,7 @@ export function ChipActionDialog({
           <Button variant="outline" onClick={onClose} disabled={m.isPending}>
             Voltar
           </Button>
-          <Button onClick={() => m.mutate()} disabled={m.isPending || (needsDate && !date)}>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || (pedido && !prazo.data) || (needsDate && !date)}>
             {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
           </Button>
         </DialogFooter>

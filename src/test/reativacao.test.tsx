@@ -81,7 +81,7 @@ describe("aba de Reativação", () => {
 
     // os três caminhos
     expect(screen.getByText(/Pedir reativação/)).toBeTruthy();
-    expect(screen.getByText(/Confirmar reativação/)).toBeTruthy();
+    expect(screen.getByText(/Confirmar reativação/).closest("button")?.disabled).toBe(true);
     expect(screen.getByText(/Descartar/)).toBeTruthy();
   });
 
@@ -103,7 +103,7 @@ describe("aba de Reativação", () => {
   it("mostra 'Reativação pedida' quando o pedido já foi feito", async () => {
     mocks.fornecedores.mockResolvedValue({ suppliers: [] });
     mocks.lista.mockResolvedValue({
-      rows: [linha({ status: "reativacao_solicitada", pedido_feito: true })],
+      rows: [linha({ status: "reativacao_solicitada", pedido_feito: true, prazo_reativacao: "2027-01-07T13:00:00Z", revendedor: "Parceiro teste" })],
       total: 1,
       page: 0,
       pageSize: 25,
@@ -113,6 +113,9 @@ describe("aba de Reativação", () => {
 
     montar();
     await waitFor(() => expect(screen.getByText("Reativação pedida")).toBeTruthy());
+    expect(screen.getByText(/07\/01\/2027 10:00/)).toBeTruthy();
+    expect(screen.getByText(/Parceiro teste/)).toBeTruthy();
+    expect(screen.getByText(/Confirmar reativação/).closest("button")?.disabled).toBe(false);
     // com o pedido feito, não oferece pedir de novo
     expect(screen.queryByText(/Pedir reativação/)).toBeNull();
   });

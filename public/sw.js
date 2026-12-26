@@ -80,11 +80,11 @@ self.addEventListener("push", (event) => {
   const notice = payload.notification || data;
   const url = rotaInterna(data.url || payload.fcmOptions?.link);
   const privateReminder = data.tipo === "reminder";
-  const title = privateReminder ? "CarBlock" : notice.title || "CarBlock";
+  const title = privateReminder && url === "/reativacao" ? "Chip Carblock" : privateReminder ? "CarBlock" : notice.title || "CarBlock";
   const body = privateReminder
     ? url === "/agenda"
       ? "Confira sua agenda."
-      : "Confira suas tarefas da equipe."
+      : url === "/reativacao" ? "Reativação pendente. Confira se a linha já está ativa." : "Confira suas tarefas da equipe."
     : notice.body || "Você tem um novo aviso.";
   event.waitUntil(
     (async () => {

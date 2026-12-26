@@ -50,7 +50,7 @@ export async function handle(req: Request, env: (key: string) => string | undefi
       await Promise.all(
         jobs.slice(i, i + 12).map(async (job) => {
           const path = job.destination;
-          if (path !== "/agenda" && path !== "/tarefas") {
+          if (path !== "/agenda" && path !== "/tarefas" && path !== "/reativacao") {
             failures++;
             return;
           }
@@ -65,11 +65,11 @@ export async function handle(req: Request, env: (key: string) => string | undefi
                   token: job.device_token,
                   data: { tipo: "reminder", url: path },
                   notification: {
-                    title: "CarBlock",
+                    title: path === "/reativacao" ? "Chip Carblock" : "CarBlock",
                     body:
                       path === "/agenda"
                         ? "Confira sua agenda."
-                        : "Confira suas tarefas da equipe.",
+                        : path === "/reativacao" ? "Reativação pendente. Confira se a linha já está ativa." : "Confira suas tarefas da equipe.",
                   },
                   webpush: { headers: { TTL: "300" } },
                 },

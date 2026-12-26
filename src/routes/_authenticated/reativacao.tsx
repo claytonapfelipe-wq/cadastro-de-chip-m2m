@@ -1,3 +1,4 @@
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,7 +38,9 @@ import { plural } from "@/lib/utils";
  * cancelamento, então não é caso de reativar.
  */
 export const Route = createFileRoute("/_authenticated/reativacao")({
-  component: ReativacaoPage,
+  validateSearch: (v: Record<string, unknown>): { iccid?: string } =>
+    typeof v["iccid"] === "string" ? { iccid: v["iccid"].slice(0,100) } : {},
+  component: QuadroReativacao,
   pendingComponent: () => <Spinner label="Carregando linhas canceladas…" />,
   head: () => ({
     meta: [
@@ -83,12 +86,17 @@ function paraChipRow(l: LinhaReativavel): ChipRow {
   };
 }
 
-export function ReativacaoPage() {
+function QuadroReativacao() {
+  const { iccid } = Route.useSearch();
+  return <ReativacaoPage key={iccid} inicial={iccid ?? ""} />;
+}
+
+export function ReativacaoPage({ inicial = "" }: { inicial?: string }) {
   const qc = useQueryClient();
   const router = useRouter();
   const lista = useServerFn(linhasParaReativarFn);
   const fornecedores = useServerFn(listSuppliersFn);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(inicial);
   const [supplier, setSupplier] = useState("");
   const [page, setPage] = useState(0);
   const [acao, setAcao] = useState<{ chip: LinhaReativavel; action: "chip_reativacao_solicitada" | "chip_reativado" } | null>(null);
@@ -102,7 +110,7 @@ export function ReativacaoPage() {
   const sup = useQuery({ queryKey: ["fornecedores"], queryFn: () => fornecedores() });
 
   const recarregar = () => {
-    void qc.invalidateQueries({ queryKey: ["reativacao"] });
+    atualizarIndicadoresDeChips(qc);
     void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
     void router.invalidate();
   };
@@ -114,7 +122,7 @@ export function ReativacaoPage() {
       <CabecalhoTela
         rotulo="Operação"
         titulo="Reativação"
-        descricao="Toda linha cancelada fica aqui. Ela sai de duas formas: volta a funcionar, ou vai para descarte — e aí sai também dos ativos."
+        descricao="Até 72 horas comerciais, de segunda a sexta, das 8h às 18h de São Paulo, exceto feriados cadastrados. Confira diariamente com a operadora."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -232,7 +240,9 @@ export function ReativacaoPage() {
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {l.operadora} · {l.fornecedor}
-                    {l.ultimo_cliente ? ` · último cliente: ${l.ultimo_cliente}` : ""}
+                    {l.ultimo_cliente && " · Cliente vinculado · " + l.ultimo_cliente}
+                    {l.revendedor && " · Revendedor vinculado · " + l.revendedor}
+                    {!l.ultimo_cliente && !l.revendedor && " · Sem vínculo"}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
@@ -243,9 +253,15 @@ export function ReativacaoPage() {
                       há {plural(l.dias_cancelado, "dia", "dias")}
                     </span>
                     {l.pedido_feito && l.reactivation_requested_at && (
-                      <span>pedido feito {formatDateTimeBR(l.reactivation_requested_at)}</span>
+                      <span>Pedido em {formatDateTimeBR(l.reactivation_requested_at)}</span>
                     )}
                   </p>
+                  {l.pedido_feito && l.prazo_reativacao && (
+                    <p className="mt-2 text-sm font-semibold">
+                      {Date.parse(l.prazo_reativacao) <= Date.now() ? "Prazo vencido em " : "Prazo até "}
+                      {formatDateTimeBR(l.prazo_reativacao)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -258,7 +274,7 @@ export function ReativacaoPage() {
                       <RotateCcw className="mr-1.5 h-4 w-4" /> Pedir reativação
                     </Button>
                   )}
-                  <Button size="sm" onClick={() => setAcao({ chip: l, action: "chip_reativado" })}>
+                  <Button size="sm" disabled={!l.pedido_feito} onClick={() => setAcao({ chip: l, action: "chip_reativado" })}>
                     <Undo2 className="mr-1.5 h-4 w-4" /> Confirmar reativação
                   </Button>
                   <Button

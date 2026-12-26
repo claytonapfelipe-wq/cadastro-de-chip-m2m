@@ -50,8 +50,17 @@ Deno.test("envio simulado respeita o destino e não devolve o token", async () =
       );
     if (path.endsWith("/token")) return Response.json({ access_token: "mock" });
     if (path.endsWith("claim_reminder_push"))
-      return Response.json([{ destination: "/agenda", device_token: "privateDevice" }]);
+      return Response.json([
+        { destination: "/agenda", device_token: "privateDevice" },
+        { destination: "/reativacao", device_token: "teamDevice" },
+      ]);
     const msg = JSON.parse(String(init?.body)).message;
+    if (msg.data.url === "/reativacao") {
+      if (msg.token !== "teamDevice" || msg.notification.body !== "Reativação pendente. Confira se a linha já está ativa.")
+        throw Error("reativação");
+      sent++;
+      return Response.json({});
+    }
     if (
       msg.data.url !== "/agenda" ||
       msg.token !== "privateDevice" ||
@@ -62,6 +71,6 @@ Deno.test("envio simulado respeita o destino e não devolve o token", async () =
     return Response.json({});
   };
   const res = await handle(request(valid), env, mock);
-  if (res.status !== 200 || sent !== 1 || (await res.text()).includes("privateDevice"))
+  if (res.status !== 200 || sent !== 2 || (await res.text()).includes("privateDevice"))
     throw Error("entrega");
 });

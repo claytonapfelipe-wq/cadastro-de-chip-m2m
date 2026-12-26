@@ -112,7 +112,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
     if (gestao) sairGestao?.();
     alterarSituacao(valor);
   }
-  const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string } | null>(null);
+  const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string; chipId: string | null } | null>(null);
   const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado" | "">("");
   const [dataReativ, setDataReativ] = useState(todayBR());
   const [confirmar, setConfirmar] = useState("");
@@ -153,11 +153,13 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
         r.acao === "chip_cancelado"
           ? "Cancelamento confirmado no chip."
           : r.acao === "chip_reativado"
-            ? "Reativação confirmada no chip."
+            ? "Linha ativa. Confira o vínculo no sino e avise o solicitante."
             : r.acao === "chip_nao_cancelado"
               ? "Reenvio registrado. Nova conferência em 72 horas úteis."
               : "Tarefa concluída.",
       );
+      if (r.acao === "chip_reativado" && concluir?.chipId)
+        window.dispatchEvent(new CustomEvent("linha-reativada", { detail: concluir.chipId }));
       setConcluir(null);
       setConfirmar("");
       recarregar();
@@ -509,7 +511,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
                             {t.claimed_by && !t.claimed_by_me ? "Assumir de " + (t.claimed_name ?? "") : "Assumir"}
                           </Button>
                         )}
-                        <Button size="sm" onClick={() => { setResultado(""); setDataReativ(todayBR()); setConfirmar(""); setConcluir({ id: t.id, title: t.title, kind: t.chip_id ? t.kind : "manual" }); }}>
+                        <Button size="sm" onClick={() => { setResultado(""); setDataReativ(todayBR()); setConfirmar(""); setConcluir({ id: t.id, title: t.title, chipId: t.chip_id, kind: t.chip_id ? t.kind : "manual" }); }}>
                           <CheckCircle2 className="mr-1.5 h-4 w-4" /> Concluir
                         </Button>
                       </>
@@ -547,7 +549,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
                     { v: "cancelado", t: "Linha cancelada", d: "A linha foi cancelada. O chip fica como cancelado." },
                     { v: "nao_cancelado", t: "Reenviar para cancelamento", d: "Reenvie à operadora antes de confirmar. O sistema apenas registra o reenvio e reagenda a conferência em 72 horas úteis." },
                     { v: "reativado", t: "Voltou a funcionar", d: "A linha foi reativada. Informe a data." },
-                  ] as const).filter(o => concluir.kind === "conferir_cancelamento" ? o.v !== "reativado" : o.v !== "nao_cancelado").map((o) => (
+                  ] as const).filter(o => concluir.kind === "conferir_reativacao" ? o.v === "reativado" : concluir.kind === "conferir_cancelamento" ? o.v !== "reativado" : o.v !== "nao_cancelado").map((o) => (
                     <button
                       key={o.v}
                       type="button"

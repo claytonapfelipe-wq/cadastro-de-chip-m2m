@@ -57,3 +57,15 @@ it.each([
   await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url } } });
   expect(w.openWindow).toHaveBeenCalledWith(target);
 });
+it("abre a reativação pelo aviso diário sem expor a linha", async () => {
+  const w = worker();
+  await w.emit("push", { data: { json: () => ({
+    notification: { body: "ICCID sigiloso" },
+    data: { tipo: "reminder", url: "/reativacao" },
+  }) } });
+  expect(w.showNotification).toHaveBeenCalledWith("Chip Carblock", expect.objectContaining({
+    body: "Reativação pendente. Confira se a linha já está ativa.", data: { url: "/reativacao" },
+  }));
+  await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url: "/reativacao" } } });
+  expect(w.openWindow).toHaveBeenCalledWith("/reativacao");
+});

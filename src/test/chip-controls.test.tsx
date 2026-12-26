@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChipRow } from "@/lib/chip-rules";
 const mocks = vi.hoisted(() => ({ save: vi.fn(), imeiCheck: vi.fn(), action: vi.fn(), assign: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
+vi.mock("@/lib/api/reativacao.functions", () => ({
+  prazoReativacaoFn: vi.fn(async () => "2027-01-07T13:00:00Z"),
+}));
 vi.mock("@/lib/api/chips.functions", () => ({
   saveChipFn: mocks.save,
   checkChipImeiFn: mocks.imeiCheck,
@@ -109,6 +112,13 @@ describe("controles de chips — confirmações e payload operacional", () => {
     expect(form.activation_deadline_override).toBeNull();
     expect(form).not.toHaveProperty("cancellation_sent_at");
     expect(form).not.toHaveProperty("cancellation_effective_at");
+  });
+  it("mostra o prazo comercial de São Paulo antes de solicitar reativação", async () => {
+    mount(<ChipActionDialog chip={{...chip,status:"cancelado"}} action="chip_reativacao_solicitada"
+      onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(screen.getByText(/72 horas comerciais/)).toBeTruthy();
+    expect(await screen.findByText(/07\/01\/2027 10:00/)).toBeTruthy();
+    expect(mocks.action).not.toHaveBeenCalled();
   });
   it("não cancelado envia ação própria e revisão somente após confirmação", async () => {
     mocks.action.mockResolvedValue({ id: chip.id });

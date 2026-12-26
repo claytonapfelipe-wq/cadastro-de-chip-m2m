@@ -37,6 +37,8 @@ export type LinhaReativavel = {
   exit_kind: string | null;
   fornecedor: string;
   operadora: string;
+  prazo_reativacao?: string | null;
+  revendedor?: string | null;
   ultimo_cliente: string | null;
   pedido_feito: boolean;
   dias_cancelado: number;
@@ -148,3 +150,11 @@ export const linhasEmCancelamentoFn = createServerFn({ method: "GET" })
       }[];
     }),
   );
+
+export const prazoReativacaoFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) => safeOperation(async () => {
+    const { data, error } = await context.supabase.rpc("reactivation_preview" as never);
+    if (error || !data) throw new Error("Não foi possível calcular o prazo.");
+    return data as unknown as string;
+  }));
