@@ -2,7 +2,7 @@ import { it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-function worker() {
+function worker(windows: object[] = []) {
   const listeners: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(),
     openWindow = vi.fn();
@@ -13,7 +13,7 @@ function worker() {
         listeners[k] = fn;
       },
       location: { origin: "https://example.test" },
-      clients: { matchAll: async () => [], openWindow },
+      clients: { matchAll: async () => windows, openWindow },
       registration: { showNotification },
     },
   });
@@ -59,13 +59,46 @@ it.each([
 });
 it("abre a reativação pelo aviso diário sem expor a linha", async () => {
   const w = worker();
-  await w.emit("push", { data: { json: () => ({
-    notification: { body: "ICCID sigiloso" },
-    data: { tipo: "reminder", url: "/reativacao" },
-  }) } });
-  expect(w.showNotification).toHaveBeenCalledWith("Chip Carblock", expect.objectContaining({
-    body: "Reativação pendente. Confira se a linha já está ativa.", data: { url: "/reativacao" },
-  }));
-  await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url: "/reativacao" } } });
+  await w.emit("push", {
+    data: {
+      json: () => ({
+        notification: { body: "ICCID sigiloso" },
+        data: { tipo: "reminder", url: "/reativacao" },
+      }),
+    },
+  });
+  expect(w.showNotification).toHaveBeenCalledWith(
+    "Chip Carblock",
+    expect.objectContaining({
+      body: "Reativação pendente. Confira se a linha já está ativa.",
+      data: { url: "/reativacao" },
+    }),
+  );
+  await w.emit("notificationclick", {
+    notification: { close: vi.fn(), data: { url: "/reativacao" } },
+  });
   expect(w.openWindow).toHaveBeenCalledWith("/reativacao");
+});
+
+it("preserva formulários em outra aba e foca o destino exato", async () => {
+  const navigate = vi.fn();
+  const focus = vi.fn();
+  const w = worker([
+    { url: "https://example.test/agenda", navigate },
+    { url: "https://example.test/tarefas?foco=42", focus },
+  ]);
+  await w.emit("notificationclick", {
+    notification: { close: vi.fn(), data: { url: "/tarefas?foco=42" } },
+  });
+  expect(navigate).not.toHaveBeenCalled();
+  expect(focus).toHaveBeenCalledOnce();
+  expect(w.openWindow).not.toHaveBeenCalled();
+});
+
+it("abre a agenda se a aba fechar durante o clique", async () => {
+  const w = worker([
+    { url: "https://example.test/agenda", focus: vi.fn().mockRejectedValue(new Error("closed")) },
+  ]);
+  await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url: "/agenda" } } });
+  expect(w.openWindow).toHaveBeenCalledWith("/agenda");
 });

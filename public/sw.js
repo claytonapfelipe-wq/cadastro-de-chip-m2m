@@ -116,12 +116,15 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const current = windows.find(
-        (c) => new URL(c.url).origin === self.location.origin && "navigate" in c,
-      );
-      if (current) {
-        const target = await current.navigate(path);
-        if (target) return target.focus();
+      // Não substitua formulários abertos em outras telas.
+      const destino = new URL(path, self.location.origin).href;
+      for (const client of windows) {
+        if (client.url !== destino) continue;
+        try {
+          return await client.focus();
+        } catch {
+          // A aba pode ter fechado desde matchAll.
+        }
       }
       return self.clients.openWindow(path);
     })(),
