@@ -261,3 +261,10 @@ export const gerarPendenciasFn = createServerFn({ method: "POST" })
       };
     }),
   );
+
+export const assignTaskFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string; target: string; expected: string | null }) =>
+    z.object({ id: z.string().uuid(), target: z.string().uuid(), expected: z.string().uuid().nullable() }).parse(input))
+  .handler(({ context, data }) => safeOperation(async () =>
+    (await import("./tasks.server")).assignTask(context.supabase, data)));

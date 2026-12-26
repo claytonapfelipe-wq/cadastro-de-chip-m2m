@@ -245,3 +245,19 @@ export async function confirmTaskResult(
   if (error) fail(error);
   return data as unknown as { ok: boolean; acao: string | null };
 }
+
+export async function assignTask(caller: DB, input: { id: string; target: string; expected: string | null }) {
+  const { error } = await caller.rpc("assign_team_task" as never, {
+    p_task: input.id, p_target: input.target, p_expected: input.expected,
+  } as never);
+  if (error) fail(error);
+  try {
+    const { enviarParaTodos } = await import("./push.server");
+    const result = await enviarParaTodos(caller, "Tarefa atribuída a você",
+      "Abra a tarefa para conferir o prazo.", { tipo: "tarefa", url: "/tarefas?foco=" + input.id }, input.target);
+    return { push: result.enviados };
+  } catch {
+    // O responsável e o aviso no sino já foram gravados na mesma transação.
+    return { push: 0 };
+  }
+}

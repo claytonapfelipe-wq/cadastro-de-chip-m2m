@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+vi.mock("@/lib/api/settings.functions", () => ({ noticeTargetsFn: vi.fn(async () => [{ id:"destino", nome:"Maria", usuario:"maria", aparelhos:1 }]) }));
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   myTasks: vi.fn(),
+  assign: vi.fn(),
   setStatus: vi.fn(),
   sync: vi.fn(),
   save: vi.fn(),
@@ -18,6 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/lib/api/tasks.functions", () => ({
   myTasksFn: mocks.myTasks,
+  assignTaskFn: mocks.assign,
   setTaskStatusFn: mocks.setStatus,
   syncTasksFn: mocks.sync,
   saveTaskFn: mocks.save,
@@ -134,4 +137,18 @@ describe("tarefas da equipe", () => {
     expect(await screen.findByText(/Nenhuma tarefa em aberto/)).toBeTruthy();
     expect(screen.queryByText("Nova tarefa")).toBeNull();
   });
+});
+
+it("administrador revisa a pessoa antes de atribuir", async () => {
+  mocks.myTasks.mockResolvedValue({ rows:[tarefa()], counts:{pendentes:1}, is_admin:true });
+  mocks.assign.mockResolvedValue({push:1});
+  montar(<Tarefas />);
+  fireEvent.click(await screen.findByText("Atribuir"));
+  await screen.findByText("Maria (@maria)");
+  fireEvent.change(screen.getByLabelText("Novo responsável"), {target:{value:"destino"}});
+  expect(mocks.assign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Confirmar atribuição"));
+  await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith({
+    data:{id:tarefa().id, target:"destino", expected:null}
+  }));
 });

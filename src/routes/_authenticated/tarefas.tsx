@@ -1,3 +1,5 @@
+import { noticeTargetsFn } from "@/lib/api/settings.functions";
+import { toast } from "sonner";
 import { Produtividade } from "@/components/app/Produtividade";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
@@ -24,6 +26,7 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  assignTaskFn,
   myTasksFn,
   setTaskStatusFn,
   syncTasksFn,
@@ -67,7 +70,8 @@ export const Route = createFileRoute("/_authenticated/tarefas")({
       { name: "description", content: "Tarefas diárias de conferência de linhas M2M." },
     ],
   }),
-  validateSearch: (search: Record<string, unknown>): { gestao?: boolean } =>
+  validateSearch: (search: Record<string, unknown>): { gestao?: boolean; foco?: string } =>
+    typeof search["foco"] === "string" && /^[a-f0-9-]{36}$/i.test(search["foco"]) ? { foco: search["foco"] } :
     search["gestao"] === true ? { gestao: true } : {},
   component: QuadroTarefas,
 });
@@ -87,13 +91,13 @@ const TIPO: Record<string, { label: string; Icon: typeof PhoneCall; cor: string 
 };
 
 function QuadroTarefas() {
-  const { gestao } = Route.useSearch();
+  const { gestao, foco } = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <Tarefas gestao={gestao === true}
+  return <Tarefas foco={foco ?? ""} gestao={gestao === true}
     sairGestao={() => void navigate({ search: {}, replace: true })} />;
 }
 
-export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?: () => void }) {
+export function Tarefas({ foco, gestao, sairGestao }: { foco?: string; gestao?: boolean; sairGestao?: () => void }) {
   const qc = useQueryClient();
   const myTasks = useServerFn(myTasksFn);
   const setStatus = useServerFn(setTaskStatusFn);
@@ -107,11 +111,12 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
   const [escolha, alterarSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas" | "sistema">(
     "abertas",
   );
-  const situacao = gestao ? "abertas" : escolha;
+  const situacao = gestao || foco ? "abertas" : escolha;
   function setSituacao(valor: typeof situacao) {
-    if (gestao) sairGestao?.();
+    if (gestao || foco) sairGestao?.();
     alterarSituacao(valor);
   }
+  const [atribuir, setAtribuir] = useState<{id:string; title:string; claimed_by:string|null; claimed_name:string|null} | null>(null);
   const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string; chipId: string | null } | null>(null);
   const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado" | "">("");
   const [dataReativ, setDataReativ] = useState(todayBR());
@@ -133,7 +138,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
 
   const filtrando = gestao && q.data?.is_admin;
   const ids = new Set(q.data?.gerenciais);
-  const linhas = q.data?.rows.filter(t => !filtrando || ids.has(t.id)) ?? [];
+  const linhas = q.data?.rows.filter(t => foco ? t.id === foco : !filtrando || ids.has(t.id)) ?? [];
 
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["alerts-feed"] });
@@ -242,7 +247,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
       <CabecalhoTela
         rotulo="Operação"
         titulo="Tarefas do dia"
-        descricao="O quadro é da equipe: qualquer um pode assumir e concluir. O sistema registra quem fez — nada fica sem responsável."
+        descricao="Assuma tarefas livres e acompanhe as suas em “Só comigo”. O quadro registra quem concluiu cada tarefa."
         acoes={
           <>
             <Button variant="outline" onClick={() => mSync.mutate()} disabled={mSync.isPending}>
@@ -355,7 +360,7 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
 
       <div className="flex flex-wrap items-center gap-3">
         <Label className="text-sm text-muted-foreground">Mostrar</Label>
-        {filtrando ? (
+        {foco ? <Button variant="outline" onClick={() => setSituacao("abertas")}>Ver todas abertas</Button> : filtrando ? (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
             <div className="flex-1 basis-64">
               <strong>Alertas gerenciais ({linhas.length})</strong>
@@ -415,10 +420,10 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
           <CardContent className="py-14 text-center">
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-green-600" />
             <p className="font-semibold">
-              {filtrando ? "Nenhum alerta gerencial" : situacao === "abertas" ? "Nenhuma tarefa em aberto" : "Nada aqui"}
+              {foco ? "Esta tarefa já saiu da fila de abertas" : filtrando ? "Nenhum alerta gerencial" : situacao === "abertas" ? "Nenhuma tarefa em aberto" : "Nada aqui"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {filtrando ? "A equipe está sem pendências que exigem atenção da gestão." : situacao === "abertas"
+              {foco ? "Consulte o histórico em Concluídas." : filtrando ? "A equipe está sem pendências que exigem atenção da gestão." : situacao === "abertas"
                 ? "Use “Gerar tarefas de hoje” para trazer as linhas que precisam de conferência."
                 : "Nada por enquanto."}
             </p>
@@ -485,6 +490,11 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
                   <div className="flex flex-wrap gap-2">
                     {t.status === "pendente" ? (
                       <>
+                        {q.data?.is_admin && !t.personal && (
+                          <Button size="sm" variant="outline" onClick={() => setAtribuir(t)}>
+                            {t.claimed_by ? "Reatribuir" : "Atribuir"}
+                          </Button>
+                        )}
                         {t.claimed_by_me ? (
                           <Button
                             size="sm"
@@ -533,6 +543,8 @@ export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?:
         </div>
       )}
 
+      {atribuir && q.data?.is_admin && <AtribuirTarefa tarefa={atribuir}
+        fechar={() => setAtribuir(null)} atualizar={recarregar} />}
       <Dialog open={!!concluir} onOpenChange={(o) => !o && setConcluir(null)}>
         <DialogContent>
           <DialogHeader>
@@ -741,4 +753,51 @@ export function NovaTarefa({
       </DialogContent>
     </Dialog>
   );
+}
+
+function AtribuirTarefa({ tarefa, fechar, atualizar }: {
+  tarefa: { id: string; title: string; claimed_by: string | null; claimed_name: string | null };
+  fechar: () => void;
+  atualizar: () => void;
+}) {
+  const listar = useServerFn(noticeTargetsFn);
+  const salvar = useServerFn(assignTaskFn);
+  const [target, escolher] = useState("");
+  const pessoas = useQuery({ queryKey: ["destinos-atribuicao"], queryFn: () => listar({}) });
+  const selecionado = pessoas.data?.find(p => p.id === target);
+  const m = useMutation({
+    mutationFn: () => salvar({ data: { id: tarefa.id, target, expected: tarefa.claimed_by } }),
+    onSuccess: r => {
+      toast.success(r.push > 0 ? "Tarefa atribuída. Aviso registrado no sino e enviado por push." :
+        "Tarefa atribuída. Aviso disponível no sino. Nenhum envio por push confirmado.");
+      atualizar();
+      fechar();
+    },
+    onError: (e: Error) => { saveFeedback.error(e); atualizar(); },
+  });
+  return <Dialog open onOpenChange={v => { if (!v && !m.isPending) fechar(); }}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{tarefa.claimed_by ? "Reatribuir tarefa" : "Atribuir tarefa"}</DialogTitle>
+        <DialogDescription>{tarefa.title}</DialogDescription>
+      </DialogHeader>
+      {tarefa.claimed_name && <p className="text-sm">Responsável atual · {tarefa.claimed_name}</p>}
+      <Label htmlFor="destino-tarefa">Novo responsável</Label>
+      <select className="h-10 w-full rounded-md border bg-background px-2" id="destino-tarefa"
+        value={target} disabled={m.isPending || pessoas.isPending} onChange={e => escolher(e.target.value)}>
+        <option value="">Selecione um colaborador</option>
+        {pessoas.data?.filter(p => p.id !== tarefa.claimed_by).map(p =>
+          <option key={p.id} value={p.id}>{p.nome} (@{p.usuario})</option>)}
+      </select>
+      {pessoas.isError && <p role="alert">Erro ao carregar a equipe. <button onClick={() => void pessoas.refetch()}>Tentar novamente</button></p>}
+      {selecionado && <p className="text-sm">{selecionado.nome} ficará responsável agora e receberá um aviso no sino.
+        {selecionado.aparelhos ? " O sistema também tentará enviar uma notificação aos aparelhos cadastrados." : " Sem aparelho registrado."}</p>}
+      <DialogFooter>
+        <Button variant="outline" onClick={fechar} disabled={m.isPending}>Cancelar</Button>
+        <Button disabled={!selecionado || m.isPending} onClick={() => m.mutate()}>
+          {m.isPending ? "Atribuindo…" : "Confirmar atribuição"}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
