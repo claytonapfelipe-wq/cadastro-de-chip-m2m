@@ -1,3 +1,4 @@
+import { Produtividade } from "@/components/app/Produtividade";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
@@ -329,6 +330,8 @@ export function Tarefas() {
           </Card>
         ))}
       </div>
+
+      {q.data?.is_admin && <Produtividade />}
 
       <div className="flex flex-wrap items-center gap-3">
         <Label className="text-sm text-muted-foreground">Mostrar</Label>

@@ -22,6 +22,7 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
       kind: string;
       status: string;
       due_date: string;
+      created_at: string;
       chip_id: string | null;
       done_note: string | null;
       assigned_name: string | null;
