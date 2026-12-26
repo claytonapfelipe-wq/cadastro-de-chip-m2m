@@ -1,3 +1,4 @@
+import { atingiuLimite, resumoAgenda } from "@/lib/agenda-summary";
 import { lembreteDeTeste } from "@/lib/reminder-test";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
 import { saveFeedback } from "@/lib/save-feedback";
@@ -186,7 +187,10 @@ export function Agenda() {
   }
 
   const linhas = q.data ?? [];
-  const atrasadas = linhas.filter((t) => t.atrasada);
+  const resumo = resumoAgenda(linhas);
+  const [filtrarLimite, setFiltrarLimite] = useState(false);
+  const filtrando = filtrarLimite && resumo.semAvisos.length > 0;
+  const visiveis = filtrando ? resumo.semAvisos : linhas;
 
   return (
     <div className="space-y-6">
@@ -231,9 +235,9 @@ export function Agenda() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
-          { k: "abertos", label: "Em aberto", n: linhas.filter((t) => t.status === "pendente").length, Icon: CalendarClock },
-          { k: "atrasados", label: "Atrasados", n: atrasadas.length, Icon: Clock },
-          { k: "rotinas", label: "Rotinas ativas", n: linhas.filter((t) => t.repeat_kind !== "uma_vez" && t.repeat_kind).length, Icon: Repeat },
+          { k: "abertos", label: "Em aberto", n: resumo.abertas, Icon: CalendarClock },
+          { k: "atrasados", label: "Atrasados", n: resumo.atrasadas, Icon: Clock },
+          { k: "rotinas", label: "Rotinas ativas", n: resumo.rotinas, Icon: Repeat },
         ].map(({ k, label, n, Icon }) => (
           <Card key={k}>
             <CardContent className="p-4">
@@ -249,8 +253,30 @@ export function Agenda() {
         ))}
       </div>
 
+      {resumo.semAvisos.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+          <div role="status">
+            <p className="font-semibold">
+              {resumo.semAvisos.length === 1
+                ? "1 lembrete atingiu o limite de avisos"
+                : resumo.semAvisos.length + " lembretes atingiram o limite de avisos"}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Reagende para receber novos avisos ou conclua o que já foi feito.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" aria-pressed={filtrando}
+            onClick={() => setFiltrarLimite(!filtrando)}>
+            {filtrando ? "Remover filtro" : "Ver só esses lembretes"}
+          </Button>
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
-        <Button variant="outline" size="sm" onClick={() => setVerConcluidas((v) => !v)}>
+        <Button variant="outline" size="sm" onClick={() => {
+          setFiltrarLimite(false);
+          setVerConcluidas((v) => !v);
+        }}>
           {verConcluidas ? "Mostrar só em aberto" : "Mostrar concluídos e cancelados"}
         </Button>
       </div>
@@ -274,7 +300,7 @@ export function Agenda() {
         </Card>
       ) : (
         <div className="space-y-2">
-          {linhas.map((t) => (
+          {visiveis.map((t) => (
             <Card key={t.id} className={t.atrasada ? "border-destructive/40" : ""}>
               <CardContent className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-4 sm:flex sm:flex-wrap">
                 <span className="rounded-xl bg-accent p-2">
@@ -303,7 +329,7 @@ export function Agenda() {
                       </Badge>
                     )}
                   </div>
-                  {t.status === "pendente" && t.reminder_limit > 0 && t.reminders_sent >= t.reminder_limit && (
+                  {atingiuLimite(t) && (
                     <p className="mt-1 text-sm font-medium text-destructive">
                       Limite de avisos atingido. Reagende ou conclua o lembrete.
                     </p>
