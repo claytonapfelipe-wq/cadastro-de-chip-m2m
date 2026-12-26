@@ -1,3 +1,4 @@
+import { fcmFailure } from "@/lib/fcm-error";
 /**
  * Disparo das notificações pelo Firebase Cloud Messaging.
  *
@@ -183,15 +184,8 @@ export async function enviarFcm(
           const erro = (await r.json().catch(() => ({}))) as {
             error?: { status?: string; message?: string; details?: { errorCode?: string }[] };
           };
-          const codigo =
-            erro.error?.details?.find((d) => d.errorCode)?.errorCode ??
-            erro.error?.status ??
-            `HTTP ${r.status}`;
-          const morto =
-            codigo === "UNREGISTERED" ||
-            codigo === "NOT_FOUND" ||
-            codigo === "INVALID_ARGUMENT" ||
-            /not registered|not found|invalid/i.test(erro.error?.message ?? "");
+          const codigo = fcmFailure(r.status, erro);
+          const morto = codigo === "UNREGISTERED";
           return {
             ok: false,
             token: alvo,
