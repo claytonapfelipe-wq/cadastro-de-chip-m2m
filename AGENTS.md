@@ -32,6 +32,7 @@
 - Spreadsheet imports retain cells until positional mapping, validate both boundaries, then use confirmed idempotent RPC batches with row savepoints; exports read audited filtered RPCs and generate text-typed files in the browser. Why: preserve identifier precision, prevent retry duplication and keep service credentials out of file generation.
 
 ## Fluxo de desenvolvimento autorizado pelo proprietário
-- Nunca enviar comandos ao agente/chat do Lovable nem consumir créditos de IA do Lovable. Alterar código via GitHub e banco via Supabase. Lovable somente sincronização/visualização.
+- Nunca enviar comandos ao agente/chat do Lovable nem consumir créditos de IA do Lovable. Versionar todas as alterações pelo GitHub, incluindo migrações e funções do Supabase. Aplicar no Supabase apenas as versões autorizadas e registradas no GitHub. Lovable somente sincronização/visualização.
+- Se faltar acesso, informar a operação bloqueada e explicar passo a passo como conceder a permissão mínima, sem solicitar segredos no chat.
 - Criar ponto de reversão antes de mudanças importantes, testar, criar commit descritivo e enviar à main sem force push. Não publicar produção sem autorização.
 - Fase 2: preservar funcionalidades e dados da V1; paleta institucional azul-noturno em src/styles.css. Não criar exclusão física para satisfazer ícones de ação; inativação preserva histórico.
