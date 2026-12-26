@@ -159,6 +159,16 @@ export async function ativarNotificacoes(pedirPermissao = true): Promise<{
       "Este navegador não permite notificações. No iPhone, instale o app na Tela de Início primeiro.",
     );
   }
+  // Preserva o gesto do usuário antes das consultas de configuração e suporte.
+  const atual = Notification.permission;
+  const permissao = pedirPermissao && atual === "default"
+    ? await Notification.requestPermission()
+    : atual;
+  if (permissao !== "granted") {
+    throw new Error(permissao === "denied"
+      ? "Notificações bloqueadas. Permita os avisos nas configurações do site."
+      : "Permissão necessária. Escolha Permitir no aviso do navegador.");
+  }
   let cfg = configNotificacao();
   if (!cfg) {
     await carregarConfigSeFaltar();
@@ -172,16 +182,6 @@ export async function ativarNotificacoes(pedirPermissao = true): Promise<{
   }
   if (!(await isSupported())) {
     throw new Error("Este navegador não suporta as notificações do Firebase.");
-  }
-
-  // Se o navegador já liberou antes, não pergunta de novo: só reaproveita.
-  if (!pedirPermissao && Notification.permission !== "granted") throw new Error("Permissão necessária.");
-  const permissao =
-    Notification.permission === "granted"
-      ? "granted"
-      : await Notification.requestPermission();
-  if (permissao !== "granted") {
-    throw new Error("Permissão negada. Libere as notificações nas configurações do navegador.");
   }
 
   // O service worker precisa estar registrado antes de pedir o token.

@@ -121,3 +121,40 @@ it("mantém o bloqueio se a conta não confirmar a ativação", async () => {
   await screen.findByText(/Não foi possível confirmar/);
   expect(screen.queryByText("Painel privado")).toBeNull();
 });
+
+it("orienta o desbloqueio e registra o aparelho quando a chave do site é ligada", async () => {
+  permission.permission = "denied";
+  vi.mocked(tokenGuardado).mockReturnValue(null);
+  render(view());
+  fireEvent.click(await screen.findByText("Verificar novamente"));
+  expect(screen.getByRole("alert").textContent).toContain("ainda informa bloqueio");
+  expect(permission.requestPermission).not.toHaveBeenCalled();
+  permission.permission = "granted";
+  fireEvent.focus(window);
+  await screen.findByText("Painel privado");
+  expect(ativarNotificacoes).toHaveBeenCalledOnce();
+  expect(permission.requestPermission).not.toHaveBeenCalled();
+});
+
+it("pede a permissão no próprio clique após redefinir e orienta se o aviso for dispensado", async () => {
+  permission.permission = "denied";
+  permission.requestPermission.mockResolvedValue("default");
+  render(view());
+  const button = await screen.findByText("Verificar novamente");
+  permission.permission = "default";
+  fireEvent.click(button);
+  expect(permission.requestPermission).toHaveBeenCalledOnce();
+  expect(syncReminders).not.toHaveBeenCalled();
+  await screen.findByText("Redefinir permissão");
+  expect(screen.queryByText("Painel privado")).toBeNull();
+});
+
+it("detecta permissão liberada mesmo sem evento de foco", async () => {
+  permission.permission = "denied";
+  vi.mocked(tokenGuardado).mockReturnValue(null);
+  render(view());
+  await screen.findByText(/estão bloqueadas/);
+  permission.permission = "granted";
+  await screen.findByText("Painel privado", {}, {timeout: 3000});
+  expect(permission.requestPermission).not.toHaveBeenCalled();
+});
