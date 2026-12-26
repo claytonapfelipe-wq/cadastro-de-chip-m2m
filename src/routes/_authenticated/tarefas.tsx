@@ -67,7 +67,9 @@ export const Route = createFileRoute("/_authenticated/tarefas")({
       { name: "description", content: "Tarefas diárias de conferência de linhas M2M." },
     ],
   }),
-  component: Tarefas,
+  validateSearch: (search: Record<string, unknown>): { gestao?: boolean } =>
+    search["gestao"] === true ? { gestao: true } : {},
+  component: QuadroTarefas,
 });
 
 const TIPO: Record<string, { label: string; Icon: typeof PhoneCall; cor: string }> = {
@@ -84,7 +86,14 @@ const TIPO: Record<string, { label: string; Icon: typeof PhoneCall; cor: string 
   manual: { label: "Tarefa", Icon: ListChecks, cor: "status-aguardando_ativacao" },
 };
 
-export function Tarefas() {
+function QuadroTarefas() {
+  const { gestao } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return <Tarefas gestao={gestao === true}
+    sairGestao={() => void navigate({ search: {}, replace: true })} />;
+}
+
+export function Tarefas({ gestao, sairGestao }: { gestao?: boolean; sairGestao?: () => void }) {
   const qc = useQueryClient();
   const myTasks = useServerFn(myTasksFn);
   const setStatus = useServerFn(setTaskStatusFn);
@@ -95,9 +104,14 @@ export function Tarefas() {
 
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-  const [situacao, setSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas" | "sistema">(
+  const [escolha, alterarSituacao] = useState<"abertas" | "minhas" | "concluidas" | "todas" | "sistema">(
     "abertas",
   );
+  const situacao = gestao ? "abertas" : escolha;
+  function setSituacao(valor: typeof situacao) {
+    if (gestao) sairGestao?.();
+    alterarSituacao(valor);
+  }
   const [concluir, setConcluir] = useState<{ id: string; title: string; kind: string } | null>(null);
   const [resultado, setResultado] = useState<"cancelado" | "nao_cancelado" | "reativado" | "">("");
   const [dataReativ, setDataReativ] = useState(todayBR());
@@ -116,6 +130,10 @@ export function Tarefas() {
     queryFn: () => myTasks({ data: taskFilterSchema.parse({ situacao }) }),
     refetchInterval: 60_000,
   });
+
+  const filtrando = gestao && q.data?.is_admin;
+  const ids = new Set(q.data?.gerenciais);
+  const linhas = q.data?.rows.filter(t => !filtrando || ids.has(t.id)) ?? [];
 
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["alerts-feed"] });
@@ -335,7 +353,15 @@ export function Tarefas() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Label className="text-sm text-muted-foreground">Mostrar</Label>
-        <Select value={situacao} onValueChange={(v) => setSituacao(v as never)}>
+        {filtrando ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+            <div className="flex-1 basis-64">
+              <strong>Alertas gerenciais ({linhas.length})</strong>
+              <p>Tarefas vencidas ou com vencimento hoje, sem responsável e criadas há pelo menos 2 horas.</p>
+            </div>
+            <Button variant="outline" onClick={() => setSituacao("abertas")}>Ver todas abertas</Button>
+          </div>
+        ) : <Select value={situacao} onValueChange={(v) => setSituacao(v as never)}>
           <SelectTrigger className="w-52">
             <SelectValue />
           </SelectTrigger>
@@ -346,7 +372,7 @@ export function Tarefas() {
             <SelectItem value="concluidas">Concluídas</SelectItem>
             <SelectItem value="todas">Tudo</SelectItem>
           </SelectContent>
-        </Select>
+        </Select>}
         {!q.isPending && n("concluidas_hoje") > 0 && (
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-green-600" />
@@ -382,15 +408,15 @@ export function Tarefas() {
             Tentar novamente
           </Button>
         </p>
-      ) : !q.data.rows.length ? (
+      ) : !linhas.length ? (
         <Card>
           <CardContent className="py-14 text-center">
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-green-600" />
             <p className="font-semibold">
-              {situacao === "abertas" ? "Nenhuma tarefa em aberto" : "Nada aqui"}
+              {filtrando ? "Nenhum alerta gerencial" : situacao === "abertas" ? "Nenhuma tarefa em aberto" : "Nada aqui"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {situacao === "abertas"
+              {filtrando ? "A equipe está sem pendências que exigem atenção da gestão." : situacao === "abertas"
                 ? "Use “Gerar tarefas de hoje” para trazer as linhas que precisam de conferência."
                 : "Nada por enquanto."}
             </p>
@@ -398,7 +424,7 @@ export function Tarefas() {
         </Card>
       ) : (
         <div className="space-y-2">
-          {q.data.rows.map((t) => {
+          {linhas.map((t) => {
             const tipo = TIPO[t.kind] ?? TIPO["manual"]!;
             // Pendência criada pelo próprio sistema: destaque âmbar na borda
             // para ela não se perder no meio das rotinas da equipe.

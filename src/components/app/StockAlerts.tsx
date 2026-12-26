@@ -208,10 +208,10 @@ function ItemRow({
 }
 
 /** Quantas tarefas do dia estão abertas para o usuário logado. */
-export function useTaskBadge() {
+export function useTaskBadge(userId: string) {
   const badge = useServerFn(taskBadgeFn);
   return useQuery({
-    queryKey: ["tarefas-badge"],
+    queryKey: ["tarefas-badge", userId],
     queryFn: () => badge(),
     refetchInterval: 60000,
     staleTime: 20000,
@@ -292,7 +292,7 @@ export function StockAlertBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const { alerts, acknowledged, isPending, marcar, reabrir, pedidoFeito } = useAlerts();
   const qc = useQueryClient();
-  const tarefas = useTaskBadge();
+  const tarefas = useTaskBadge(userId);
   const { avisos, abrir, limparTudo } = useAvisosDoAdmin();
   const [verHistorico, setVerHistorico] = useState(false);
   const historico = useHistoricoAvisos(open && verHistorico);
@@ -444,6 +444,22 @@ export function StockAlertBell({ userId }: { userId: string }) {
           )}
 
           {teamReminders}
+          {!!tarefas.data?.gerenciais && (
+            <button
+              className="mb-2 flex w-full items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-left text-sm"
+              onClick={() => {
+                setOpen(false);
+                void navigate({ to: "/tarefas", search: { gestao: true } });
+              }}
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
+              <span className="flex-1">
+                <strong className="block">Atenção da gestão</strong>
+                {plural(tarefas.data.gerenciais, "tarefa")} em atraso ou sem responsável
+              </span>
+              <span className="font-semibold text-primary">Abrir</span>
+            </button>
+          )}
           {(tarefas.data?.pendentes ?? 0) > 0 && (
             <button
               onClick={() => {

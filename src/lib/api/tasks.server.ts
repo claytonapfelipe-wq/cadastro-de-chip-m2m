@@ -1,3 +1,4 @@
+import { alertasGerenciais } from "@/lib/alertas-gerenciais";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { AppError } from "./core.server";
@@ -14,7 +15,7 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
     p_filter: { situacao: filtro.situacao ?? "abertas" },
   } as never);
   if (error) fail(error);
-  return data as unknown as {
+  const tarefas = data as unknown as {
     rows: {
       id: string;
       title: string;
@@ -51,6 +52,7 @@ export async function myTasks(caller: DB, filtro: { situacao?: string }) {
     };
     is_admin: boolean;
   };
+  return { ...tarefas, gerenciais: alertasGerenciais(tarefas.rows ?? [], tarefas.is_admin) };
 }
 
 export async function saveTask(caller: DB, payload: Record<string, unknown>) {
@@ -87,18 +89,11 @@ export async function syncDailyTasks(caller: DB, userId: string) {
 
 /** Quantas tarefas abertas o usuário tem — usado no sino do topo. */
 export async function taskBadge(caller: DB) {
-  const { data, error } = await caller.rpc("my_tasks" as never, {
-    p_filter: { situacao: "abertas" },
-  } as never);
-  if (error) fail(error);
-  const r = data as unknown as {
-    counts: { pendentes: number; atrasadas: number; sem_dono: number; comigo: number };
-    rows: { kind: string; chip_id: string | null }[];
-  };
+  const r = await myTasks(caller, { situacao: "abertas" });
   const conferencias = (r.rows ?? []).flatMap(t =>
     t.kind === "conferir_cancelamento" && t.chip_id ? [t.chip_id] : []
   );
-  return { ...r.counts, conferencias };
+  return { ...r.counts, conferencias, gerenciais: r.gerenciais.length };
 }
 
 
