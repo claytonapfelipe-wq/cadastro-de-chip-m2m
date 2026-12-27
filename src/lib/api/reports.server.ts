@@ -1,3 +1,4 @@
+import { invoiceSchema, reconcile, type Invoice } from "@/lib/invoice";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { addDays, format, parseISO } from "date-fns";
@@ -107,7 +108,14 @@ async function read(db: DB, user: string, f: Filter) {
       .select(
         "id,client_id,reseller_id,cost_cents,sale_cents,msisdn,iccid,status,supplier_id,carrier_id,carriers(name),suppliers(company_name)",
       )
-      .in("status", f.kind === "situacao" ? ["ativo","cancelado","em_cancelamento"] : f.kind === "custos" ? ["ativo", "aguardando_ativacao"] : ["ativo"])
+      .in(
+        "status",
+        f.kind === "situacao"
+          ? ["ativo", "cancelado", "em_cancelamento"]
+          : f.kind === "custos"
+            ? ["ativo", "aguardando_ativacao"]
+            : ["ativo"],
+      )
       .order("id")
       .limit(1000);
     if (f.kind === "clientes") q = q.not("client_id", "is", null);
@@ -116,7 +124,7 @@ async function read(db: DB, user: string, f: Filter) {
     return after ? q.gt("id", after) : q;
   });
   const names = new Map<string, string>();
-  if (["clientes","perdas","pendencias"].includes(f.kind)) {
+  if (["clientes", "perdas", "pendencias"].includes(f.kind)) {
     const clients = await scan((after) => {
       const q = db.from("customers").select("id,name").order("id").limit(1000);
       return after ? q.gt("id", after) : q;
@@ -141,6 +149,38 @@ export async function prepareReport(db: DB, admin: DB, user: string, raw: Filter
   if (data.rows.length > 10000)
     throw new AppError("Mais de 10.000 registros. Refine a pesquisa ou o período.");
   const generated = formatDateTimeBR(new Date());
+  const { error } = await admin.from("audit_log").insert({
+    actor_id: user,
+    action: "exportacao_preparada",
+    entity_type: "exportacao",
+    after_data: {
+      module: filter.kind,
+      format: "xlsx",
+      count: data.rows.length,
+      from: filter.from,
+      to: filter.to,
+      filtered: Boolean(filter.q),
+    },
+  });
+  if (error) throw new AppError("Não foi possível registrar a exportação.");
+  return { filter, data, generated };
+}
+
+export async function reviewInvoice(db: DB, admin: DB, user: string, raw: Invoice) {
+  await requireActiveAdmin(db, user);
+  const { supplier, month, charges } = invoiceSchema.parse(raw);
+  const vendor = await db.from("suppliers").select("company_name").eq("id", supplier).single();
+  if (!vendor.data || vendor.error) throw new AppError("Fornecedor não encontrado.");
+  const chips = await scan((after) => {
+    const query = db
+      .from("chips")
+      .select("id,iccid,msisdn,cost_cents,status,cancellation_effective_at")
+      .eq("supplier_id", supplier)
+      .order("id")
+      .limit(1000);
+    return after ? query.gt("id", after) : query;
+  });
+  const rows = reconcile(charges, chips);
   const { error } = await admin
     .from("audit_log")
     .insert({
@@ -148,14 +188,14 @@ export async function prepareReport(db: DB, admin: DB, user: string, raw: Filter
       action: "exportacao_preparada",
       entity_type: "exportacao",
       after_data: {
-        module: filter.kind,
+        module: "faturas",
         format: "xlsx",
-        count: data.rows.length,
-        from: filter.from,
-        to: filter.to,
-        filtered: Boolean(filter.q),
+        supplier,
+        month,
+        count: rows.length,
+        flagged: rows.filter((r) => r.issues).length,
       },
     });
-  if (error) throw new AppError("Não foi possível registrar a exportação.");
-  return { filter, data, generated };
+  if (error) throw new AppError("Não foi possível registrar a conferência.");
+  return { rows, supplier: vendor.data.company_name, month };
 }
