@@ -24,7 +24,7 @@ create table push_devices(user_id uuid,token text,active bool);
 insert into push_devices values('${u}','aparelho',true);
 create table admin_notices(id uuid default gen_random_uuid(),target_user uuid,private_notice bool,href text,created_by uuid,created_at timestamptz default now(),cancela_em timestamptz default now()+interval '3 days',channels text[]);
 create table admin_notice_reads(notice_id uuid,user_id uuid,read_at timestamptz);
-create table realtime_pings(kind text,target_user uuid,title text,body text,href text);
+create table realtime_pings(created_at timestamptz default now(),kind text,target_user uuid,title text,body text,href text);
 create table team_hourly_clock(next_at timestamptz,singleton boolean);
 insert into team_hourly_clock values(now()-interval '2 days',true);
 create function team_hourly_due() returns boolean language sql as $$select exists(select from public.team_hourly_clock where next_at<=now())$$;
@@ -99,6 +99,10 @@ assert.deepEqual(
 );
 assert.equal((await rows("select * from reminder_push_claims")).length, 2);
 assert.deepEqual(await rows("select * from claim_reminder_push()"), []);
+await run(
+  `insert into realtime_pings(kind,target_user) select 'lembrete','${u}' from generate_series(1,3)`,
+);
+assert.equal((await rows("select * from realtime_pings where kind='lembrete'")).length, 1);
 console.log(
   "OK: calendário, silêncio, reabertura, leitura, cancelamento, agrupamento e segunda reserva",
 );

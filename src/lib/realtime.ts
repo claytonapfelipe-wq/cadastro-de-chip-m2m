@@ -108,8 +108,8 @@ async function avisarNoAparelho(titulo: string, corpo: string): Promise<void> {
   try {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const reg = await navigator.serviceWorker?.getRegistration();
+    if (!notificationTTL()) return;
     if (reg) {
-      if (!notificationTTL()) return;
       await reg.showNotification(titulo, {
         body: corpo,
         icon: "/icon-192.png",

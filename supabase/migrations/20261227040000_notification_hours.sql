@@ -87,7 +87,14 @@ alter table public.deferred_pings enable row level security;
 revoke all on public.deferred_pings from public,anon,authenticated;
 create function public.defer_ping() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- if public.notification_open() then return new; end if;
+ if public.notification_open() then
+   -- O sino guarda cada item. Um único sinal por pessoa por lote da agenda.
+   if new.kind='lembrete' and exists (
+     select from public.realtime_pings p where p.kind='lembrete'
+       and p.target_user=new.target_user and p.created_at=now()
+   ) then return null; end if;
+   return new;
+ end if;
  insert into public.deferred_pings values(new.target_user) on conflict do nothing;
  return null;
 end $$;
@@ -105,6 +112,20 @@ create view public.deferred_push_targets with (security_invoker=true) as
  and exists(select from public.push_devices d where d.active and d.user_id=r.user_id)
  and not exists(select from public.reminder_push_claims c where c.notice_id=n.id);
 revoke all on public.deferred_push_targets from public,anon,authenticated;
+
+-- A janela de cinco minutos de um aviso ainda não reservado pausa às 18h.
+create function public.notification_cutoff() returns timestamptz
+language plpgsql stable security definer set search_path='' as $$
+declare t timestamp:=now() at time zone 'America/Sao_Paulo'; d date:=t::date;
+begin
+ if t::time >= time '09:05' or t::time < time '09:00' then return now()-interval '5 minutes'; end if;
+ loop
+   d:=d-1;
+   exit when public.notification_open((d+time '12:00') at time zone 'America/Sao_Paulo');
+ end loop;
+ return (d+time '17:55'+(t::time-time '09:00')) at time zone 'America/Sao_Paulo';
+end $$;
+revoke all on function public.notification_cutoff() from public,anon,authenticated;
 
 create or replace function public.queue_reminder_push() returns void
 language plpgsql security definer set search_path='' as $$
@@ -128,7 +149,7 @@ begin
           join public.admin_notice_reads r on r.notice_id=n.id and r.user_id=n.target_user
           where n.target_user=p.owner_id and n.private_notice and n.href='/agenda'
             and n.created_by=n.target_user and r.read_at is null and n.cancela_em>now()
-            and n.created_at>=greatest(now()-interval '5 minutes',p.enabled_at)
+            and n.created_at>=greatest(public.notification_cutoff(),p.enabled_at)
             and not exists(select from public.reminder_push_claims c where c.notice_id=n.id)))
   ) then return; end if;
   insert into public.reminder_ticks default values returning ticket into v_ticket;
@@ -158,7 +179,7 @@ begin
  select n.id,n.target_user from public.admin_notices n join eligible e on e.owner_id=n.target_user
  join public.admin_notice_reads r on r.notice_id=n.id and r.user_id=n.target_user
  where n.private_notice and n.href='/agenda' and n.created_by=n.target_user and r.read_at is null
- and n.created_at>=greatest(now()-interval '5 minutes',e.enabled_at)
+ and n.created_at>=greatest(public.notification_cutoff(),e.enabled_at)
  and n.cancela_em>now() and not exists(select from public.reminder_push_claims c where c.notice_id=n.id)
  order by n.created_at limit 60
  ), claimed as (

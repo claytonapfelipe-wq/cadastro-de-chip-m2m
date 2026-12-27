@@ -41,7 +41,7 @@ describe("aviso de teste do administrador", () => {
 
   it("mostra o botao de enviar", async () => {
     montar();
-    expect(await screen.findByRole("button", { name: /Enviar aviso agora/i })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Enviar aviso$/i })).toBeTruthy();
   });
 
   it("avisa quantos celulares estao autorizados", async () => {
