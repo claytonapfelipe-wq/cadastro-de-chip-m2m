@@ -74,7 +74,7 @@ function Barra({ par }: { par: StockPair }) {
   );
 }
 
-function LinhaEstoque({ par }: { par: StockPair }) {
+export function LinhaEstoque({ par }: { par: StockPair }) {
   const qc = useQueryClient();
   const pedir = useServerFn(ackStockRequestFn);
   const semNovosPedidos = useServerFn(saveNoNewOrdersFn);
@@ -83,6 +83,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
 
   const atualizar = () => {
     void qc.invalidateQueries({ queryKey: ["stock-board"] });
+    void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
     void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
     void qc.invalidateQueries({ queryKey: ["stock-requests"] });
   };
@@ -322,6 +323,7 @@ export function PainelEstoque() {
     onSuccess: () => {
       saveFeedback.success("Política de reposição do fornecedor atualizada.");
       void qc.invalidateQueries({ queryKey: ["stock-board"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard-geral"] });
       void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
       void qc.invalidateQueries({ queryKey: ["fornecedores"] });
     },

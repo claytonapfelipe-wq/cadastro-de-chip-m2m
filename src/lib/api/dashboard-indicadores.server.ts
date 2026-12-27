@@ -1,6 +1,7 @@
+import { addDays, format, parseISO } from "date-fns";
 import { requireActiveAdmin } from "./core.server";
 import { financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
-import { chipRowSchema } from "@/lib/chip-rules";
+import { chipRowSchema, todayBR, ALERT_DAYS } from "@/lib/chip-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireActiveUser } from "./suppliers.server";
@@ -22,6 +23,9 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
   const desde7 = new Date(agora - 7 * 86400000).toISOString();
   const desde30 = new Date(agora - 30 * 86400000).toISOString();
 
+  const today = todayBR();
+  const limit = format(addDays(parseISO(today), ALERT_DAYS), "yyyy-MM-dd");
+  const counts = () => db.from("chips").select("id", { count: "exact", head: true });
   const contagens = await Promise.all([
     db.from("customers").select("id", { count: "exact", head: true }),
     db.from("customers").select("id", { count: "exact", head: true }).eq("active", true),
@@ -31,8 +35,15 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     db.from("suppliers").select("id", { count: "exact", head: true }).eq("active", true),
     db.from("resellers").select("id", { count: "exact", head: true }),
     db.from("resellers").select("id", { count: "exact", head: true }).eq("active", true),
+    counts().eq("status", "ativo").or("imei.is.null,imei.eq."),
+    counts().eq("status", "aguardando_ativacao").lt("activation_deadline", today),
+    counts().eq("status", "aguardando_ativacao").gte("activation_deadline", today).lte("activation_deadline", limit),
   ]);
-  const totais = contagens.map((r) => verificar(r).count ?? 0);
+  // Uma falha em um contador operacional não deve ocultar a previsão financeira.
+  const totais = contagens.slice(0, 8).map((r) => verificar(r).count ?? 0);
+  const [imei, vencida, proxima] = contagens.slice(8).map((r) =>
+    r.error ? undefined : (r.count ?? undefined),
+  );
   const clientes = totais[0] ?? 0;
   const clientesAtivos = totais[1] ?? 0;
   const clientes7 = totais[2] ?? 0;
@@ -43,6 +54,7 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
   const revendedoresAtivos = totais[7] ?? 0;
 
   const base = {
+    pendencias: { imei, vencida, proxima },
     clientes: { total: clientes, ativos: clientesAtivos, inativos: clientes - clientesAtivos, ultimos7: clientes7, ultimos30: clientes30 },
     fornecedores: { total: fornecedores, ativos: fornecedoresAtivos, inativos: fornecedores - fornecedoresAtivos },
     revendedores: { total: revendedores, ativos: revendedoresAtivos, inativos: revendedores - revendedoresAtivos },

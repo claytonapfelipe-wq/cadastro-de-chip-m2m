@@ -1,3 +1,4 @@
+import { CentralPendencias } from "@/components/app/CentralPendencias";
 import { FinancialLines } from "@/components/app/FinancialLines";
 import type { FinancialFilter } from "@/lib/financial-lines";
 import { plural } from "@/lib/utils";
@@ -359,6 +360,15 @@ function Painel() {
             </Button>
           </AlertDescription>
         </Alert>
+      )}
+
+      {d && (
+        <CentralPendencias
+          counts={indicadores.isError ? undefined : extra?.pendencias}
+          conferences={pendentes.isError ? undefined : pendentes.data}
+          finance={d.is_admin ? f : undefined}
+          onFinance={setGroup}
+        />
       )}
 
       {/* 3. dois cartões como no modelo: situação dos chips e valores do mês */}
