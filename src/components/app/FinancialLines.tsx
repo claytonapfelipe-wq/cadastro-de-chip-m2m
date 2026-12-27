@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,7 +59,7 @@ export function FinancialLines({
         <DialogHeader>
           <DialogTitle>{financialTitles[group]}</DialogTitle>
           <DialogDescription>
-            {total !== undefined ? total + " linha(s) · " : ""}Valores cadastrados por chip. O saldo
+            {total !== undefined ? plural(total, "linha") + " · " : ""}Valores cadastrados por chip. O saldo
             é a venda menos o custo da linha em uso.
           </DialogDescription>
         </DialogHeader>
