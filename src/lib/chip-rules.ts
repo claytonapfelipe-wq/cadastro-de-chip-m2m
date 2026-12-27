@@ -91,7 +91,10 @@ export function graceState(
   today: string,
   alertDays = ALERT_DAYS,
 ): "vencida" | "proxima" | "no_prazo" {
-  const days = differenceInCalendarDays(parseISO(activationDeadline(purchase)), parseISO(today));
+  return deadlineState(activationDeadline(purchase), today, alertDays);
+}
+export function deadlineState(deadline: string, today: string, alertDays = ALERT_DAYS) {
+  const days = differenceInCalendarDays(parseISO(deadline), parseISO(today));
   return days < 0 ? "vencida" : days <= alertDays ? "proxima" : "no_prazo";
 }
 export function allowedActions(status: ChipStatus): ChipAction[] {

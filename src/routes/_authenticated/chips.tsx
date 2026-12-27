@@ -29,7 +29,7 @@ import {
   chipFilterSchema,
   allowedActions,
   canExecuteChipAction,
-  graceState,
+  deadlineState,
   formatLocalDate,
   type ChipFilter,
   type ChipRow,
@@ -160,7 +160,8 @@ function ChipsPage() {
       return <span className="text-muted-foreground">—</span>;
     // Sem data de compra não há prazo de ativação: mostra como pendente de data
     // em vez de inventar um vencimento.
-    if (!chip.purchase_date)
+    const deadline = chip.activation_deadline_override ?? chip.activation_deadline;
+    if (!deadline)
       return (
         <span
           className="text-xs text-muted-foreground"
@@ -169,10 +170,10 @@ function ChipsPage() {
           Data de compra pendente
         </span>
       );
-    const g = graceState(chip.purchase_date, data.today, data.alertDays);
+    const g = deadlineState(deadline, data.today, data.alertDays);
     return (
       <div>
-        <div className="text-sm tabular-nums">{formatLocalDate(chip.activation_deadline)}</div>
+        <div className="text-sm tabular-nums">{formatLocalDate(deadline)}</div>
         <Badge
           variant={g === "vencida" ? "destructive" : g === "proxima" ? "secondary" : "outline"}
           className="mt-1"
@@ -229,13 +230,16 @@ function ChipsPage() {
             {!chip.client_id && !chip.reseller_id && ["ativo", "aguardando_ativacao"].includes(chip.status) && (
               <DropdownMenuItem onSelect={() => setLinkChip(chip)}>Vincular a cliente</DropdownMenuItem>
             )}
+            {chip.client_id && !chip.reseller_id && ["ativo", "aguardando_ativacao"].includes(chip.status) && (
+              <DropdownMenuItem onSelect={() => setLinkChip(chip)}>Transferir para outro cliente</DropdownMenuItem>
+            )}
             {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado" && canExecuteChipAction(chip, a)).map((a) => (
               <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
               </DropdownMenuItem>
             ))}
             {canExecuteChipAction(chip, "chip_cancelamento_enviado") && (
-              <DropdownMenuItem onSelect={() => void navigate({ to: "/cancelamentos" })}>
+              <DropdownMenuItem onSelect={() => void navigate({ to: "/cancelamentos", search: { iccid: chip.iccid } })}>
                 Enviar para cancelamento (motivo obrigatório)
               </DropdownMenuItem>
             )}
@@ -582,7 +586,7 @@ function ChipsPage() {
           Próxima
         </Button>
       </div>
-      {linkChip && <StockAssignment chip={{...linkChip, client_id:null, vehicle_model:linkChip.vehicle_model??null, vehicle_plate:linkChip.vehicle_plate??null}} onClose={()=>setLinkChip(null)} onSaved={refresh}/>}
+      {linkChip && <StockAssignment chip={{...linkChip, client_id:linkChip.client_id ?? null, vehicle_model:linkChip.vehicle_model??null, vehicle_plate:linkChip.vehicle_plate??null}} onClose={()=>setLinkChip(null)} onSaved={refresh}/>}
       {customerId && <ChipCustomerDetails id={customerId} onClose={() => setCustomerId(null)} onSaved={refresh} />}
       {form && options.data && (
         <ChipFormDialog

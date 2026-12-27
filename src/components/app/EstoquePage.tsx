@@ -259,6 +259,11 @@ export function LinhaEstoque({ par }: { par: StockPair }) {
               {pedido.isPending ? "Registrando…" : "Pedido feito"}
             </Button>
           )}
+          {par.disponiveis > 0 && !par.nao_pedir && (
+            <p className="max-w-48 text-xs text-muted-foreground">
+              Antes de comprar, confira as linhas ativas livres em Vincular chip.
+            </p>
+          )}
           <StockPicker par={par}/>
           {!par.nao_pedir && (
             <Button

@@ -1,3 +1,5 @@
+import { addDays, format, parseISO } from "date-fns";
+import { ALERT_DAYS, todayBR } from "@/lib/chip-rules";
 import { parseMoney } from "@/lib/money";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -118,14 +120,14 @@ export async function customerIdentity(c:DB,u:string,id:string){await requireAct
 export async function availableStock(
   c: DB,
   u: string,
-  filter: { supplier: string; carrier: string | null; q: string; page: number },
+  filter: { supplier: string; carrier: string | null; q: string; page: number; status?: "ativo" | "aguardando_ativacao" | "urgente" | undefined },
 ) {
   await requireActiveUser(c, u);
   const { supplier, carrier, q, page } = filter;
   let query = c
     .from("chips")
     .select(
-      "id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei",
+      "id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei,cost_cents,activation_deadline,activation_deadline_override",
       { count: "exact" },
     )
     .eq("supplier_id", supplier)
@@ -133,6 +135,15 @@ export async function availableStock(
     .is("reseller_id", null)
     .in("status", ["ativo", "aguardando_ativacao"]);
   if (carrier) query = query.eq("carrier_id", carrier);
+  if (filter.status === "urgente") {
+    const limit = format(addDays(parseISO(todayBR()), ALERT_DAYS), "yyyy-MM-dd");
+    query = query.eq("status", "aguardando_ativacao").or(
+      `activation_deadline_override.lte.${limit},and(activation_deadline_override.is.null,activation_deadline.lte.${limit})`
+    );
+  } else if (filter.status) query = query.eq("status", filter.status);
+  query = filter.status === "ativo"
+    ? query.order("cost_cents", { ascending: false, nullsFirst: false })
+    : query.order("activation_deadline", { ascending: true, nullsFirst: false });
   if (q) query = query.or(`msisdn.ilike.*${q}*,iccid.ilike.*${q}*,imei.ilike.*${q}*`);
   const r = await query
     .order("iccid")

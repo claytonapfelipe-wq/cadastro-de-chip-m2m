@@ -57,6 +57,8 @@ import {
 } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/cancelamentos")({
+  validateSearch: (raw): { iccid?: string } =>
+    typeof raw["iccid"] === "string" && /^\d{1,32}$/.test(raw["iccid"]) ? { iccid: raw["iccid"] } : {},
   component: Cancelamentos,
   head: () => ({ meta: [{ title: "Cancelamentos | Carblock Rastreadores" }] }),
 });
@@ -98,7 +100,8 @@ function Cancelamentos() {
 
   const [supplier, setSupplier] = useState("");
   const [carrier, setCarrier] = useState("");
-  const [q, setQ] = useState("");
+  const { iccid } = Route.useSearch();
+  const [q, setQ] = useState(iccid ?? "");
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [nota, setNota] = useState("");
   const [motivo, setMotivo] = useState("");

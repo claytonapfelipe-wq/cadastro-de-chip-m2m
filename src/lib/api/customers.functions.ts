@@ -200,11 +200,12 @@ export const editingNowFn = createServerFn({ method: "GET" })
 
 export const availableStockFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { supplier: string; carrier: string | null; q: string; page: number }) =>
+  .inputValidator((i: { supplier: string; carrier: string | null; q: string; page: number; status?: "ativo" | "aguardando_ativacao" | "urgente" }) =>
     z
       .object({
         supplier: z.string().uuid(),
         carrier: z.string().uuid().nullable(),
+        status: z.enum(["ativo", "aguardando_ativacao", "urgente"]).optional(),
         q: z.string().regex(/^\d{0,32}$/),
         page: z.number().int().min(0).max(100000),
       })

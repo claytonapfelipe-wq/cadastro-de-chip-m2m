@@ -52,3 +52,38 @@ it("busca só ao abrir, mantém fornecedor e operadora e envia a linha escolhida
   fireEvent.click(await screen.findByText("Selecionar"));
   expect(screen.getByText("escolhido")).toBeTruthy();
 });
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ search, children }: { search: { iccid: string }; children: React.ReactNode }) => (
+    <a href={search.iccid}>{children}</a>
+  ),
+}));
+it("filtra prazos urgentes, respeita prazo manual e mantém ICCID no cancelamento", async () => {
+  api.availableStockFn.mockResolvedValue({
+    rows: [
+      {
+        id: "a",
+        iccid: "89555555555555555555",
+        status: "aguardando_ativacao",
+        activation_deadline: "2099-01-01",
+        activation_deadline_override: "2020-01-01",
+        cost_cents: 0,
+      },
+    ],
+    total: 1,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <StockPicker par={{ supplier_id: "s", carrier_id: "c", estoque: 1 } as StockPair} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Vincular chip"));
+  fireEvent.click(screen.getByText("Prazos urgentes"));
+  await screen.findByText(/Prazo vencido.*01\/01\/2020/);
+  expect(api.availableStockFn).toHaveBeenCalledWith({
+    data: expect.objectContaining({ status: "urgente", page: 0 }),
+  });
+  expect(screen.getByText("Solicitar cancelamento").getAttribute("href")).toBe(
+    "89555555555555555555",
+  );
+  expect(screen.getByText(/Custo cadastrado.*0,00/)).toBeTruthy();
+});

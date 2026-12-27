@@ -560,7 +560,7 @@ export function AssignmentDialog({
                   </SelectItem>
                 )}
                 {options.data?.rows
-                  .filter((c) => c.id !== target?.id && (q || c.id !== created?.id))
+                  .filter((c) => c.id !== chip.client_id && (q || c.id !== created?.id))
                   .map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name} · {c.document}
@@ -570,7 +570,7 @@ export function AssignmentDialog({
             </Select>
             {options.isPending && <p role="status">Buscando clientes…</p>}
             {options.data && options.data.total <= options.data.pageSize &&
-              options.data.rows.every(c => c.id === target?.id) && !(created && !q) &&
+              options.data.rows.every(c => c.id === chip.client_id) && !(created && !q) &&
               <p>Nenhum cliente ativo encontrado.</p>}
             {(page > 0 || (options.data && options.data.total > options.data.pageSize)) && (
               <div className="flex items-center justify-between gap-2">
