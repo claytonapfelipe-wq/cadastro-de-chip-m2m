@@ -3,6 +3,11 @@ import { analyzeMargins, type ActiveLine } from "./margins";
 import { normalizeText } from "./quality";
 export const titles = {
   clientes: "Rentabilidade por cliente",
+  fornecedores: "Rentabilidade por fornecedor",
+  operadoras: "Rentabilidade por operadora",
+  situacao: "Ativas, ociosas e canceladas",
+  perdas: "Linhas com prejuízo",
+  pendencias: "Pendências financeiras por linha",
   custos: "Custos por fornecedor e operadora",
   ociosas: "Linhas ociosas",
   eventos: "Cancelamentos e reativações",
@@ -11,7 +16,7 @@ export const titles = {
 export type Kind = keyof typeof titles;
 export const reportFilter = z
   .object({
-    kind: z.enum(["clientes", "custos", "ociosas", "eventos", "qualidade"]),
+    kind: z.enum(Object.keys(titles) as [Kind, ...Kind[]]),
     q: z.string().trim().max(100),
     from: z.union([z.string().date(), z.literal("")]),
     to: z.union([z.string().date(), z.literal("")]),
@@ -19,7 +24,13 @@ export const reportFilter = z
   .refine((f) => !f.from || !f.to || f.from <= f.to, "Confira o período informado.");
 export type Filter = z.infer<typeof reportFilter>;
 export type Cell = string | number | null;
-export type Table = { headers: string[]; rows: Cell[][]; total: Cell[]; note: string };
+export type Table = {
+  lineIds?: string[];
+  headers: string[];
+  rows: Cell[][];
+  total: Cell[];
+  note: string;
+};
 export function table(filter: Filter, headers: string[], data: Cell[][], note: string): Table {
   const key = normalizeText(filter.q);
   const matches = key
@@ -31,7 +42,18 @@ export function table(filter: Filter, headers: string[], data: Cell[][], note: s
     key && filter.kind === "qualidade" ? data.filter((row) => groups.has(row[0])) : matches;
   const total = headers.map((header, i) => {
     if (i === 0) return "Total";
-    if (!header.endsWith("(R$)") && !["Linhas", "Sem custo", "Sem venda"].includes(header))
+    if (
+      !header.endsWith("(R$)") &&
+      ![
+        "Linhas",
+        "Sem custo",
+        "Sem venda",
+        "Ativas",
+        "Ociosas",
+        "Canceladas",
+        "Em cancelamento",
+      ].includes(header)
+    )
       return null;
     if (rows.some((row) => row[i] === null)) return null;
     return rows.reduce((sum, row) => sum + Number(row[i]), 0);
@@ -45,8 +67,106 @@ export type ReportLine = ActiveLine & {
   carrier_id: string;
   status: string;
 };
-export function financialReport(f: Filter, lines: ReportLine[], names: Map<string, string>) {
+export function financialReport(f: Filter, lines: ReportLine[], names: Map<string, string>): Table {
   const active = lines.filter((l) => l.status === "ativo");
+  if (f.kind === "situacao") {
+    const groups = new Map<
+      string,
+      {
+        name: string;
+        carrier: string;
+        active: number;
+        idle: number;
+        cancelled: number;
+        waiting: number;
+      }
+    >();
+    for (const l of lines) {
+      if (!["ativo", "cancelado", "em_cancelamento"].includes(l.status)) continue;
+      const key = l.supplier_id + ":" + l.carrier_id;
+      const item = groups.get(key) ?? {
+        name: l.supplier,
+        carrier: l.carrier,
+        active: 0,
+        idle: 0,
+        cancelled: 0,
+        waiting: 0,
+      };
+      if (l.status === "ativo") {
+        item.active++;
+        if (!l.client_id && !l.reseller_id) item.idle++;
+      } else if (l.status === "cancelado") item.cancelled++;
+      else item.waiting++;
+      groups.set(key, item);
+    }
+    return table(
+      f,
+      ["Fornecedor", "Operadora", "Ativas", "Ociosas", "Em cancelamento", "Canceladas"],
+      [...groups.values()]
+        .sort((a, b) => b.idle - a.idle)
+        .map((g) => [g.name, g.carrier, g.active, g.idle, g.waiting, g.cancelled]),
+      "Situação atual por fornecedor e operadora. As ociosas são parte das ativas e estão sem cliente e sem revendedor, inclusive quando o custo é zero ou desconhecido.",
+    );
+  }
+  if (f.kind === "fornecedores" || f.kind === "operadoras") {
+    const supplier = f.kind === "fornecedores";
+    const labels = new Map<string, string>();
+    const direct = active
+      .filter((l) => l.client_id && !l.reseller_id)
+      .map((l) => {
+        const id = supplier ? l.supplier_id : l.carrier_id;
+        labels.set(id, supplier ? l.supplier : l.carrier);
+        return { ...l, client_id: id };
+      });
+    const result = financialReport({ ...f, kind: "clientes" }, direct, labels);
+    result.headers[0] = supplier ? "Fornecedor" : "Operadora";
+    return result;
+  }
+  if (f.kind === "perdas" || f.kind === "pendencias") {
+    const { summary } = analyzeMargins(active);
+    const byId = new Map(active.map((l) => [l.id, l]));
+    const ids = new Map<Cell[], string>();
+    const details = f.kind === "perdas" ? summary.losses : summary.pending;
+    const data = details.map((item) => {
+      const l = byId.get(item.id)!;
+      const row: Cell[] = [
+        names.get(item.client) ?? item.client,
+        l.msisdn,
+        l.iccid,
+        l.supplier,
+        l.carrier,
+        l.sale_cents || null,
+        l.cost_cents,
+        "balance" in item
+          ? item.balance
+          : item.missingCost && item.missingSale
+            ? "Custo e mensalidade"
+            : item.missingCost
+              ? "Custo"
+              : "Mensalidade",
+      ];
+      ids.set(row, item.id);
+      return row;
+    });
+    const result = table(
+      f,
+      [
+        "Cliente",
+        "Linha",
+        "ICCID",
+        "Fornecedor",
+        "Operadora",
+        "Mensalidade (R$)",
+        "Custo (R$)",
+        f.kind === "perdas" ? "Saldo (R$)" : "Falta",
+      ],
+      data,
+      f.kind === "perdas"
+        ? "Linhas ativas de clientes diretos com venda abaixo do custo, da maior perda mensal para a menor."
+        : "Linhas ativas de clientes diretos sem custo ou sem mensalidade positiva. Totais incompletos ficam em branco.",
+    );
+    return { ...result, lineIds: result.rows.map((row) => ids.get(row)!) };
+  }
   if (f.kind === "clientes") {
     const { customers } = analyzeMargins(active);
     return table(
@@ -60,16 +180,18 @@ export function financialReport(f: Filter, lines: ReportLine[], names: Map<strin
         "Custo conhecido (R$)",
         "Saldo (R$)",
       ],
-      customers.map((c) => [
-        names.get(c.id) ?? c.id,
-        c.linhas,
-        c.sem_preco,
-        c.missingCost,
-        c.previsto_cents,
-        c.cost,
-        c.balance,
-      ]),
-      "Linhas ativas de clientes diretos. Valores mensais estimados. Saldo em branco quando faltam preços ou custos. Totais de venda e custo incluem apenas valores conhecidos.",
+      customers
+        .sort((a, b) => (a.balance ?? Infinity) - (b.balance ?? Infinity) || b.cost - a.cost)
+        .map((c) => [
+          names.get(c.id) ?? c.id,
+          c.linhas,
+          c.sem_preco,
+          c.missingCost,
+          c.previsto_cents,
+          c.cost,
+          c.balance,
+        ]),
+      "Linhas ativas de clientes diretos, do menor saldo para o maior. Valores mensais estimados. Saldo em branco quando faltam preços ou custos. Totais de venda e custo incluem apenas valores conhecidos.",
     );
   }
   if (f.kind === "ociosas") {
@@ -78,6 +200,7 @@ export function financialReport(f: Filter, lines: ReportLine[], names: Map<strin
       ["ICCID", "Linha", "Fornecedor", "Operadora", "Mensal (R$)", "12 meses (R$)"],
       active
         .filter((l) => !l.client_id && !l.reseller_id && (l.cost_cents ?? 0) > 0)
+        .sort((a, b) => b.cost_cents! - a.cost_cents!)
         .map((l) => [l.iccid, l.msisdn, l.supplier, l.carrier, l.cost_cents, l.cost_cents! * 12]),
       "Linhas ativas sem titular com custo positivo. Projeção com custo mensal constante, sem garantia de economia.",
     );
@@ -98,7 +221,9 @@ export function financialReport(f: Filter, lines: ReportLine[], names: Map<strin
   return table(
     f,
     ["Fornecedor", "Operadora", "Linhas", "Sem custo", "Custo conhecido (R$)"],
-    [...pairs.values()].map((p) => [p.line.supplier, p.line.carrier, p.count, p.missing, p.cost]),
+    [...pairs.values()]
+      .sort((a, b) => b.cost - a.cost)
+      .map((p) => [p.line.supplier, p.line.carrier, p.count, p.missing, p.cost]),
     "Ativas e aguardando ativação, inclusive vinculadas. Soma apenas custos cadastrados.",
   );
 }

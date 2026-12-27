@@ -107,7 +107,7 @@ async function read(db: DB, user: string, f: Filter) {
       .select(
         "id,client_id,reseller_id,cost_cents,sale_cents,msisdn,iccid,status,supplier_id,carrier_id,carriers(name),suppliers(company_name)",
       )
-      .in("status", f.kind === "custos" ? ["ativo", "aguardando_ativacao"] : ["ativo"])
+      .in("status", f.kind === "situacao" ? ["ativo","cancelado","em_cancelamento"] : f.kind === "custos" ? ["ativo", "aguardando_ativacao"] : ["ativo"])
       .order("id")
       .limit(1000);
     if (f.kind === "clientes") q = q.not("client_id", "is", null);
@@ -116,7 +116,7 @@ async function read(db: DB, user: string, f: Filter) {
     return after ? q.gt("id", after) : q;
   });
   const names = new Map<string, string>();
-  if (f.kind === "clientes") {
+  if (["clientes","perdas","pendencias"].includes(f.kind)) {
     const clients = await scan((after) => {
       const q = db.from("customers").select("id,name").order("id").limit(1000);
       return after ? q.gt("id", after) : q;

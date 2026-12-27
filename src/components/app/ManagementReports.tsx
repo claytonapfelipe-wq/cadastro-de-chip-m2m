@@ -1,3 +1,4 @@
+import { FinancialLines } from "./FinancialLines";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,11 @@ import { FileSpreadsheet } from "lucide-react";
 const initial: Filter = { kind: "clientes", q: "", from: "", to: "" };
 const hints: Record<Kind, string> = {
   clientes: "Nome do cliente",
+  fornecedores: "Fornecedor",
+  operadoras: "Operadora",
+  situacao: "Fornecedor ou operadora",
+  perdas: "Cliente, linha, ICCID, fornecedor ou operadora",
+  pendencias: "Cliente, linha, ICCID ou valor pendente",
   custos: "Fornecedor ou operadora",
   ociosas: "Linha, ICCID, fornecedor ou operadora",
   eventos: "Evento, responsável, linha ou ICCID",
@@ -29,22 +35,26 @@ export function ManagementReports() {
   const prepare = useServerFn(prepareReportFn);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState(initial);
+  const [page, setPage] = useState(0);
+  const [line, setLine] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Awaited<ReturnType<typeof prepareReportFn>> | null>(null);
   const [file, setFile] = useState<Blob | null>(null);
   function change(next: Filter) {
+    setPage(0);
     setFilter(next);
     setResult(null);
     setFile(null);
     setError("");
   }
-  async function generate() {
+  async function generate(start = 0) {
     change(filter);
     setBusy(true);
     try {
       const report = await prepare({ data: filter });
       void qc.invalidateQueries({ queryKey: ["auditoria"] });
+      setPage(Math.min(start, Math.max(0, Math.ceil(report.data.rows.length / 10) - 1)));
       setResult(report);
       if (report.data.rows.length) {
         const bytes = await workbook(report.data, report.filter, report.generated);
@@ -156,6 +166,17 @@ export function ManagementReports() {
               )}
             </fieldset>
           </form>
+          {line && (
+            <FinancialLines
+              group="clientes"
+              lineId={line}
+              onClose={() => setLine(null)}
+              onSaved={() => {
+                setLine(null);
+                void generate(page);
+              }}
+            />
+          )}
           {error && (
             <p role="alert" className="text-destructive">
               {error}
@@ -174,15 +195,32 @@ export function ManagementReports() {
               ) : (
                 <>
                   {result.data.rows.length > 10 && (
-                    <p className="text-xs">
-                      Prévia dos primeiros 10 registros. Os totais e o arquivo incluem todos os
-                      resultados.
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <Button
+                        disabled={busy || !page}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPage(page - 1)}
+                      >
+                        Anterior
+                      </Button>
+                      Página {page + 1} de {Math.ceil(result.data.rows.length / 10)} · Totais e
+                      Excel incluem todas as páginas.
+                      <Button
+                        disabled={busy || (page + 1) * 10 >= result.data.rows.length}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPage(page + 1)}
+                      >
+                        Próxima
+                      </Button>
+                    </div>
                   )}
                   <div className="overflow-x-auto rounded-lg border">
                     <table className="w-full text-left text-sm tabular-nums">
                       <thead className="bg-muted">
                         <tr>
+                          {result.data.lineIds && <th className="p-2">Ação</th>}
                           {result.data.headers.map((h) => (
                             <th key={h} className="whitespace-nowrap p-2">
                               {h}
@@ -191,8 +229,20 @@ export function ManagementReports() {
                         </tr>
                       </thead>
                       <tbody>
-                        {result.data.rows.slice(0, 10).map((row, n) => (
+                        {result.data.rows.slice(page * 10, page * 10 + 10).map((row, n) => (
                           <tr className="border-t" key={n}>
+                            {result.data.lineIds && (
+                              <td className="p-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => setLine(result.data.lineIds![page * 10 + n]!)}
+                                >
+                                  Revisar linha
+                                </Button>
+                              </td>
+                            )}
                             {row.map((v, i) => (
                               <td key={i} className="whitespace-nowrap p-2">
                                 {renderCell(v, i)}
@@ -204,6 +254,7 @@ export function ManagementReports() {
                       {result.data.total.slice(1).some((v) => v !== null) && (
                         <tfoot className="bg-muted font-semibold">
                           <tr>
+                            {result.data.lineIds && <td />}
                             {result.data.total.map((v, i) => (
                               <td className="whitespace-nowrap p-2" key={i}>
                                 {renderCell(v, i)}

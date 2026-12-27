@@ -24,9 +24,11 @@ import { ChipCustomerDetails, StockAssignment } from "./CustomerDialogs";
 export function FinancialLines({
   group,
   lineId,
+  onSaved,
   onClose,
 }: {
   lineId?: string;
+  onSaved?: () => void;
   group: FinancialFilter["group"];
   onClose: () => void;
 }) {
@@ -44,7 +46,10 @@ export function FinancialLines({
     queryKey: ["financial-lines", filter],
     queryFn: () => load({ data: filter }),
   });
-  const refresh = () => atualizarIndicadoresDeChips(qc);
+  const refresh = () => {
+    atualizarIndicadoresDeChips(qc);
+    onSaved?.();
+  };
   const total = lines.data?.total;
   useEffect(() => {
     if (total !== undefined && page > 0 && page * pageSize >= total)

@@ -101,3 +101,51 @@ describe("relatórios gerenciais", () => {
     ).toBe(false);
   });
 });
+it("agrupa por fornecedor e operadora e exclui ociosas e revendedores da margem", () => {
+  const lines = [
+    l,
+    { ...l, id: "2", carrier_id: "o2", carrier: "Outra", sale_cents: 999 },
+    { ...l, id: "3", client_id: null },
+    { ...l, id: "4", reseller_id: "r" },
+    { ...l, id: "5", status: "cancelado" },
+  ];
+  const suppliers = financialReport({ ...f, kind: "fornecedores" }, lines, names);
+  expect(suppliers.rows).toEqual([["São José", 2, 0, 0, 2998, 3198, -200]]);
+  const carriers = financialReport({ ...f, kind: "operadoras" }, lines, names);
+  expect(carriers.rows.map((r) => r[0])).toEqual(["Outra", "Rede"]);
+  expect(carriers.total[6]).toBe(-200);
+});
+it("conta ociosas dentro de ativas mesmo sem custo e separa cancelamentos", () => {
+  const lines = [
+    l,
+    { ...l, client_id: null, cost_cents: null },
+    { ...l, status: "cancelado" },
+    { ...l, status: "em_cancelamento" },
+    { ...l, status: "inativo" },
+  ];
+  expect(financialReport({ ...f, kind: "situacao" }, lines, names).total).toEqual([
+    "Total",
+    null,
+    2,
+    1,
+    1,
+    1,
+  ]);
+});
+it("aponta o chip correto após a pesquisa e não exporta identificadores internos", async () => {
+  const filter: Filter = { ...f, kind: "perdas", q: "Bia" };
+  const lines = [
+    { ...l, sale_cents: 300 },
+    { ...l, id: "2", client_id: "b", sale_cents: 999 },
+    { ...l, id: "3", client_id: "b", sale_cents: 0, cost_cents: null },
+  ];
+  const report = financialReport(filter, lines, names);
+  expect(report.lineIds).toEqual(["2"]);
+  const sheet = read(await workbook(report, filter, "hoje"), { type: "array" }).Sheets["Dados"]!;
+  expect(sheet["C2"]!.v).toBe(l.iccid);
+  expect(sheet["H2"]!.v).toBe(-6);
+  expect(sheet["I2"]).toBeUndefined();
+  const pending = financialReport({ ...filter, kind: "pendencias" }, lines, names);
+  expect(pending.lineIds).toEqual(["3"]);
+  expect(pending.rows[0]?.slice(-3)).toEqual([null, null, "Custo e mensalidade"]);
+});
