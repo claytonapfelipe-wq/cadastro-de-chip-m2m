@@ -1,3 +1,4 @@
+import { DisputeTasks } from "@/components/app/DisputeTasks";
 import { atingiuLimite, resumoAgenda } from "@/lib/agenda-summary";
 import { lembreteDeTeste } from "@/lib/reminder-test";
 import { CartaoAparelho } from "@/components/app/AparelhoNotificacoes";
@@ -209,6 +210,7 @@ export function Agenda() {
         </Button>
       </div>
 
+      {me.role === "administrador" && <DisputeTasks />}
       <AgendaDefaults key={me.id} id={me.id} onCreate={novoLembrete} />
 
       <details className="rounded-xl border bg-card p-4 text-sm">

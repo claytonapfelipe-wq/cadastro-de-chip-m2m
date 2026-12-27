@@ -1,3 +1,4 @@
+vi.mock("@/components/app/DisputeTasks",()=>({DisputeTasks:()=>null}));
 vi.mock("@/lib/api/settings.functions", () => ({ noticeTargetsFn: vi.fn(async () => [{ id:"destino", nome:"Maria", usuario:"maria", aparelhos:1 }]) }));
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

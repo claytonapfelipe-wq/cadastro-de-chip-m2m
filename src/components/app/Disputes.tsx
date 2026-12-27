@@ -1,3 +1,4 @@
+import { deadlineLabel, monthlyRecovery, recurringSuppliers } from "@/lib/dispute-report";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -30,8 +31,16 @@ export function Disputes() {
     </>
   );
 }
-export function DisputeDialog({ draft, onClose }: { draft?: Draft; onClose: () => void }) {
-  const [edit, setEdit] = useState<Edit | undefined>(draft);
+export function DisputeDialog({
+  draft,
+  focus,
+  onClose,
+}: {
+  draft?: Draft;
+  focus?: { id: string; current: Snapshot };
+  onClose: () => void;
+}) {
+  const [edit, setEdit] = useState<Edit | undefined>(draft ?? focus);
   const [month, setMonth] = useState("");
   const [vendor, setVendor] = useState("");
   const [error, setError] = useState("");
@@ -62,6 +71,10 @@ export function DisputeDialog({ draft, onClose }: { draft?: Draft; onClose: () =
     (!month || month === r.month) && (!vendor || vendor === r.supplier);
   const reviews = history.data?.reviews.filter(matches) ?? [];
   const cases = history.data?.cases.filter((d) => matches(d.current)) ?? [];
+  const monthly = monthlyRecovery(cases);
+  const recurring = recurringSuppliers(
+    (history.data?.reviews ?? []).filter((r) => !vendor || r.supplier === vendor),
+  );
   const totals = summarizeDisputes(
     cases.map((d) => d.current),
     todayBR(),
@@ -237,7 +250,7 @@ export function DisputeDialog({ draft, onClose }: { draft?: Draft; onClose: () =
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => (draft ? onClose() : setEdit(undefined))}
+                  onClick={() => (draft || focus ? onClose() : setEdit(undefined))}
                 >
                   Voltar
                 </Button>
@@ -283,6 +296,62 @@ export function DisputeDialog({ draft, onClose }: { draft?: Draft; onClose: () =
                 </p>
                 <p>Prazos vencidos em aberto · {totals.overdue}</p>
               </div>
+              <details>
+                <summary className="cursor-pointer font-semibold">
+                  Economia realizada por mês de registro
+                </summary>
+                <p className="my-2 text-xs text-muted-foreground">
+                  Créditos e reembolsos lançados em cada mês, no horário de Brasília, para as
+                  faturas filtradas. A competência acima é a da fatura.
+                </p>
+                {!monthly.length ? (
+                  <p>Nenhum recebimento registrado.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm tabular-nums">
+                      <thead>
+                        <tr>
+                          <th>Mês</th>
+                          <th>Créditos</th>
+                          <th>Reembolsos</th>
+                          <th>Recuperado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthly.map((r) => (
+                          <tr key={r.month} className="border-t">
+                            <td>{r.month}</td>
+                            <td>{formatMoney(r.credit)}</td>
+                            <td>{formatMoney(r.refund)}</td>
+                            <td>{formatMoney(r.credit + r.refund)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </details>
+              <details>
+                <summary className="cursor-pointer font-semibold">
+                  Fornecedores com divergências recorrentes ({recurring.length})
+                </summary>
+                <p className="text-xs text-muted-foreground">
+                  Divergências para revisão em duas ou mais competências de todo o histórico. Cada
+                  competência conta uma vez.
+                </p>
+                {recurring.map((r) => (
+                  <Button
+                    key={r.id}
+                    variant="link"
+                    onClick={() => {
+                      setVendor(r.id);
+                      setMonth("");
+                    }}
+                  >
+                    {names.get(r.id) ?? r.id} · {r.count} meses
+                  </Button>
+                ))}
+              </details>
               <details open={!cases.length}>
                 <summary className="cursor-pointer font-semibold">
                   Conferências mensais ({reviews.length})
@@ -323,7 +392,8 @@ export function DisputeDialog({ draft, onClose }: { draft?: Draft; onClose: () =
                       : "Pendente " + formatMoney(d.amount - d.credit - d.refund)}
                   </p>
                   <p className={!d.closed && d.due < todayBR() ? "text-destructive" : ""}>
-                    Prazo {formatLocalDate(d.due)} · Última tratativa por {d.actor}
+                    {d.closed ? "Prazo" : deadlineLabel(d.due, todayBR())} ·{" "}
+                    {formatLocalDate(d.due)} · Última tratativa por {d.actor}
                   </p>
                   <details>
                     <summary className="cursor-pointer">
