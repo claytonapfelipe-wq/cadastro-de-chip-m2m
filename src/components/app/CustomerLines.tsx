@@ -11,6 +11,7 @@ import {
   imeiEmUsoFn,
   changeHolderFn,
   linkedLinesFn,
+  customerMonthlyTotalFn,
 } from "@/lib/api/customers.functions";
 import {
   assignmentSchema,
@@ -105,6 +106,18 @@ export function CustomerLines({
     queryKey: ["customer-details", customer.id, "linked", page],
     queryFn: () => get({ data: { id: customer.id, page } }),
   });
+
+  const getMonthly = useServerFn(customerMonthlyTotalFn);
+  const paginated = (linked.data?.total ?? 0) > 25;
+  const allPages = useQuery({
+    queryKey: ["customer-details", customer.id, "monthly"],
+    queryFn: () => getMonthly({ data: { id: customer.id } }),
+    enabled: paginated,
+    staleTime: 60_000,
+  });
+  const monthly = paginated
+    ? allPages.data
+    : linked.data?.rows.reduce((sum, line) => sum + (line.sale_cents ?? 0), 0);
 
   // A busca só roda quando há algo digitado: assim a tela não abre com a
   // base inteira listada, que era justamente o incômodo.
@@ -362,7 +375,7 @@ export function CustomerLines({
             </div>
           ))}
           {linked.data.total > 25 && <p>Página {page + 1} · Use a paginação das linhas acima.</p>}
-          <p className="font-medium">Total de linhas · {linked.data.total} · Mensalidades · {formatMoney(linked.data.monthly ?? 0)}</p>
+          <p className="font-medium">Total de linhas · {linked.data.total} · Mensalidades · {monthly == null ? (allPages.isError ? "Indisponível" : "Calculando…") : formatMoney(monthly)}</p>
         </section>
       )}
       {/* ---------------- confirmação ---------------- */}

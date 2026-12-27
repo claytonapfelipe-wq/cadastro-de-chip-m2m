@@ -224,3 +224,12 @@ export const chipOwnerFn = createServerFn({ method: "GET" })
       (await import("./customers.server")).chipOwner(context.supabase, context.userId, data.id),
     ),
   );
+
+export const customerMonthlyTotalFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).customerMonthlyTotal(context.supabase, context.userId, data.id),
+    ),
+  );

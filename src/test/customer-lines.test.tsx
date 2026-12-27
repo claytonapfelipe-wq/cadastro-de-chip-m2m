@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { CustomerLines } from "@/components/app/CustomerLines";
 const api = vi.hoisted(() => ({
   linkedLinesFn: vi.fn(),
+  customerMonthlyTotalFn: vi.fn(),
   saveCustomerFn: vi.fn(),
   assignmentSearchFn: vi.fn(),
   assignChipFn: vi.fn(),
