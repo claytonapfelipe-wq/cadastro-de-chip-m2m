@@ -19,24 +19,27 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ChipFormDialog } from "./ChipDialogs";
-import { ChipCustomerDetails } from "./CustomerDialogs";
+import { ChipCustomerDetails, StockAssignment } from "./CustomerDialogs";
 
 export function FinancialLines({
   group,
+  lineId,
   onClose,
 }: {
+  lineId?: string;
   group: FinancialFilter["group"];
   onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
+  const [assign, setAssign] = useState<ChipRow | null>(null);
   const [editing, setEditing] = useState<ChipRow | null>(null);
   const [customer, setCustomer] = useState<string | null>(null);
   const qc = useQueryClient();
   const load = useServerFn(financialLinesFn);
   const optionsFn = useServerFn(chipOptionsFn);
   const options = useQuery({ queryKey: ["chip-options"], queryFn: () => optionsFn() });
-  const filter = { group, q, page };
+  const filter = { group, q, page, ...(lineId ? { lineId } : {}) };
   const lines = useQuery({
     queryKey: ["financial-lines", filter],
     queryFn: () => load({ data: filter }),
@@ -47,7 +50,7 @@ export function FinancialLines({
     if (total !== undefined && page > 0 && page * pageSize >= total)
       setPage(Math.max(0, Math.ceil(total / pageSize) - 1));
   }, [page, total]);
-  const sale = group === "venda" || group === "mensalidades" || group === "clientes";
+  const sale = !!lineId || group === "venda" || group === "mensalidades" || group === "clientes";
   return (
     <Dialog
       open
@@ -59,26 +62,40 @@ export function FinancialLines({
         <DialogHeader>
           <DialogTitle>{financialTitles[group]}</DialogTitle>
           <DialogDescription>
-            {total !== undefined ? plural(total, "linha") + " · " : ""}Valores cadastrados por chip. O saldo
-            é a venda menos o custo da linha em uso.
+            {total !== undefined ? plural(total, "linha") + " · " : ""}Valores cadastrados por chip.
+            O saldo é a venda menos o custo da linha em uso.
           </DialogDescription>
         </DialogHeader>
-        <Input
-          aria-label="Localizar linha"
-          inputMode="numeric"
-          placeholder="Número, ICCID ou IMEI"
-          value={q}
-          onChange={(e) => {
-            setPage(0);
-            setQ(e.target.value.replace(/\D/g, "").slice(0, 32));
-          }}
-        />
+        {!lineId && (
+          <Input
+            aria-label="Localizar linha"
+            inputMode="numeric"
+            placeholder="Número, ICCID ou IMEI"
+            value={q}
+            onChange={(e) => {
+              setPage(0);
+              setQ(e.target.value.replace(/\D/g, "").slice(0, 32));
+            }}
+          />
+        )}
         {lines.isPending && <p>Buscando linhas…</p>}
         {lines.error && <p role="alert">{lines.error.message}</p>}
         {options.error && (
           <p role="alert">Não foi possível carregar as opções de edição. {options.error.message}</p>
         )}
         {total === 0 && <p>Nenhuma linha encontrada.</p>}
+        {assign && (
+          <StockAssignment
+            chip={{
+              ...assign,
+              client_id: null,
+              vehicle_model: assign.vehicle_model ?? null,
+              vehicle_plate: assign.vehicle_plate ?? null,
+            }}
+            onClose={() => setAssign(null)}
+            onSaved={refresh}
+          />
+        )}
         {lines.data?.rows.map((l) => {
           const used = l.status === "ativo" && !!(l.client_id || l.reseller_id);
           const balance =
@@ -123,6 +140,10 @@ export function FinancialLines({
                 >
                   {l.holder ?? "Ver revendedor"}
                 </Link>
+              ) : l.status === "ativo" ? (
+                <Button size="sm" onClick={() => setAssign(l)}>
+                  Vincular a cliente
+                </Button>
               ) : (
                 <span>Sem titular</span>
               )}

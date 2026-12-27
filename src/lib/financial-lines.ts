@@ -4,6 +4,7 @@ export const financialFilter = z.object({
     "estoque",
     "uso",
     "livres",
+    "ociosas",
     "clientes",
     "mensalidades",
     "custo",
@@ -11,6 +12,7 @@ export const financialFilter = z.object({
     "cancelamento",
     "reativacao",
   ]),
+  lineId: z.string().uuid().optional(),
   page: z.number().int().min(0).max(100000),
   q: z.string().regex(/^\d{0,32}$/),
 });
@@ -18,6 +20,7 @@ export type FinancialFilter = z.infer<typeof financialFilter>;
 export const financialTitles: Record<FinancialFilter["group"], string> = {
   estoque: "Linhas ativas e aguardando ativação",
   uso: "Linhas ativas em uso",
+  ociosas: "Ativas sem titular com custo positivo",
   livres: "Linhas ativas sem titular",
   clientes: "Linhas ativas de clientes",
   mensalidades: "Clientes com mensalidade faltante",

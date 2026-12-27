@@ -1,3 +1,4 @@
+import { Margins } from "@/components/app/Margins";
 import { CentralPendencias } from "@/components/app/CentralPendencias";
 import { FinancialLines } from "@/components/app/FinancialLines";
 import type { FinancialFilter } from "@/lib/financial-lines";
@@ -462,6 +463,9 @@ function Painel() {
       )}
 
       {d?.is_admin && group && <FinancialLines group={group} onClose={() => setGroup(null)} />}
+      {d?.is_admin && previsao && (
+        <Margins summary={previsao.margins} customers={previsao.clientes} openCustomer={setClienteId} openGroup={setGroup} />
+      )}
       {d?.is_admin && previsao && (
         <section className="space-y-3">
           <div>

@@ -1,3 +1,4 @@
+import { analyzeMargins, type ActiveLine } from "@/lib/margins";
 import { addDays, format, parseISO } from "date-fns";
 import { requireActiveAdmin } from "./core.server";
 import { financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
@@ -62,7 +63,8 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
       clientes_cents: number;
       clientes_com_linhas: number;
       clientes_sem_preco: number;
-      clientes: { id: string; nome: string; linhas: number; previsto_cents: number; sem_preco: number }[];
+      margins: ReturnType<typeof analyzeMargins>["summary"];
+      clientes: (ReturnType<typeof analyzeMargins>["customers"][number] & {nome:string})[];
       revendedores_cents: number;
       competencia: string;
       revendedores: { id: string; nome: string; veiculos: number; chips: number; previsto_cents: number }[];
@@ -75,30 +77,27 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
 
   // Receita projetada por cliente = valores de venda das linhas ativas vinculadas.
   // Não são recebimentos, faturas emitidas ou pagamentos conciliados.
-  const linhas: { client_id: string; sale_cents: number | null }[] = [];
-  for (let inicio = 0; ; inicio += 1000) {
-    const r = verificar(await db.from("chips").select("client_id,sale_cents")
-      .eq("status", "ativo").not("client_id", "is", null)
-      .order("id").range(inicio, inicio + 999));
-    const pagina = (r.data ?? []) as { client_id: string; sale_cents: number | null }[];
-    linhas.push(...pagina);
-    if (pagina.length < 1000) break;
+  const linhas: ActiveLine[] = [];
+  let lastId: string | undefined;
+  for (;;) {
+    const query = caller.from("chips")
+      .select("id,client_id,reseller_id,cost_cents,sale_cents,msisdn,iccid")
+      .eq("status", "ativo").is("reseller_id", null)
+      .order("id").limit(1000);
+    if (lastId) query.gt("id", lastId);
+    const page = verificar(await query).data ?? [];
+    if (!page.length) break;
+    linhas.push(...page);
+    lastId = page[page.length - 1]!.id;
   }
-  const porCliente = new Map<string, { id: string; linhas: number; previsto_cents: number; sem_preco: number }>();
-  for (const linha of linhas) {
-    const c = porCliente.get(linha.client_id) ?? { id: linha.client_id, linhas: 0, previsto_cents: 0, sem_preco: 0 };
-    c.linhas += 1;
-    if (linha.sale_cents == null || linha.sale_cents <= 0) c.sem_preco += 1;
-    else c.previsto_cents += linha.sale_cents;
-    porCliente.set(linha.client_id, c);
-  }
-  const ids = [...porCliente.keys()];
+  const { customers, summary } = analyzeMargins(linhas);
+  const ids = customers.map((c) => c.id);
   const nomes = new Map<string, string>();
   for (let inicio = 0; inicio < ids.length; inicio += 200) {
     const r = verificar(await db.from("customers").select("id,name").in("id", ids.slice(inicio, inicio + 200)));
     for (const item of r.data ?? []) nomes.set(item.id, item.name);
   }
-  const listaClientes = [...porCliente.values()]
+  const listaClientes = customers
     .map((c) => ({ ...c, nome: nomes.get(c.id) ?? "Cliente sem cadastro acessível" }))
     .sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
 
@@ -116,6 +115,7 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     })).sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
 
   base.financeiro = {
+    margins: summary,
     clientes_cents: listaClientes.reduce((n, c) => n + c.previsto_cents, 0),
     clientes_com_linhas: listaClientes.length,
     clientes_sem_preco: listaClientes.reduce((n, c) => n + c.sem_preco, 0),
@@ -139,7 +139,9 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
     case "estoque":
       query = query.in("status", ["ativo", "aguardando_ativacao"]);
       break;
+    case "ociosas":
     case "livres":
+      if (group === "ociosas") query = query.gt("cost_cents", 0);
       query = query.eq("status", "ativo").is("client_id", null).is("reseller_id", null);
       break;
     case "uso":
@@ -162,6 +164,7 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
       query = query.gt("reactivation_fee_cents", 0);
       break;
   }
+  if (input.lineId) query = query.eq("id", input.lineId);
   if (q) query = query.or(`iccid.ilike.*${q}*,msisdn.ilike.*${q}*,imei.ilike.*${q}*`);
   const result = verificar(
     await query
