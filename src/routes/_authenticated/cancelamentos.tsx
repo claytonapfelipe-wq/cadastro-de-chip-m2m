@@ -1,3 +1,4 @@
+import { LineHistory } from "@/components/app/LineHistory";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -448,7 +449,7 @@ function Cancelamentos() {
                           />
                         </td>
                         <td className="p-2">{l.msisdn || "—"}</td>
-                        <td className="p-2 font-mono text-xs">{l.iccid}</td>
+                        <td className="p-2 font-mono text-xs"><LineHistory line={l} /></td>
                         <td className="p-2">{l.carrier_name}</td>
                         <td className="p-2 text-xs text-muted-foreground">{l.supplier_name}</td>
                         <td className="p-2">
@@ -583,7 +584,7 @@ function Cancelamentos() {
                           <td className="whitespace-nowrap p-2 font-medium tabular-nums">
                             {l.msisdn ?? "—"}
                           </td>
-                          <td className="break-all p-2 text-xs tabular-nums">{l.iccid}</td>
+                          <td className="break-all p-2 text-xs tabular-nums"><LineHistory line={l} /></td>
                           <td className="whitespace-nowrap p-2">
                             <span
                               className={
@@ -663,7 +664,7 @@ function Cancelamentos() {
                       <td className="whitespace-nowrap p-2 font-medium tabular-nums">
                         {l.msisdn ?? "—"}
                       </td>
-                      <td className="break-all p-2 text-xs tabular-nums">{l.iccid}</td>
+                      <td className="break-all p-2 text-xs tabular-nums"><LineHistory line={l} /></td>
                       <td className="whitespace-nowrap p-2 text-xs">
                         {l.fornecedor}
                         <span className="block text-muted-foreground">{l.operadora}</span>

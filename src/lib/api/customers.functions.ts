@@ -197,3 +197,29 @@ export const editingNowFn = createServerFn({ method: "GET" })
       }[];
     }),
   );
+
+export const availableStockFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { supplier: string; carrier: string | null; q: string; page: number }) =>
+    z
+      .object({
+        supplier: z.string().uuid(),
+        carrier: z.string().uuid().nullable(),
+        q: z.string().regex(/^\d{0,32}$/),
+        page: z.number().int().min(0).max(100000),
+      })
+      .parse(i),
+  )
+  .handler(({ context, data }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).availableStock(context.supabase, context.userId, data),
+    ),
+  );
+export const chipOwnerFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(({ context, data }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).chipOwner(context.supabase, context.userId, data.id),
+    ),
+  );

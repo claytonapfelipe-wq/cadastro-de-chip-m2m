@@ -1,7 +1,9 @@
 import { plural } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { ChipCustomerDetails } from "./CustomerDialogs";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Search, Cpu, Building2, Store, CornerDownLeft } from "lucide-react";
 import { buscaGlobalFn } from "@/lib/api/search.functions";
@@ -51,6 +53,12 @@ export function BuscaGlobal() {
   const [termo, setTermo] = useState("");
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement | null>(null);
+  const qc = useQueryClient();
+  const [clienteId,setClienteId] = useState<string|null>(null);
+  function abrirCliente(id:string) {
+    setAberto(false);
+    setClienteId(id);
+  }
   const navigate = useNavigate();
   const buscar = useServerFn(buscaGlobalFn);
 
@@ -88,6 +96,7 @@ export function BuscaGlobal() {
 
   return (
     <div ref={caixa} className="relative ml-auto hidden w-64 lg:block xl:w-80">
+      {clienteId && <ChipCustomerDetails id={clienteId} onClose={() => setClienteId(null)} onSaved={() => atualizarIndicadoresDeChips(qc)} />}
       <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
       <input
         aria-label="Buscar linha, ICCID, IMEI, placa, cliente"
@@ -104,7 +113,9 @@ export function BuscaGlobal() {
           if (e.key === "Enter") {
             // Enter abre a lista já filtrada pelo que foi digitado.
             if (chips.length) irPara(`/chips?q=${encodeURIComponent(limpo)}`);
+            else if (clientes.length === 1) abrirCliente(clientes[0]!.id);
             else if (clientes.length) irPara(`/clientes?q=${encodeURIComponent(limpo)}`);
+            else if (revendedores.length === 1) irPara(`/revendedores/${revendedores[0]!.id}`);
             else if (modulos.length) irPara(modulos[0]!.to);
           }
         }}
@@ -164,7 +175,7 @@ export function BuscaGlobal() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => irPara(`/clientes?q=${encodeURIComponent(c.nome)}`)}
+                  onClick={() => abrirCliente(c.id)}
                   className="flex w-full items-start gap-2 rounded-lg p-2 text-left text-sm hover:bg-accent"
                 >
                   <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -190,7 +201,7 @@ export function BuscaGlobal() {
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => irPara(`/revendedores?q=${encodeURIComponent(r.nome)}`)}
+                  onClick={() => irPara(`/revendedores/${r.id}`)}
                   className="flex w-full items-start gap-2 rounded-lg p-2 text-left text-sm hover:bg-accent"
                 >
                   <Store className="mt-0.5 h-4 w-4 shrink-0 text-primary" />

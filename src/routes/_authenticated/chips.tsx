@@ -1,4 +1,4 @@
-import { ChipCustomerDetails } from "@/components/app/CustomerDialogs";
+import { ChipCustomerDetails, StockAssignment } from "@/components/app/CustomerDialogs";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ImportedChipList } from "@/components/app/ImportedChipList";
 import { ExportDialog } from "@/components/app/ExportDialog";
@@ -116,6 +116,7 @@ function ChipsRoutePage(){
 function ChipsPage() {
   const filter = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [linkChip, setLinkChip] = useState<ChipRow | null>(null);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const qc = useQueryClient();
   const q = useSuspenseQuery(chipsQuery(filter));
@@ -151,6 +152,7 @@ function ChipsPage() {
     );
   }
   function clientName(chip: ChipRow & { client_name?: string | null }) {
+    if (chip.reseller_id) return <Link className="block text-xs font-medium text-primary underline underline-offset-2" to="/revendedores/$id" params={{id:chip.reseller_id}}>Ver revendedor</Link>;
     return chip.client_id ? <button type="button" className="block max-w-52 break-words text-left text-xs font-medium text-primary underline underline-offset-2" title="Abrir ficha do cliente" onClick={() => setCustomerId(chip.client_id!)}>{chip.client_name ?? "Ver cliente"}</button> : null;
   }
   function grace(chip: ChipRow) {
@@ -224,6 +226,9 @@ function ChipsPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {!chip.client_id && !chip.reseller_id && ["ativo", "aguardando_ativacao"].includes(chip.status) && (
+              <DropdownMenuItem onSelect={() => setLinkChip(chip)}>Vincular a cliente</DropdownMenuItem>
+            )}
             {CHIP_ACTIONS.filter((a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado" && canExecuteChipAction(chip, a)).map((a) => (
               <DropdownMenuItem key={a} onSelect={() => setAction({ chip, action: a })}>
                 {ACTION_LABELS[a]}
@@ -511,7 +516,7 @@ function ChipsPage() {
                         {c.supplier_name}
                       </div>
                     </TableCell>
-                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}</TableCell>
+                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.reseller_id?"Com revendedor":c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}</TableCell>
                     <TableCell>{grace(c)}</TableCell>
                     <TableCell>
                       <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
@@ -577,6 +582,7 @@ function ChipsPage() {
           Próxima
         </Button>
       </div>
+      {linkChip && <StockAssignment chip={{...linkChip, client_id:null, vehicle_model:linkChip.vehicle_model??null, vehicle_plate:linkChip.vehicle_plate??null}} onClose={()=>setLinkChip(null)} onSaved={refresh}/>}
       {customerId && <ChipCustomerDetails id={customerId} onClose={() => setCustomerId(null)} onSaved={refresh} />}
       {form && options.data && (
         <ChipFormDialog

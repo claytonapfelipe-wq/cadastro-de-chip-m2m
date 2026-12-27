@@ -97,3 +97,36 @@ export async function changeHolder(c: DB,u:string,raw:z.input<typeof holderChang
 export async function linkedLines(c: DB,u:string,id:string,page:number){await requireActiveUser(c,u);const r=await c.from("chips").select("id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date",{count:"exact"}).eq("client_id",id).order("iccid").range(page*25,page*25+24);if(r.error)operationError(r.error);const rows=await Promise.all((r.data??[]).map(async chip=>{const h=await c.from("chip_history").select("created_at").eq("chip_id",chip.id).in("action",["chip_vinculado","chip_transferido"]).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();if(h.error)operationError(h.error);return {...chip,linked_at:h.data?.created_at??null};}));return {rows,total:r.count??0};}
 
 export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active").eq("id",id).single();if(r.error)operationError(r.error);return r.data;}
+
+export async function availableStock(
+  c: DB,
+  u: string,
+  filter: { supplier: string; carrier: string | null; q: string; page: number },
+) {
+  await requireActiveUser(c, u);
+  const { supplier, carrier, q, page } = filter;
+  let query = c
+    .from("chips")
+    .select(
+      "id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei",
+      { count: "exact" },
+    )
+    .eq("supplier_id", supplier)
+    .is("client_id", null)
+    .is("reseller_id", null)
+    .in("status", ["ativo", "aguardando_ativacao"]);
+  if (carrier) query = query.eq("carrier_id", carrier);
+  if (q) query = query.or(`msisdn.ilike.*${q}*,iccid.ilike.*${q}*,imei.ilike.*${q}*`);
+  const r = await query
+    .order("iccid")
+    .order("id")
+    .range(page * 10, page * 10 + 9);
+  if (r.error) operationError(r.error);
+  return { rows: r.data ?? [], total: r.count ?? 0 };
+}
+export async function chipOwner(c: DB, u: string, id: string) {
+  await requireActiveUser(c, u);
+  const r = await c.from("chips").select("client_id,reseller_id").eq("id", id).single();
+  if (r.error) operationError(r.error);
+  return r.data;
+}

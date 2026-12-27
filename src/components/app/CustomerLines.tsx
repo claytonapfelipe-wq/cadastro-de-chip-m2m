@@ -391,7 +391,7 @@ export function CustomerLines({
     </section>
   );
 }
-type AssignmentChip = {
+export type AssignmentChip = {
   status: string;
   id: string;
   revision: number;
@@ -403,7 +403,8 @@ type AssignmentChip = {
   imei?: string | null;
   sale_cents?: number | null;
 };
-function AssignmentDialog({
+export function AssignmentDialog({
+  createCustomer,
   chip,
   transfer,
   target,
@@ -412,22 +413,25 @@ function AssignmentDialog({
 }: {
   chip: AssignmentChip;
   transfer: boolean;
-  target: CustomerIdentity;
+  target?: CustomerIdentity;
+  createCustomer?: (onCreated: (customer: CustomerIdentity) => void) => React.ReactNode;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const act = useServerFn(assignChipFn);
   const list = useServerFn(customersFn);
   const [q, setQ] = useState("");
-  const [id, setId] = useState(transfer ? "" : target.id);
-  const editing = !transfer && chip.client_id === target.id;
+  const [id, setId] = useState(transfer ? "" : (target?.id ?? ""));
+  const [created, setCreated] = useState<CustomerIdentity>();
+  const choose = transfer || !target;
+  const editing = !choose && chip.client_id === target?.id;
   const moving = transfer || (!editing && !!chip.client_id);
   const [model, setModel] = useState(chip.vehicle_model ?? "");
   const [plate, setPlate] = useState(chip.vehicle_plate ?? "");
   const [error, setError] = useState("");
   const options = useQuery({
     queryKey: ["customer-options", q],
-    enabled: transfer,
+    enabled: choose,
     queryFn: () => list({ data: { q, status: "ativos" } }),
   });
 
@@ -484,7 +488,11 @@ function AssignmentDialog({
           <DialogDescription>
             {chip.msisdn} · ICCID {chip.iccid}
             <br />
-            {transfer ? "Origem" : "Cliente"} · {target.name} · {target.document}
+            {target && (
+              <>
+                {transfer ? "Origem" : "Cliente"} · {target.name} · {target.document}
+              </>
+            )}
             {moving && (
               <strong className="block">
                 Ao confirmar, a linha sai do cliente anterior. Confira o valor e o veículo.
@@ -512,8 +520,13 @@ function AssignmentDialog({
           </Alert>
         )}
 
-        {transfer && (
+        {choose && (
           <>
+            {createCustomer?.((c) => {
+              setCreated(c);
+              setId(c.id);
+              setQ("");
+            })}
             <Input
               value={q}
               onChange={(e) => {
@@ -528,8 +541,13 @@ function AssignmentDialog({
                 <SelectValue placeholder="Selecione o novo cliente" />
               </SelectTrigger>
               <SelectContent>
+                {created && !q && (
+                  <SelectItem value={created.id}>
+                    {created.name} · {created.document}
+                  </SelectItem>
+                )}
                 {options.data?.rows
-                  .filter((c) => c.id !== target.id)
+                  .filter((c) => c.id !== target?.id && (q || c.id !== created?.id))
                   .map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name} · {c.document}

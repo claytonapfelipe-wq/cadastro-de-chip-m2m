@@ -654,7 +654,7 @@ function Snapshot({ value }: { value: unknown }) {
     </dl>
   );
 }
-export function ChipHistoryDialog({ chip, onClose }: { chip: ChipRow; onClose: () => void }) {
+export function ChipHistoryDialog({ chip, onClose, children }: { children?: React.ReactNode; chip: Pick<ChipRow,"id"|"iccid">; onClose: () => void }) {
   const get = useServerFn(chipHistoryFn);
   const [page, setPage] = useState(0);
   const q = useQuery({
@@ -673,6 +673,7 @@ export function ChipHistoryDialog({ chip, onClose }: { chip: ChipRow; onClose: (
           <DialogTitle>Histórico do chip</DialogTitle>
           <DialogDescription>ICCID {chip.iccid} · Horário de Brasília</DialogDescription>
         </DialogHeader>
+        {children}
         {q.isPending && <Loader2 className="h-5 w-5 animate-spin" />}
         {q.error && (
           <Alert variant="destructive">

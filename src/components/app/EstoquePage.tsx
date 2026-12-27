@@ -1,3 +1,4 @@
+import {StockPicker} from "./StockPicker";
 import { saveFeedback } from "@/lib/save-feedback";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -257,6 +258,7 @@ function LinhaEstoque({ par }: { par: StockPair }) {
               {pedido.isPending ? "Registrando…" : "Pedido feito"}
             </Button>
           )}
+          <StockPicker par={par}/>
           {!par.nao_pedir && (
             <Button
               size="sm"

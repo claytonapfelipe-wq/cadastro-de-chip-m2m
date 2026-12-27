@@ -1,3 +1,4 @@
+import { LineHistory } from "./LineHistory";
 import { saveFeedback } from "@/lib/save-feedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -448,7 +449,7 @@ function ChipsPanel({
                     onChange={() => alternar(c.id)}
                     aria-label={`Selecionar ${c.iccid}`}
                   />
-                  <span className="font-mono text-xs">{c.iccid}</span>
+                  <span className="font-mono text-xs"><LineHistory line={c} /></span>
                   <span className="text-xs text-muted-foreground">
                     {c.msisdn ?? "sem linha"} · {c.status}
                   </span>
@@ -470,7 +471,7 @@ function ChipsPanel({
                   key={c.id}
                   className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
                 >
-                  <span className="font-mono text-xs line-through">{c.iccid}</span>
+                  <span className="font-mono text-xs line-through"><LineHistory line={c} /></span>
                   <span className="text-xs">{holderDescription(c)}</span>
                 </li>
               ))}

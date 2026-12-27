@@ -19,7 +19,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { CustomerLines, type CustomerIdentity } from "./CustomerLines";
+import {
+  AssignmentDialog,
+  type AssignmentChip,
+  CustomerLines,
+  type CustomerIdentity,
+} from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
   initial,
@@ -28,7 +33,7 @@ export function CustomerForm({
 }: {
   initial: Customer | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (customer: CustomerIdentity) => void;
 }) {
   const save = useServerFn(saveCustomerFn);
   const [f, setF] = useState({
@@ -45,9 +50,9 @@ export function CustomerForm({
 
   const m = useMutation({
     mutationFn: () => save({ data: f }),
-    onSuccess: () => {
+    onSuccess: ({ id }) => {
       saveFeedback.success("Cliente salvo.");
-      onSaved();
+      onSaved({ id, name: f.name, document: f.document, active: initial?.active ?? true });
       onClose();
     },
     onError: (e) => {
@@ -119,7 +124,7 @@ export function CustomerForm({
               />
             </div>
           ))}
-          {initial && <CustomerLines customer={initial} onSaved={onSaved} />}
+          {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Voltar
@@ -224,5 +229,42 @@ export function ChipCustomerDetails({
         </DialogHeader>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function StockAssignment({
+  chip,
+  onClose,
+  onSaved,
+}: {
+  chip: AssignmentChip;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <AssignmentDialog
+      chip={chip}
+      transfer={false}
+      onClose={onClose}
+      onSaved={onSaved}
+      createCustomer={(select) => (
+        <>
+          <Button type="button" variant="outline" onClick={() => setCreating(true)}>
+            Cadastrar novo cliente
+          </Button>
+          {creating && (
+            <CustomerForm
+              initial={null}
+              onClose={() => setCreating(false)}
+              onSaved={(customer) => {
+                select(customer);
+                onSaved();
+              }}
+            />
+          )}
+        </>
+      )}
+    />
   );
 }

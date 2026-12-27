@@ -1,9 +1,11 @@
+import { StockAssignment } from "@/components/app/CustomerDialogs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { CustomerLines } from "@/components/app/CustomerLines";
 const api = vi.hoisted(() => ({
   linkedLinesFn: vi.fn(),
+  saveCustomerFn: vi.fn(),
   assignmentSearchFn: vi.fn(),
   assignChipFn: vi.fn(),
   changeHolderFn: vi.fn(),
@@ -110,4 +112,32 @@ it("volta à busca sem gravar", async () => {
   fireEvent.click(screen.getByText("Voltar"));
   expect((screen.getByLabelText("Buscar") as HTMLInputElement).value).toBe("89555");
   expect(api.assignChipFn).not.toHaveBeenCalled();
+});
+it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da confirmação", async () => {
+  api.customersFn.mockResolvedValue({ rows: [] });
+  api.saveCustomerFn.mockResolvedValue({ id: customer.id });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <StockAssignment chip={{ ...chip, client_id: null }} onSaved={vi.fn()} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText(/Mensalidade/), { target: { value: "31,50" } });
+  fireEvent.click(screen.getByText("Cadastrar novo cliente"));
+  for (const [label, value] of [
+    [/Nome \/ razão/, "Ana"],
+    [/CPF/, "52998224725"],
+    [/E-mail/, "ana@example.com"],
+    [/Telefone/, "41999991234"],
+  ] as const) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByText("Salvar cliente"));
+  await waitFor(() => expect(screen.queryByText("Novo cliente")).toBeNull());
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Salvar e vincular"));
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({ customer: customer.id, expected: null, sale: "31,50" }),
+    }),
+  );
 });
