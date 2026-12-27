@@ -938,6 +938,22 @@ export type Database = {
       }
       customers: {
         Row: {
+          tipo_pessoa: string | null
+          nome_fantasia: string | null
+          rg_ie: string | null
+          data_nascimento_fundacao: string | null
+          observacoes: string | null
+          cep: string | null
+          logradouro: string | null
+          numero: string | null
+          complemento: string | null
+          bairro: string | null
+          cidade: string | null
+          uf: string | null
+          telefone_secundario: string | null
+          responsavel: string | null
+          email_financeiro: string | null
+          codigo_externo: string | null
           active: boolean
           created_at: string
           created_by: string
@@ -952,6 +968,22 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          tipo_pessoa?: string | null
+          nome_fantasia?: string | null
+          rg_ie?: string | null
+          data_nascimento_fundacao?: string | null
+          observacoes?: string | null
+          cep?: string | null
+          logradouro?: string | null
+          numero?: string | null
+          complemento?: string | null
+          bairro?: string | null
+          cidade?: string | null
+          uf?: string | null
+          telefone_secundario?: string | null
+          responsavel?: string | null
+          email_financeiro?: string | null
+          codigo_externo?: string | null
           active?: boolean
           created_at?: string
           created_by: string
@@ -965,6 +997,22 @@ export type Database = {
           updated_by: string
         }
         Update: {
+          tipo_pessoa?: string | null
+          nome_fantasia?: string | null
+          rg_ie?: string | null
+          data_nascimento_fundacao?: string | null
+          observacoes?: string | null
+          cep?: string | null
+          logradouro?: string | null
+          numero?: string | null
+          complemento?: string | null
+          bairro?: string | null
+          cidade?: string | null
+          uf?: string | null
+          telefone_secundario?: string | null
+          responsavel?: string | null
+          email_financeiro?: string | null
+          codigo_externo?: string | null
           active?: boolean
           created_at?: string
           created_by?: string
@@ -2902,6 +2950,7 @@ export type Database = {
       }
       list_chips: { Args: { p_filter?: Json }; Returns: Json }
       list_conferences: { Args: { p_filter?: Json }; Returns: Json }
+      customer_monthly_total: { Args: { p_customer: string }; Returns: number }
       list_customers: { Args: { p_filter?: Json }; Returns: Json }
       list_invites: { Args: Record<PropertyKey, never>; Returns: Json }
       list_push_devices: { Args: Record<PropertyKey, never>; Returns: Json }

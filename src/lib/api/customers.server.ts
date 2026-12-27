@@ -111,7 +111,11 @@ export async function linkedLines(c: DB, u: string, id: string, page: number) {
   const rows = (result.data ?? []).map(({chip_history, ...chip}) => ({
     ...chip, linked_at: chip_history[0]?.created_at ?? null,
   }));
-  return { rows, total: result.count ?? 0 };
+  const total = result.count ?? 0;
+  if (total <= 25) return { rows, total, monthly: rows.reduce((sum, row) => sum + (row.sale_cents ?? 0), 0) };
+  const monthly = await c.rpc("customer_monthly_total", {p_customer: id});
+  if (monthly.error) operationError(monthly.error);
+  return { rows, total, monthly: monthly.data };
 }
 
 

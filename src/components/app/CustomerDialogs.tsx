@@ -1,6 +1,19 @@
 import { customerIdentityFn } from "@/lib/api/customers.functions";
 import { saveFeedback } from "@/lib/save-feedback";
-import { useState } from "react";
+import {
+  address,
+  details,
+  labels,
+  profileKeys,
+  type ProfileKey,
+  phoneMask,
+  documentMask,
+  validPhone,
+  localPhone,
+  digits,
+} from "@/lib/customer-profile";
+import { normalizeDocument, validDocument } from "@/lib/customer-rules";
+import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { saveCustomerFn, customerDetailsFn } from "@/lib/api/customers.functions";
@@ -27,32 +40,181 @@ import {
 } from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
+  allowLink = false,
   initial,
   onClose,
   onSaved,
 }: {
+  allowLink?: boolean;
   initial: Customer | null;
   onClose: () => void;
   onSaved: (customer: CustomerIdentity) => void;
 }) {
   const save = useServerFn(saveCustomerFn);
+  const [created, setCreated] = useState<CustomerIdentity | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [cepHint, setCepHint] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const lookup = useRef<AbortController | null>(null);
+  useEffect(() => () => lookup.current?.abort(), []);
   const [f, setF] = useState({
+    ...(Object.fromEntries(profileKeys.map((k) => [k, initial?.[k] ?? ""])) as Record<
+      ProfileKey,
+      string
+    >),
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
+    cep: (initial?.cep ?? "").replace(/^(\d{5})(\d+)/, "$1-$2"),
+    telefone_secundario: phoneMask(initial?.telefone_secundario ?? ""),
     name: initial?.name ?? "",
-    document: initial?.document ?? "",
+    document: documentMask(initial?.document ?? ""),
     email: initial?.email ?? "",
-    phone: initial?.phone ?? "",
+    phone: phoneMask(initial?.phone ?? ""),
   });
   const [error, setError] = useState("");
 
+  const doc = normalizeDocument(f.document);
+  const pj = doc.length > 11 || /[A-Z]/.test(doc);
+  const badPhone = !validPhone(f.phone) && digits(f.phone) !== initial?.phone;
+  function close() {
+    if (!dirty || window.confirm("Descartar as alterações não salvas?")) onClose();
+  }
+  async function changeCep(raw: string) {
+    lookup.current?.abort();
+    const cep = digits(raw);
+    const masked = cep.replace(/^(\d{5})(\d+)/, "$1-$2");
+    setF({ ...f, cep: masked });
+    setCepHint(cep && cep.length !== 8 ? "CEP não encontrado" : "");
+    if (cep.length !== 8) return;
+    const req = new AbortController();
+    lookup.current = req;
+    setCepHint("Consultando CEP…");
+    try {
+      const res = await fetch("https://viacep.com.br/ws/" + cep + "/json/", { signal: req.signal });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (req.signal.aborted) return;
+      if (data.erro) {
+        setCepHint("CEP não encontrado");
+        return;
+      }
+      setF((prev) => {
+        if (prev.cep !== masked) return prev;
+        const next = { ...prev };
+        for (const k of ["logradouro", "bairro", "cidade", "uf"] as const) {
+          const value = data[k === "cidade" ? "localidade" : k];
+          if (typeof value === "string" && value && prev[k] === f[k]) next[k] = value;
+        }
+        return next;
+      });
+      setCepHint("");
+    } catch {
+      if (!req.signal.aborted)
+        setCepHint("Consulta indisponível. Preencha o endereço manualmente.");
+    }
+  }
+  function section(title: string, group: Partial<typeof labels>) {
+    return (
+      <div className="rounded-lg border">
+        <Button
+          variant="ghost"
+          type="button"
+          className="w-full justify-between"
+          aria-expanded={!!open[title]}
+          onClick={() => setOpen({ ...open, [title]: !open[title] })}
+        >
+          {title}
+          <span>{open[title] ? "−" : "+"}</span>
+        </Button>
+        {open[title] && (
+          <div className="grid gap-3 p-3 sm:grid-cols-2">
+            {(Object.keys(group) as ProfileKey[]).map((k) => {
+              if (!pj && (k === "nome_fantasia" || k === "responsavel")) return null;
+              const label =
+                pj && k === "rg_ie"
+                  ? "Inscrição Estadual"
+                  : pj && k === "data_nascimento_fundacao"
+                    ? "Data de fundação"
+                    : labels[k];
+              return (
+                <div key={k} className={k === "observacoes" ? "sm:col-span-2" : ""}>
+                  <Label htmlFor={"extra-" + k}>{label}</Label>
+                  {k === "observacoes" ? (
+                    <textarea
+                      id={"extra-" + k}
+                      className="w-full rounded-md border bg-background p-2"
+                      maxLength={4000}
+                      value={f[k]}
+                      onChange={(e) => setF({ ...f, [k]: e.target.value })}
+                    />
+                  ) : (
+                    <Input
+                      id={"extra-" + k}
+                      type={
+                        k === "data_nascimento_fundacao"
+                          ? "date"
+                          : k === "email_financeiro"
+                            ? "email"
+                            : "text"
+                      }
+                      maxLength={k === "uf" ? 2 : k === "cep" ? 9 : 254}
+                      value={f[k]}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (k === "cep") void changeCep(v);
+                        else
+                          setF({
+                            ...f,
+                            [k]:
+                              k === "uf"
+                                ? v.toUpperCase()
+                                : k === "telefone_secundario"
+                                  ? phoneMask(v)
+                                  : v,
+                          });
+                      }}
+                    />
+                  )}
+                  {k === "cep" && cepHint && (
+                    <p role="status" className="text-sm">
+                      {cepHint}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+  function submit(link: boolean) {
+    if (badPhone) {
+      setError("Telefone ou DDD inválido");
+      return;
+    }
+    const v = customerSchema.safeParse(f);
+    if (!v.success) {
+      saveFeedback.warning("Cliente não salvo. Revise os campos indicados.");
+      setError(v.error.issues[0]?.message ?? "Dados inválidos");
+      return;
+    }
+    setError("");
+    m.mutate(link);
+  }
   // "Tem outro colaborador com este cliente aberto?"
   const edicao = useEdicao("customer", initial?.id ?? null, Boolean(initial));
 
   const m = useMutation({
-    mutationFn: () => save({ data: f }),
-    onSuccess: ({ id }) => {
+    mutationFn: (_link: boolean) => save({ data: f }),
+    onSuccess: ({ id }, link) => {
       saveFeedback.success("Cliente salvo.");
-      onSaved({ id, name: f.name, document: f.document, active: initial?.active ?? true });
+      const identity = { id, name: f.name, document: doc, active: initial?.active ?? true };
+      setDirty(false);
+      onSaved(identity);
+      if (link) {
+        setCreated(identity);
+        return;
+      }
       onClose();
     },
     onError: (e) => {
@@ -64,12 +226,18 @@ export function CustomerForm({
     <Dialog
       open
       onOpenChange={(o) => {
-        if (!o && !m.isPending) onClose();
+        if (!o && !m.isPending) close();
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{initial ? "Editar cliente" : "Novo cliente"}</DialogTitle>
+          <DialogTitle>
+            {created
+              ? "Vincular chip · " + created.name
+              : initial
+                ? "Editar cliente"
+                : "Novo cliente"}
+          </DialogTitle>
           <DialogDescription>Dados do cliente</DialogDescription>
           {edicao.outroMexendo && (
             <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
@@ -85,53 +253,98 @@ export function CustomerForm({
             </Alert>
           )}
         </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = customerSchema.safeParse(f);
-            if (!v.success) {
-              saveFeedback.warning("Cliente não salvo. Revise os campos indicados.");
-              setError(v.error.issues[0]?.message ?? "Dados inválidos");
-              return;
-            }
-            setError("");
-            m.mutate();
-          }}
-        >
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          {(
-            [
-              ["name", "Nome / razão social"],
-              ["document", "CPF / CNPJ"],
-              ["email", "E-mail"],
-              ["phone", "Telefone"],
-            ] as const
-          ).map(([k, l]) => (
-            <div key={k} className="space-y-1">
-              <Label htmlFor={"customer-" + k}>{l} *</Label>
-              <Input
-                id={"customer-" + k}
-                required
-                type={k === "email" ? "email" : "text"}
-                value={f[k]}
-                maxLength={k === "name" ? 160 : k === "email" ? 254 : 30}
-                onChange={(e) => setF({ ...f, [k]: e.target.value })}
-              />
-            </div>
-          ))}
-          {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Voltar
+        {created ? (
+          <>
+            <CustomerLines customer={created} onSaved={() => onSaved(created)} />
+            <Button type="button" onClick={onClose}>
+              Concluir
             </Button>
-            <Button disabled={m.isPending}>Salvar cliente</Button>
-          </DialogFooter>
-        </form>
+          </>
+        ) : (
+          <form
+            onChange={() => setDirty(true)}
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit(false);
+            }}
+          >
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {(
+              [
+                ["name", "Nome / razão social"],
+                ["document", "CPF / CNPJ"],
+                ["email", "E-mail"],
+                ["phone", "Telefone"],
+              ] as const
+            ).map(([k, l]) => (
+              <div key={k} className="space-y-1">
+                <Label htmlFor={"customer-" + k}>{l} *</Label>
+                <Input
+                  id={"customer-" + k}
+                  required
+                  type={k === "email" ? "email" : "text"}
+                  value={f[k]}
+                  maxLength={k === "name" ? 160 : k === "email" ? 254 : 30}
+                  onChange={(e) =>
+                    setF({
+                      ...f,
+                      [k]:
+                        k === "phone"
+                          ? phoneMask(e.target.value)
+                          : k === "document"
+                            ? documentMask(e.target.value)
+                            : e.target.value,
+                    })
+                  }
+                />
+                {k === "document" && doc && (
+                  <p className="text-sm">
+                    {pj ? "Pessoa jurídica" : "Pessoa física"} ·{" "}
+                    {validDocument(doc)
+                      ? "Documento válido"
+                      : pj
+                        ? "CNPJ inválido"
+                        : "CPF inválido"}
+                  </p>
+                )}
+                {k === "phone" &&
+                  f.phone &&
+                  (validPhone(f.phone) ? (
+                    <a
+                      className="text-sm font-medium text-emerald-700"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={"https://wa.me/55" + localPhone(f.phone)}
+                    >
+                      Abrir WhatsApp
+                    </a>
+                  ) : (
+                    <p className="text-sm">Telefone ou DDD inválido</p>
+                  ))}
+              </div>
+            ))}
+            <p className="text-sm">Situação · {initial?.active === false ? "Inativo" : "Ativo"}</p>
+            {section("Dados complementares", details)}
+            {section("Endereço", address)}
+            {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={close}>
+                Voltar
+              </Button>
+              <Button disabled={m.isPending}>Salvar cliente</Button>
+              {allowLink && !initial && (
+                <Button type="button" onClick={() => submit(true)} disabled={m.isPending}>
+                  Salvar e vincular chip
+                </Button>
+              )}
+            </DialogFooter>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );

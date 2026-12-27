@@ -42,14 +42,62 @@ describe("clientes e vínculos", () => {
   });
 });
 
-import {holderChangeSchema,normalizeLineSearch} from "@/lib/customer-rules";
-it("permite vínculo sem motivo e evita vínculo repetido",()=>{const a=crypto.randomUUID(),b=crypto.randomUUID();const x={chip:crypto.randomUUID(),revision:1,expected:a,customer:b,reason:"troca de titularidade"};expect(holderChangeSchema.safeParse(x).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:a}).success).toBe(false);expect(holderChangeSchema.safeParse({...x,reason:undefined}).success).toBe(true);expect(holderChangeSchema.safeParse({...x,customer:null}).success).toBe(true);});
-it("normaliza número brasileiro formatado",()=>{expect(normalizeLineSearch("5541999998888")).toBe("5541999998888");expect(normalizeLineSearch("(41) 99999-8888")).toBe("41999998888");});
+import { holderChangeSchema, normalizeLineSearch } from "@/lib/customer-rules";
+it("permite vínculo sem motivo e evita vínculo repetido", () => {
+  const a = crypto.randomUUID(),
+    b = crypto.randomUUID();
+  const x = {
+    chip: crypto.randomUUID(),
+    revision: 1,
+    expected: a,
+    customer: b,
+    reason: "troca de titularidade",
+  };
+  expect(holderChangeSchema.safeParse(x).success).toBe(true);
+  expect(holderChangeSchema.safeParse({ ...x, customer: a }).success).toBe(false);
+  expect(holderChangeSchema.safeParse({ ...x, reason: undefined }).success).toBe(true);
+  expect(holderChangeSchema.safeParse({ ...x, customer: null }).success).toBe(true);
+});
+it("normaliza número brasileiro formatado", () => {
+  expect(normalizeLineSearch("5541999998888")).toBe("5541999998888");
+  expect(normalizeLineSearch("(41) 99999-8888")).toBe("41999998888");
+});
 
-import {canChangeChipHolder} from "@/lib/customer-rules";
-it("permite alterar vínculo em qualquer situação conhecida",()=>{for(const status of ["em_cancelamento","cancelado","reativacao_solicitada","inativo","ativo","aguardando_ativacao"])expect(canChangeChipHolder(status)).toBe(true);expect(canChangeChipHolder("desconhecido")).toBe(false);});
+import { canChangeChipHolder } from "@/lib/customer-rules";
+it("permite alterar vínculo em qualquer situação conhecida", () => {
+  for (const status of [
+    "em_cancelamento",
+    "cancelado",
+    "reativacao_solicitada",
+    "inativo",
+    "ativo",
+    "aguardando_ativacao",
+  ])
+    expect(canChangeChipHolder(status)).toBe(true);
+  expect(canChangeChipHolder("desconhecido")).toBe(false);
+});
 
-import {normalizeImeiSearch,lineSearchVariants} from "@/lib/customer-rules";
-it("normaliza IMEI completo com ou sem separadores",()=>{expect(normalizeImeiSearch("55-123456-789012-3")).toBe("551234567890123");expect(normalizeImeiSearch("551234567890123")).toBe("551234567890123");expect(normalizeImeiSearch("1234")).toBeNull();expect(normalizeImeiSearch("5512345678901234")).toBeNull();});
-it("preserva ICCID textual e prefixo 55",()=>{expect(lineSearchVariants("55 123456789012345678")).toEqual(["55123456789012345678"]);expect(normalizeLineSearch("00123456789012345678")).toBe("00123456789012345678");});
-it("busca MSISDN com ou sem DDI e formatação",()=>{expect(lineSearchVariants("(41) 99999-8888")).toEqual(["41999998888","5541999998888"]);expect(lineSearchVariants("+55 (41) 99999-8888")).toEqual(["5541999998888","41999998888"]);});
+import { normalizeImeiSearch, lineSearchVariants } from "@/lib/customer-rules";
+it("normaliza IMEI completo com ou sem separadores", () => {
+  expect(normalizeImeiSearch("55-123456-789012-3")).toBe("551234567890123");
+  expect(normalizeImeiSearch("551234567890123")).toBe("551234567890123");
+  expect(normalizeImeiSearch("1234")).toBeNull();
+  expect(normalizeImeiSearch("5512345678901234")).toBeNull();
+});
+it("preserva ICCID textual e prefixo 55", () => {
+  expect(lineSearchVariants("55 123456789012345678")).toEqual(["55123456789012345678"]);
+  expect(normalizeLineSearch("00123456789012345678")).toBe("00123456789012345678");
+});
+it("busca MSISDN com ou sem DDI e formatação", () => {
+  expect(lineSearchVariants("(41) 99999-8888")).toEqual(["41999998888", "5541999998888"]);
+  expect(lineSearchVariants("+55 (41) 99999-8888")).toEqual(["5541999998888", "41999998888"]);
+});
+
+import { validPhone, phoneMask, documentMask } from "@/lib/customer-profile";
+it("preserva identificadores e diferencia DDD de prefixo internacional", () => {
+  expect(validDocument("12.ABC.345/01DE-35")).toBe(true);
+  expect(documentMask("12abc34501de35")).toBe("12.ABC.345/01DE-35");
+  expect(phoneMask("5541999991234")).toBe("+55 (41) 99999-1234");
+  expect(validPhone("5533331111")).toBe(true);
+  expect(validPhone("20999991234")).toBe(false);
+});

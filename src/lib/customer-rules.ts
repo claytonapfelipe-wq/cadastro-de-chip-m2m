@@ -1,12 +1,12 @@
+import { profileSchema, profileKeys, type ProfileKey, validPhone } from "./customer-profile";
 import { parseMoney } from "./money";
 import { z } from "zod";
 export function normalizeDocument(v: string) {
-  return v.replace(/\D/g, "");
+  return v.toUpperCase().replace(/[.\/\s-]/g, "");
 }
 export function validDocument(value: string): boolean {
-  if (/[^\d.\/\s-]/.test(value)) return false;
   const d = normalizeDocument(value);
-  if (![11, 14].includes(d.length) || /^(\d)\1+$/.test(d)) return false;
+  if (!/^(?:[0-9]{11}|[A-Z0-9]{12}[0-9]{2})$/.test(d) || /^(\d)\1+$/.test(d)) return false;
   for (let pass = 1; pass <= 2; pass++) {
     const weights =
       d.length === 11
@@ -14,7 +14,7 @@ export function validDocument(value: string): boolean {
         : pass === 1
           ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
           : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const total = weights.reduce((sum, w, i) => sum + Number(d[i]) * w, 0);
+    const total = weights.reduce((sum, w, i) => sum + (d.charCodeAt(i) - 48) * w, 0);
     const digit =
       d.length === 11 ? ((total * 10) % 11) % 10 : total % 11 < 2 ? 0 : 11 - (total % 11);
     if (digit !== Number(d[d.length - 3 + pass])) return false;
@@ -23,13 +23,20 @@ export function validDocument(value: string): boolean {
 }
 export const customerSchema = z
   .object({
+    ...profileSchema,
     id: z.string().uuid().optional(),
     revision: z.number().int().positive().optional(),
     name: z.string().trim().min(2, "Informe nome/razão social.").max(160),
     document: z
       .string()
       .max(24)
-      .refine(validDocument, "CPF/CNPJ inválido.")
+      .superRefine((v, ctx) => {
+        if (!validDocument(v))
+          ctx.addIssue({
+            code: "custom",
+            message: normalizeDocument(v).length > 11 ? "CNPJ inválido" : "CPF inválido",
+          });
+      })
       .transform(normalizeDocument),
     email: z
       .string()
@@ -44,6 +51,10 @@ export const customerSchema = z
       .pipe(z.string().min(8, "Telefone obrigatório.").max(15)),
   })
   .strict()
+  .refine((v) => !!v.id || validPhone(v.phone), {
+    path: ["phone"],
+    message: "Telefone ou DDD inválido",
+  })
   .refine((v) => !v.id || !!v.revision, "Atualize o cliente antes de editar.");
 export const customerFilter = z.object({
   q: z.string().max(100).default(""),
@@ -97,11 +108,17 @@ export const assignmentSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["sale"],
-        message: "Informe o valor mensal da venda desta linha. Sem ele o lucro não fecha no painel.",
+        message:
+          "Informe o valor mensal da venda desta linha. Sem ele o lucro não fecha no painel.",
       });
     }
   });
 export const customerRow = z.object({
+  ...(Object.fromEntries(profileKeys.map((k) => [k, z.string().nullish()])) as Record<
+    ProfileKey,
+    z.ZodOptional<z.ZodNullable<z.ZodString>>
+  >),
+  tipo_pessoa: z.string().nullish(),
   id: z.string(),
   name: z.string(),
   document: z.string(),
@@ -128,28 +145,51 @@ export const CUSTOMER_ACTIONS: Record<string, string> = {
   veiculo_editado: "Veículo do vínculo atualizado",
 };
 
-export const HOLDER_REASONS = ["venda do veículo","troca de titularidade","erro de cadastro","outro"] as const;
-export const holderChangeSchema = z.object({chip:z.string().uuid(),revision:z.number().int().positive(),expected:z.string().uuid().nullable(),customer:z.string().uuid().nullable(),reason:z.enum(HOLDER_REASONS).optional()}).strict().refine(v=>v.expected!==v.customer,"Selecione um vínculo diferente.");
-export function normalizeLineSearch(q:string):string {
- const s=q.trim();
- if(!/^[+\d() .-]+$/.test(s)) return s;
- const digits=s.replace(/\D/g,"");
- // Preserve complete IMEI and ICCID, including identifiers beginning with 55.
- return digits;
+export const HOLDER_REASONS = [
+  "venda do veículo",
+  "troca de titularidade",
+  "erro de cadastro",
+  "outro",
+] as const;
+export const holderChangeSchema = z
+  .object({
+    chip: z.string().uuid(),
+    revision: z.number().int().positive(),
+    expected: z.string().uuid().nullable(),
+    customer: z.string().uuid().nullable(),
+    reason: z.enum(HOLDER_REASONS).optional(),
+  })
+  .strict()
+  .refine((v) => v.expected !== v.customer, "Selecione um vínculo diferente.");
+export function normalizeLineSearch(q: string): string {
+  const s = q.trim();
+  if (!/^[+\d() .-]+$/.test(s)) return s;
+  const digits = s.replace(/\D/g, "");
+  // Preserve complete IMEI and ICCID, including identifiers beginning with 55.
+  return digits;
 }
-export function normalizeImeiSearch(q:string):string|null {
- const digits=normalizeLineSearch(q);
- return /^\d{15}$/.test(digits)?digits:null;
+export function normalizeImeiSearch(q: string): string | null {
+  const digits = normalizeLineSearch(q);
+  return /^\d{15}$/.test(digits) ? digits : null;
 }
-export function lineSearchVariants(q:string):string[] {
- const digits=normalizeLineSearch(q);
- if(!digits)return [];
- const values=[digits];
- if(/^55\d{10,11}$/.test(digits))values.push(digits.slice(2));
- else if(/^\d{10,11}$/.test(digits))values.push("55"+digits);
- return values;
+export function lineSearchVariants(q: string): string[] {
+  const digits = normalizeLineSearch(q);
+  if (!digits) return [];
+  const values = [digits];
+  if (/^55\d{10,11}$/.test(digits)) values.push(digits.slice(2));
+  else if (/^\d{10,11}$/.test(digits)) values.push("55" + digits);
+  return values;
 }
 
 /** Vínculo interno independente da situação operacional. */
-export function canChangeChipHolder(status:string):boolean {return ["ativo","aguardando_ativacao","em_cancelamento","cancelado","reativacao_solicitada","inativo"].includes(status);}
-export const HOLDER_BLOCKED_MESSAGE="Situação desconhecida. Atualize a lista.";
+export function canChangeChipHolder(status: string): boolean {
+  return [
+    "ativo",
+    "aguardando_ativacao",
+    "em_cancelamento",
+    "cancelado",
+    "reativacao_solicitada",
+    "inativo",
+  ].includes(status);
+}
+export const HOLDER_BLOCKED_MESSAGE = "Situação desconhecida. Atualize a lista.";

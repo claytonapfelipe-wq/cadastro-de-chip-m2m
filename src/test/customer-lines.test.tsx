@@ -149,14 +149,52 @@ it("pagina destinos no estoque e volta à primeira página ao buscar CPF formata
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByText("Próxima"));
-  await waitFor(() => expect(api.customersFn).toHaveBeenCalledWith({
-    data: { q: "", page: 1, status: "ativos" },
-  }));
+  await waitFor(() =>
+    expect(api.customersFn).toHaveBeenCalledWith({
+      data: { q: "", page: 1, status: "ativos" },
+    }),
+  );
   fireEvent.change(screen.getByLabelText("Buscar cliente de destino"), {
     target: { value: "529.982.247-25" },
   });
-  await waitFor(() => expect(api.customersFn).toHaveBeenCalledWith({
-    data: { q: "52998224725", page: 0, status: "ativos" },
-  }));
+  await waitFor(() =>
+    expect(api.customersFn).toHaveBeenCalledWith({
+      data: { q: "52998224725", page: 0, status: "ativos" },
+    }),
+  );
   expect(api.assignChipFn).not.toHaveBeenCalled();
+});
+
+import { CustomerForm } from "@/components/app/CustomerDialogs";
+it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
+  api.saveCustomerFn.mockResolvedValue({ id: customer.id });
+  api.linkedLinesFn.mockResolvedValue({ rows: [], total: 0 });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => ({ localidade: "Araucária", uf: "PR" }) })),
+  );
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CustomerForm allowLink initial={null} onClose={vi.fn()} onSaved={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    for (const [label, value] of [
+      [/Nome \/ razão/, "Ana"],
+      [/CPF/, "52998224725"],
+      [/E-mail/, "ana@example.com"],
+      [/Telefone/, "41999991234"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByText("Endereço"));
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "83700000" } });
+    await screen.findByDisplayValue("Araucária");
+    fireEvent.click(screen.getByText("Salvar e vincular chip"));
+    await screen.findByText("Linhas vinculadas a este cliente");
+    expect(api.saveCustomerFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({ cidade: "Araucária", uf: "PR" }),
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

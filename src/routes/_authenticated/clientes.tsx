@@ -242,7 +242,7 @@ function CustomersPage() {
         </Button>
       </div>
       {form && (
-        <CustomerForm initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
+        <CustomerForm allowLink initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
       )}
       {details && (
         <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />

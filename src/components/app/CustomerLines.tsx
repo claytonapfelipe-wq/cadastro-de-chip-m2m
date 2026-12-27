@@ -350,6 +350,21 @@ export function CustomerLines({
         )}
       </div>
 
+      {linked.data && linked.data.total > 0 && (
+        <section className="space-y-2 rounded-xl bg-muted/40 p-3 text-sm">
+          <h3 className="font-semibold">Veículos vinculados</h3>
+          {linked.data.rows.map(line => (
+            <div key={line.id} className="grid gap-1 break-all rounded-lg border bg-background p-3 sm:grid-cols-2">
+              <strong>Placa · {line.vehicle_plate || "Sem placa"}</strong>
+              <span>IMEI · {line.imei || "—"}</span>
+              <span>Chip · {line.msisdn || "—"}</span>
+              <span>ICCID · {line.iccid}</span>
+            </div>
+          ))}
+          {linked.data.total > 25 && <p>Página {page + 1} · Use a paginação das linhas acima.</p>}
+          <p className="font-medium">Total de linhas · {linked.data.total} · Mensalidades · {formatMoney(linked.data.monthly ?? 0)}</p>
+        </section>
+      )}
       {/* ---------------- confirmação ---------------- */}
       {pending &&
         (pending.mode === "unlink" ? (
