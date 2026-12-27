@@ -1,3 +1,6 @@
+import { requireActiveAdmin } from "./core.server";
+import { financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
+import { chipRowSchema } from "@/lib/chip-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireActiveUser } from "./suppliers.server";
@@ -110,4 +113,71 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     revendedores: listaRevendedores,
   };
   return base;
+}
+
+
+export async function financialLines(db: DB, userId: string, input: FinancialFilter) {
+  await requireActiveAdmin(db, userId);
+  const { group, page, q } = financialFilter.parse(input);
+  let query = db
+    .from("chips")
+    .select("*,carriers(name),suppliers(company_name),resellers(name)", { count: "exact" });
+  // Mesmos recortes de dashboard_geral e da previsão de clientes.
+  switch (group) {
+    case "estoque":
+      query = query.in("status", ["ativo", "aguardando_ativacao"]);
+      break;
+    case "livres":
+      query = query.eq("status", "ativo").is("client_id", null).is("reseller_id", null);
+      break;
+    case "uso":
+    case "venda":
+      query = query.eq("status", "ativo").or("client_id.not.is.null,reseller_id.not.is.null");
+      if (group === "venda") query = query.or("sale_cents.is.null,sale_cents.eq.0");
+      break;
+    case "clientes":
+    case "mensalidades":
+      query = query.eq("status", "ativo").not("client_id", "is", null);
+      if (group === "mensalidades") query = query.or("sale_cents.is.null,sale_cents.lte.0");
+      break;
+    case "custo":
+      query = query.is("cost_cents", null);
+      break;
+    case "cancelamento":
+      query = query.gt("cancellation_fee_cents", 0);
+      break;
+    case "reativacao":
+      query = query.gt("reactivation_fee_cents", 0);
+      break;
+  }
+  if (q) query = query.or(`iccid.ilike.*${q}*,msisdn.ilike.*${q}*,imei.ilike.*${q}*`);
+  const result = verificar(
+    await query
+      .order("iccid")
+      .order("id")
+      .range(page * pageSize, (page + 1) * pageSize - 1),
+  );
+  const rows = result.data ?? [];
+  const ids = rows.flatMap((r) => (r.client_id ? [r.client_id] : []));
+  const customers = ids.length
+    ? verificar(await db.from("customers").select("id,name").in("id", ids)).data
+    : [];
+  const names = new Map(customers?.map((c) => [c.id, c.name]));
+  return {
+    total: result.count ?? 0,
+    rows: rows.map((r) => ({
+      ...chipRowSchema.parse({
+        ...r,
+        carrier_name: r.carriers?.name ?? "",
+        supplier_name: r.suppliers?.company_name ?? "",
+      }),
+      holder: r.client_id ? (names.get(r.client_id) ?? "Cliente") : (r.resellers?.name ?? null),
+      fee:
+        group === "cancelamento"
+          ? r.cancellation_fee_cents
+          : group === "reativacao"
+            ? r.reactivation_fee_cents
+            : null,
+    })),
+  };
 }

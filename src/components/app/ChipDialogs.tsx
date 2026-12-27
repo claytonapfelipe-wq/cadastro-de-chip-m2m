@@ -52,11 +52,13 @@ type Options = Awaited<ReturnType<typeof chipOptionsFn>>;
 
 export function ChipFormDialog({
   initial,
+  focusPrice,
   options,
   onClose,
   onSaved,
 }: {
   initial: ChipRow | null;
+  focusPrice?: "cost" | "sale";
   options: Options;
   onClose: () => void;
   onSaved: () => void;
@@ -178,7 +180,10 @@ export function ChipFormDialog({
           if (!open && !mutation.isPending) onClose();
         }}
       >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent onOpenAutoFocus={(event) => {
+          const input = focusPrice && document.getElementById(`chip-${focusPrice}`);
+          if (input) { event.preventDefault(); input.focus(); input.scrollIntoView?.({block:"center"}); }
+        }} className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{initial ? "Editar chip" : "Novo chip M2M"}</DialogTitle>
             <DialogDescription>

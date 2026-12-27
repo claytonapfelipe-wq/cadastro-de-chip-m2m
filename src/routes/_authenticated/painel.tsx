@@ -1,3 +1,5 @@
+import { FinancialLines } from "@/components/app/FinancialLines";
+import type { FinancialFilter } from "@/lib/financial-lines";
 import { plural } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -247,6 +249,12 @@ function GraficoBarras({ barras }: { barras: { rotulo: string; valor: number }[]
 
 function Painel() {
   const qc = useQueryClient();
+  const [group, setGroup] = useState<FinancialFilter["group"] | null>(null);
+  const details = (key: FinancialFilter["group"], label = "Ver linhas") => (
+    <Button variant="link" size="sm" className="h-auto px-0 pt-2" onClick={() => setGroup(key)}>
+      {label} <ArrowRight className="ml-1 h-3.5 w-3.5" />
+    </Button>
+  );
   const [clienteId, setClienteId] = useState<string | null>(null);
   const { me } = Route.useRouteContext();
   const getDash = useServerFn(dashboardGeralFn);
@@ -443,6 +451,7 @@ function Painel() {
         </section>
       )}
 
+      {d?.is_admin && group && <FinancialLines group={group} onClose={() => setGroup(null)} />}
       {d?.is_admin && previsao && (
         <section className="space-y-3">
           <div>
@@ -453,15 +462,16 @@ function Painel() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { titulo: "Previsto de clientes", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
+              { grupo: "clientes" as const, titulo: "Previsto de clientes", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
               { titulo: "Previsto de revendedores", valor: previsao.revendedores_cents, detalhe: `Competência ${previsao.competencia} · revendedores ativos` },
               { titulo: "Total projetado", valor: previsao.clientes_cents + previsao.revendedores_cents, detalhe: "Clientes + revendedores · sem conciliação" },
-              { titulo: "Gastos com cancelamentos", valor: f?.taxa_cancelamento_cents ?? 0, detalhe: "Taxas registradas nas linhas · acumulado, não mensal" },
+              { grupo: "cancelamento" as const, titulo: "Gastos com cancelamentos", valor: f?.taxa_cancelamento_cents ?? 0, detalhe: "Taxas registradas nas linhas · acumulado, não mensal" },
             ].map((item) => (
               <div key={item.titulo} className="cartao-numero p-4">
                 <p className="text-xs font-semibold">{item.titulo}</p>
                 <p className="mt-2 text-xl font-bold tabular-nums">{reais(item.valor)}</p>
                 <p className="mt-2 text-xs text-muted-foreground">{item.detalhe}</p>
+                {item.grupo && details(item.grupo)}
               </div>
             ))}
           </div>
@@ -474,6 +484,7 @@ function Painel() {
               <AlertDescription>
                 {previsao.clientes_sem_preco} linha(s) ativa(s) de clientes sem valor de venda positivo:
                 a previsão de clientes está incompleta.
+                <div>{details("mensalidades", "Revisar mensalidades")}</div>
               </AlertDescription>
             </Alert>
           )}
@@ -508,7 +519,7 @@ function Painel() {
                 <div className="max-h-72 space-y-2 overflow-y-auto">
                   {previsao.revendedores.map((r) => (
                     <div key={r.id} className="flex items-start justify-between gap-3 border-b pb-2 text-sm">
-                      <div className="min-w-0"><p className="truncate font-medium">{r.nome}</p>
+                      <div className="min-w-0"><Link className="block truncate font-medium text-primary underline underline-offset-2" to="/revendedores/$id" params={{ id: r.id }}>{r.nome}</Link>
                         <p className="text-xs text-muted-foreground">{r.veiculos} veículos · {r.chips} chips faturáveis</p>
                       </div>
                       <span className="shrink-0 font-semibold tabular-nums">{reais(r.previsto_cents)}</span>
@@ -808,37 +819,37 @@ function Painel() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               {
-                t: "Custo do estoque",
+                grupo: "estoque" as const, t: "Custo do estoque",
                 v: reais(f.custo_estoque_cents),
-                a: "Linhas ativas e aguardando, paradas",
+                a: "Ativas e aguardando ativação, inclusive vinculadas",
                 c: "text-slate-700 dark:text-slate-300",
                 I: PackageX,
               },
               {
-                t: "Custo em uso",
+                grupo: "uso" as const, t: "Custo em uso",
                 v: reais(f.custo_ativo_cents),
-                a: "Linhas com cliente ou revendedor",
+                a: "Ativas com cliente ou revendedor",
                 c: "text-blue-700 dark:text-blue-400",
                 I: Activity,
               },
               {
-                t: "Venda em uso",
+                grupo: "uso" as const, t: "Venda em uso",
                 v: reais(f.venda_ativo_cents),
-                a: "O que essas linhas rendem",
+                a: "Valores de venda cadastrados nas linhas ativas vinculadas",
                 c: "text-emerald-700 dark:text-emerald-400",
                 I: PackageCheck,
               },
               {
-                t: "Lucro em uso",
+                grupo: "uso" as const, t: "Lucro em uso",
                 v: reais(f.lucro_ativo_cents),
-                a: "Venda menos custo",
+                a: "Venda menos custo das ativas vinculadas",
                 c:
                   f.lucro_ativo_cents >= 0
                     ? "text-emerald-700 dark:text-emerald-400"
                     : "text-red-600 dark:text-red-400",
                 I: CheckCircle2,
               },
-            ].map(({ t, v, a, c, I }) => (
+            ].map(({ t, v, a, c, I, grupo }) => (
               <Card key={t}>
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -851,6 +862,7 @@ function Painel() {
                     <I className={`h-5 w-5 shrink-0 ${c}`} />
                   </div>
                   <p className={`mt-3 text-2xl font-bold tabular-nums ${c}`}>{v}</p>
+                  {details(grupo)}
                 </CardContent>
               </Card>
             ))}
@@ -866,6 +878,7 @@ function Painel() {
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Linhas prontas para vender que ainda não geram receita.
                 </p>
+                {details("livres")}
               </CardContent>
             </Card>
             <Card>
@@ -880,6 +893,7 @@ function Painel() {
                   {reais(f.taxa_unitaria_cents)} · {f.substituicoes}{" "}
                   {f.substituicoes === 1 ? "substituição" : "substituições"} sem custo
                 </p>
+                {details("cancelamento")}
               </CardContent>
             </Card>
             <Card>
@@ -893,6 +907,7 @@ function Painel() {
                   {f.reativacoes_com_taxa === 1 ? "linha reativada" : "linhas reativadas"} ×{" "}
                   {reais(f.taxa_reativacao_unitaria_cents)}
                 </p>
+                {details("reativacao")}
               </CardContent>
             </Card>
             <Card>
@@ -925,18 +940,11 @@ function Painel() {
                     venda.
                   </>
                 )}{" "}
-                Enquanto isso o lucro aparece menor do que é de verdade.
-                {f.vinculadas_sem_venda > 0 ? (
-                  <Button asChild size="sm" variant="outline" className="ml-2">
-                    <Link to="/chips" search={{ sem_venda: "true" } as never}>
-                      Ver as linhas
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button asChild size="sm" variant="outline" className="ml-2">
-                    <Link to="/configuracoes">Preencher</Link>
-                  </Button>
-                )}
+                Custos ausentes podem inflar o lucro e vendas ausentes podem reduzi-lo.
+                <div className="flex flex-wrap gap-4">
+                  {f.linhas_sem_custo > 0 && details("custo", "Revisar custos")}
+                  {f.vinculadas_sem_venda > 0 && details("venda", "Revisar vendas")}
+                </div>
               </AlertDescription>
             </Alert>
           )}

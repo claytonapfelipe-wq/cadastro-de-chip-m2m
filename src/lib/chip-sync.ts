@@ -16,6 +16,7 @@ export const CHIP_SYNC_KEYS = [
   "imei-em-uso",
   "dashboard-geral",
   "dashboard-indicadores",
+  "financial-lines",
   "dashboard",
   "alerts-feed",
   "tarefas",

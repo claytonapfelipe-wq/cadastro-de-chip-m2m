@@ -1,0 +1,189 @@
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { financialLinesFn } from "@/lib/api/dashboard-indicadores.functions";
+import { chipOptionsFn } from "@/lib/api/chips.functions";
+import { financialTitles, pageSize, type FinancialFilter } from "@/lib/financial-lines";
+import { CHIP_LABELS, type ChipRow } from "@/lib/chip-rules";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
+import { formatMoney } from "@/lib/money";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { ChipFormDialog } from "./ChipDialogs";
+import { ChipCustomerDetails } from "./CustomerDialogs";
+
+export function FinancialLines({
+  group,
+  onClose,
+}: {
+  group: FinancialFilter["group"];
+  onClose: () => void;
+}) {
+  const [page, setPage] = useState(0);
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<ChipRow | null>(null);
+  const [customer, setCustomer] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const load = useServerFn(financialLinesFn);
+  const optionsFn = useServerFn(chipOptionsFn);
+  const options = useQuery({ queryKey: ["chip-options"], queryFn: () => optionsFn() });
+  const filter = { group, q, page };
+  const lines = useQuery({
+    queryKey: ["financial-lines", filter],
+    queryFn: () => load({ data: filter }),
+  });
+  const refresh = () => atualizarIndicadoresDeChips(qc);
+  const total = lines.data?.total;
+  useEffect(() => {
+    if (total !== undefined && page > 0 && page * pageSize >= total)
+      setPage(Math.max(0, Math.ceil(total / pageSize) - 1));
+  }, [page, total]);
+  const sale = group === "venda" || group === "mensalidades" || group === "clientes";
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{financialTitles[group]}</DialogTitle>
+          <DialogDescription>
+            {total !== undefined ? total + " linha(s) · " : ""}Valores cadastrados por chip. O saldo
+            é a venda menos o custo da linha em uso.
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          aria-label="Localizar linha"
+          inputMode="numeric"
+          placeholder="Número, ICCID ou IMEI"
+          value={q}
+          onChange={(e) => {
+            setPage(0);
+            setQ(e.target.value.replace(/\D/g, "").slice(0, 32));
+          }}
+        />
+        {lines.isPending && <p>Buscando linhas…</p>}
+        {lines.error && <p role="alert">{lines.error.message}</p>}
+        {options.error && (
+          <p role="alert">Não foi possível carregar as opções de edição. {options.error.message}</p>
+        )}
+        {total === 0 && <p>Nenhuma linha encontrada.</p>}
+        {lines.data?.rows.map((l) => {
+          const used = l.status === "ativo" && !!(l.client_id || l.reseller_id);
+          const balance =
+            used && l.cost_cents !== null && l.sale_cents !== null && l.sale_cents > 0
+              ? l.sale_cents - l.cost_cents
+              : null;
+          return (
+            <article key={l.id} className="space-y-2 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <strong>{l.msisdn ?? "Sem número"}</strong> · {CHIP_LABELS[l.status]}
+                  <p className="text-xs text-muted-foreground">
+                    ICCID {l.iccid} · {l.carrier_name} · {l.supplier_name}
+                  </p>
+                </div>
+                {l.status !== "descartado" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!options.data}
+                    onClick={() => setEditing(l)}
+                  >
+                    Editar valores
+                  </Button>
+                ) : (
+                  <span>Somente consulta</span>
+                )}
+              </div>
+              {l.client_id ? (
+                <button
+                  type="button"
+                  className="text-primary underline"
+                  onClick={() => setCustomer(l.client_id!)}
+                >
+                  {l.holder}
+                </button>
+              ) : l.reseller_id ? (
+                <Link
+                  className="text-primary underline"
+                  to="/revendedores/$id"
+                  params={{ id: l.reseller_id }}
+                >
+                  {l.holder ?? "Ver revendedor"}
+                </Link>
+              ) : (
+                <span>Sem titular</span>
+              )}
+              <div className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+                <span>
+                  Custo <b>{l.cost_cents === null ? "Pendente" : formatMoney(l.cost_cents)}</b>
+                </span>
+                <span>
+                  Venda{" "}
+                  <b>
+                    {used && !l.sale_cents
+                      ? "Pendente"
+                      : l.sale_cents === null
+                        ? "—"
+                        : formatMoney(l.sale_cents)}
+                  </b>
+                </span>
+                {used && (
+                  <span>
+                    Saldo{" "}
+                    <b className={balance !== null && balance < 0 ? "text-destructive" : ""}>
+                      {balance === null ? "Incompleto" : formatMoney(balance)}
+                    </b>
+                  </span>
+                )}
+                {l.fee !== null && (
+                  <span>
+                    Taxa <b>{formatMoney(l.fee)}</b>
+                  </span>
+                )}
+              </div>
+            </article>
+          );
+        })}
+        {(page > 0 || (total ?? 0) > pageSize) && (
+          <div className="flex justify-between items-center">
+            <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>
+              Anterior
+            </Button>
+            Página {page + 1}
+            <Button
+              variant="outline"
+              disabled={(page + 1) * pageSize >= (total ?? 0)}
+              onClick={() => setPage(page + 1)}
+            >
+              Próxima
+            </Button>
+          </div>
+        )}
+        {editing && options.data && (
+          <ChipFormDialog
+            initial={editing}
+            options={options.data}
+            focusPrice={sale ? "sale" : "cost"}
+            onClose={() => setEditing(null)}
+            onSaved={refresh}
+          />
+        )}
+        {customer && (
+          <ChipCustomerDetails id={customer} onClose={() => setCustomer(null)} onSaved={refresh} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
