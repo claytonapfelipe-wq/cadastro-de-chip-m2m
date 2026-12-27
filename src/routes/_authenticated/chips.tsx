@@ -40,7 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { plural } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/app/ListSearch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -343,13 +343,13 @@ function ChipsPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-          <Input
+          <ListSearch
             className="pl-9"
             placeholder="Linha, ICCID ou IMEI"
             aria-label="Buscar chips"
             maxLength={100}
             value={filter.q}
-            onChange={(e) => patch({ q: e.target.value })}
+            onSearch={(q) => patch({ q })}
           />
         </div>
         {select(filter.carrier, "Operadora", options.data?.carriers ?? [], (v) =>

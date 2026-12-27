@@ -1,3 +1,5 @@
+import { chipOptionsFn } from "@/lib/api/chips.functions";
+import { ChipFormDialog } from "@/components/app/ChipDialogs";
 import { ManagementReports } from "@/components/app/ManagementReports";
 import { QualityReview } from "@/components/app/QualityReview";
 import { Margins } from "@/components/app/Margins";
@@ -7,7 +9,7 @@ import type { FinancialFilter } from "@/lib/financial-lines";
 import { plural } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChipCustomerDetails } from "@/components/app/CustomerDialogs";
+import { ChipCustomerDetails, CustomerForm } from "@/components/app/CustomerDialogs";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { can } from "@/lib/user-rules";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -253,6 +255,12 @@ function GraficoBarras({ barras }: { barras: { rotulo: string; valor: number }[]
 
 function Painel() {
   const qc = useQueryClient();
+  const [creating, setCreating] = useState<"chip" | "customer" | null>(null);
+  const optionsFn = useServerFn(chipOptionsFn);
+  const options = useQuery({
+    queryKey: ["chip-options"], queryFn: () => optionsFn(), enabled: creating === "chip",
+  });
+  const refresh = () => atualizarIndicadoresDeChips(qc);
   const [group, setGroup] = useState<FinancialFilter["group"] | null>(null);
   const details = (key: FinancialFilter["group"], label = "Ver linhas") => (
     <Button variant="link" size="sm" className="h-auto px-0 pt-2" onClick={() => setGroup(key)}>
@@ -276,7 +284,7 @@ function Painel() {
     refetchInterval: 60000,
   });
   const pendentes = useQuery({
-    queryKey: ["dashboard", "conferences"],
+    queryKey: ["conferences", conferenceFilter.parse({})],
     queryFn: () => getConf({ data: conferenceFilter.parse({}) }),
     refetchInterval: 60000,
   });
@@ -332,20 +340,18 @@ function Painel() {
         <div className="flex flex-wrap gap-2">
           {d?.is_admin && <ManagementReports />}
           {d?.is_admin && <QualityReview />}
-          <Button asChild size="sm" className="h-9 rounded-lg px-3.5">
-            <Link to="/chips" search={chipFilterSchema.parse({}) as never}>
-              <Plus className="mr-1.5 h-4 w-4" /> Novo chip
-            </Link>
+          <Button size="sm" className="h-9 rounded-lg px-3.5" onClick={() => setCreating("chip")}
+            disabled={creating === "chip" && options.isPending}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            {creating === "chip" && options.isPending ? "Carregando…" : "Novo chip"}
           </Button>
           <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
             <Link to="/importacao">
               <Upload className="mr-1.5 h-4 w-4" /> Importar planilha
             </Link>
           </Button>
-          <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
-            <Link to="/clientes">
-              <Building2 className="mr-1.5 h-4 w-4" /> Novo cliente
-            </Link>
+          <Button size="sm" variant="outline" className="h-9 rounded-lg px-3.5" onClick={() => setCreating("customer")}>
+            <Building2 className="mr-1.5 h-4 w-4" /> Novo cliente
           </Button>
           <Button asChild size="sm" variant="outline" className="h-9 rounded-lg px-3.5">
             <Link to="/revendedores">
@@ -356,6 +362,17 @@ function Painel() {
       </div>
 
 
+      {creating === "customer" && <CustomerForm initial={null} onClose={() => setCreating(null)} onSaved={refresh} />}
+      {creating === "chip" && options.data && (
+        <ChipFormDialog initial={null} options={options.data} onClose={() => setCreating(null)} onSaved={refresh} />
+      )}
+      {creating === "chip" && !options.data && options.error && (
+        <Alert variant="destructive"><AlertDescription>
+          Não foi possível carregar fornecedores e operadoras.
+          <Button variant="outline" size="sm" onClick={() => options.refetch()}>Tentar novamente</Button>
+          <Button variant="ghost" size="sm" onClick={() => setCreating(null)}>Cancelar</Button>
+        </AlertDescription></Alert>
+      )}
       {dash.isError && (
         <Alert variant="destructive">
           <AlertDescription>

@@ -80,7 +80,7 @@ export function CentralPendencias({
             for (const key of [
               "dashboard-geral",
               "dashboard-indicadores",
-              "dashboard",
+              "conferences",
               "stock-board",
             ])
               void qc.invalidateQueries({ queryKey: [key] });

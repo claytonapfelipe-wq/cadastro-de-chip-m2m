@@ -1,3 +1,4 @@
+import { useSearchReady } from "@/lib/use-search-ready";
 import { prazoReativacaoFn } from "@/lib/api/reativacao.functions";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
@@ -72,7 +73,12 @@ export function ChipFormDialog({
   const [selectedLabel,setSelectedLabel]=useState("");
   const changed=customer!==(initial?.client_id??"none");
   const current=useQuery({queryKey:["customer-identity",initial?.client_id],queryFn:()=>identity({data:{id:initial!.client_id!}}),enabled:!!initial?.client_id});
-  const results=useQuery({queryKey:["customer-options",customerQ,customerPage],queryFn:()=>list({data:{q:/^[0-9./ -]+$/.test(customerQ)?normalizeDocument(customerQ):customerQ.trim(),status:"ativos",page:customerPage}})});
+  const term = /^[0-9./ -]+$/.test(customerQ) ? normalizeDocument(customerQ) : customerQ.trim();
+  const ready = useSearchReady(term);
+  const results = useQuery({
+    queryKey: ["customer-options", term, customerPage], enabled: ready,
+    queryFn: () => list({data:{q:term,status:"ativos",page:customerPage}}),
+  });
   const [f, setF] = useState({
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     msisdn: initial?.msisdn ?? "",

@@ -1,3 +1,4 @@
+import { useSearchReady } from "@/lib/use-search-ready";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
@@ -106,10 +107,12 @@ export function CustomerLines({
 
   // A busca só roda quando há algo digitado: assim a tela não abre com a
   // base inteira listada, que era justamente o incômodo.
+  const normalized = normalizeLineSearch(q);
+  const ready = useSearchReady(normalized);
   const encontrados = useQuery({
-    queryKey: ["assignment-search", q, searchPage],
-    queryFn: () => search({ data: { q: normalizeLineSearch(q), page: searchPage } }),
-    enabled: q.trim().length >= 2,
+    queryKey: ["assignment-search", normalized, searchPage],
+    queryFn: () => search({ data: { q: normalized, page: searchPage } }),
+    enabled: ready && normalized.length >= 2,
   });
 
   const m = useMutation({
@@ -258,20 +261,20 @@ export function CustomerLines({
           }}
         />
 
-        {q.trim().length >= 2 && encontrados.isPending && (
+        {normalized.length >= 2 && encontrados.isPending && (
           <p className="text-sm text-muted-foreground">Procurando…</p>
         )}
         {encontrados.error && (
           <p className="text-sm text-destructive">{encontrados.error.message}</p>
         )}
-        {q.trim().length >= 2 && encontrados.data?.rows.length === 0 && !encontrados.isPending && (
+        {normalized.length >= 2 && encontrados.data?.rows.length === 0 && !encontrados.isPending && (
           <p className="text-sm text-muted-foreground">
             Nenhuma linha encontrada para “{q.trim()}”.
           </p>
         )}
 
         <div className="space-y-2">
-          {q.trim().length >= 2 &&
+          {normalized.length >= 2 &&
             encontrados.data?.rows.map((l) => {
               const desteCliente = l.client_id === customer.id;
               return (
@@ -319,7 +322,7 @@ export function CustomerLines({
             })}
         </div>
 
-        {q.trim().length >= 2 && (encontrados.data?.total ?? 0) > 25 && (
+        {normalized.length >= 2 && (encontrados.data?.total ?? 0) > 25 && (
           <div className="flex items-center justify-between">
             <Button
               type="button"
@@ -429,9 +432,10 @@ export function AssignmentDialog({
   const [model, setModel] = useState(chip.vehicle_model ?? "");
   const [plate, setPlate] = useState(chip.vehicle_plate ?? "");
   const [error, setError] = useState("");
+  const ready = useSearchReady(q);
   const options = useQuery({
-    queryKey: ["customer-options", q],
-    enabled: choose,
+    queryKey: ["customer-options", q, 0],
+    enabled: choose && ready,
     queryFn: () => list({ data: { q, status: "ativos" } }),
   });
 
@@ -555,6 +559,8 @@ export function AssignmentDialog({
                   ))}
               </SelectContent>
             </Select>
+            {options.isPending && <p role="status">Buscando clientes…</p>}
+            {q.trim() && options.data?.rows.every(c=>c.id===target?.id) && <p>Nenhum cliente ativo encontrado.</p>}
             {options.error && <p role="alert">{options.error.message}</p>}
           </>
         )}

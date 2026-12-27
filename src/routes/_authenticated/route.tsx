@@ -222,6 +222,21 @@ function Shell() {
   );
 }
 
+function HeaderClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { data, hora } = agoraDataHora(now);
+  return (
+    <span className="hidden shrink-0 flex-col items-end leading-tight text-muted-foreground sm:flex">
+      <span className="text-[11px] tabular-nums">{data}</span>
+      <span className="text-xs font-semibold tabular-nums">{hora}</span>
+    </span>
+  );
+}
+
 function AuthenticatedApp() {
   const { me } = Route.useRouteContext();
   // Avisos na hora, no sino e com som — vale também para o app instalado.
@@ -248,7 +263,7 @@ function AuthenticatedApp() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+
   // Menu recolhido: so os icones, mais espaço para a tela. A escolha fica
   // guardada no navegador e vale nas próximas visitas.
   const [recolhido, setRecolhido] = useState(
@@ -259,7 +274,7 @@ function AuthenticatedApp() {
     localStorage.setItem("carblock-menu-recolhido", recolhido ? "1" : "0");
   }, [recolhido]);
   const path = useRouterState({ select: s => s.location.pathname });
-  useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); const timer = window.setInterval(() => setNow(new Date()),1000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { const value = localStorage.getItem("carblock-theme") === "dark"; setDark(value); document.documentElement.classList.toggle("dark",value); }, []);
   function toggleTheme() { const value = !dark; setDark(value); document.documentElement.classList.toggle("dark",value); localStorage.setItem("carblock-theme",value ? "dark" : "light"); }
   const sync = useEstadoSincronizacao();
   // O título do cabeçalho acompanha a tela, inclusive as que moram dentro de
@@ -347,11 +362,7 @@ function AuthenticatedApp() {
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <BotaoInstalar />
           <StockAlertBell key={me.id} userId={me.id} />
-          {/* Data em cima, hora embaixo. */}
-          <span className="hidden shrink-0 flex-col items-end leading-tight text-muted-foreground sm:flex">
-            <span className="text-[11px] tabular-nums">{agoraDataHora(now).data}</span>
-            <span className="text-xs font-semibold tabular-nums">{agoraDataHora(now).hora}</span>
-          </span>
+          <HeaderClock />
           <button
             type="button"
             onClick={sync.verificarAgora}

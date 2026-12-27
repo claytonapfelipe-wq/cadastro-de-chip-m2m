@@ -12,7 +12,7 @@ import { CabecalhoTela, CartaoNumero } from "@/components/app/CabecalhoTela";
 import { customerFilter, type Customer } from "@/lib/customer-rules";
 import { CustomerForm, CustomerDetails } from "@/components/app/CustomerDialogs";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ListSearch } from "@/components/app/ListSearch";
 import { Badge } from "@/components/ui/badge";
 import { plural } from "@/lib/utils";
 import {
@@ -142,12 +142,12 @@ function CustomersPage() {
         <CartaoNumero rotulo="Novos este mês" valor={resumo.data?.novos_mes} nota="desde o dia 1" carregando={resumo.isLoading} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Input
+        <ListSearch
           aria-label="Buscar clientes"
           placeholder="Nome, CPF/CNPJ, e-mail ou telefone"
           maxLength={100}
           value={f.q}
-          onChange={(e) => patch({ q: e.target.value })}
+          onSearch={(q) => patch({ q })}
         />
         <Select value={f.status} onValueChange={(v) => patch({ status: v as typeof f.status })}>
           <SelectTrigger aria-label="Situação">

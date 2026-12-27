@@ -1,0 +1,34 @@
+import { expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { linkedLines } from "@/lib/api/customers.server";
+
+it("busca 25 linhas e o último vínculo de cada uma numa única leitura após validar o acesso", async () => {
+  const urls: URL[] = [];
+  const request = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    urls.push(url);
+    if (url.pathname.endsWith("/rpc/is_active_user")) return Response.json(true);
+    return Response.json(
+      Array.from({ length: 25 }, (_, i) => ({
+        id: String(i),
+        chip_history: i ? [{ created_at: "2026-12-01T14:00:00Z" }] : [],
+      })),
+      { headers: { "content-range": "25-49/51" } },
+    );
+  });
+  const client = createClient<Database>("https://example.test", "test", {
+    global: { fetch: request },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const data = await linkedLines(client, "user", "customer", 1);
+  expect(request).toHaveBeenCalledTimes(2);
+  const params = urls[1]!.searchParams;
+  expect(params.get("chip_history.limit")).toBe("1");
+  expect(params.get("chip_history.order")).toBe("created_at.desc,id.desc");
+  expect(params.get("chip_history.action")).toBe("in.(chip_vinculado,chip_transferido)");
+  expect(params.get("offset")).toBe("25");
+  expect(data.total).toBe(51);
+  expect(data.rows[0]?.linked_at).toBeNull();
+  expect(data.rows[24]?.linked_at).toBe("2026-12-01T14:00:00Z");
+});

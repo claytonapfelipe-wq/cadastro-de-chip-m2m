@@ -1,3 +1,5 @@
+import { useSearchReady } from "@/lib/use-search-ready";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { plural } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -50,58 +52,112 @@ function docCurto(doc: string | null): string {
 }
 
 export function BuscaGlobal() {
+  const [mobile, setMobile] = useState(false);
+  const qc = useQueryClient();
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  function openCustomer(id: string) {
+    setMobile(false);
+    setClienteId(id);
+  }
+  return (
+    <>
+      <div className="relative ml-auto hidden w-64 lg:block xl:w-80">
+        <SearchBox onCustomer={openCustomer} />
+      </div>
+      <Dialog open={mobile} onOpenChange={setMobile}>
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-accent lg:hidden"
+            aria-label="Abrir busca global"
+          >
+            <Search className="size-5" />
+          </button>
+        </DialogTrigger>
+        <DialogContent aria-describedby={undefined} className="top-4 translate-y-0 p-4">
+          <DialogTitle>Busca global</DialogTitle>
+          <SearchBox mobile onCustomer={openCustomer} onExit={() => setMobile(false)} />
+        </DialogContent>
+      </Dialog>
+      {clienteId && (
+        <ChipCustomerDetails
+          id={clienteId}
+          onClose={() => setClienteId(null)}
+          onSaved={() => atualizarIndicadoresDeChips(qc)}
+        />
+      )}
+    </>
+  );
+}
+function SearchBox({
+  mobile = false,
+  onCustomer,
+  onExit,
+}: {
+  mobile?: boolean;
+  onCustomer: (id: string) => void;
+  onExit?: () => void;
+}) {
   const [termo, setTermo] = useState("");
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement | null>(null);
-  const qc = useQueryClient();
-  const [clienteId,setClienteId] = useState<string|null>(null);
-  function abrirCliente(id:string) {
+  function abrirCliente(id: string) {
     setAberto(false);
-    setClienteId(id);
+    onCustomer(id);
   }
   const navigate = useNavigate();
   const buscar = useServerFn(buscaGlobalFn);
 
   const limpo = termo.trim();
+  const ready = useSearchReady(limpo);
   const q = useQuery({
     queryKey: ["busca-global", limpo],
     queryFn: () => buscar({ data: { q: limpo } }),
-    enabled: limpo.length >= 2,
+    enabled: aberto && ready && limpo.length >= 2,
     staleTime: 15_000,
   });
 
   // Fecha ao clicar fora.
   useEffect(() => {
+    if (!aberto || mobile) return;
     function fora(e: MouseEvent) {
       if (caixa.current && !caixa.current.contains(e.target as Node)) setAberto(false);
     }
     document.addEventListener("mousedown", fora);
     return () => document.removeEventListener("mousedown", fora);
-  }, []);
+  }, [aberto, mobile]);
 
   const modulos = limpo
-    ? MODULOS.filter((m) => m.label.toLocaleLowerCase("pt-BR").includes(limpo.toLocaleLowerCase("pt-BR")))
+    ? MODULOS.filter((m) =>
+        m.label.toLocaleLowerCase("pt-BR").includes(limpo.toLocaleLowerCase("pt-BR")),
+      )
     : [];
   const chips = q.data?.chips ?? [];
   const clientes = q.data?.clientes ?? [];
   const revendedores = q.data?.revendedores ?? [];
   const temDado = chips.length + clientes.length + revendedores.length > 0;
-  const nada = limpo.length >= 2 && !q.isPending && !temDado && !modulos.length;
+  const nada = limpo.length >= 2 && q.isSuccess && !temDado && !modulos.length;
 
-  function irPara(destino: string) {
+  function irPara(destino: string, consulta = limpo) {
     setAberto(false);
     setTermo("");
-    void navigate({ to: destino as never });
+    onExit?.();
+    if (destino === "/chips")
+      void navigate({ to: "/chips", search: chipFilterSchema.parse({ q: consulta }) });
+    else if (destino === "/clientes")
+      void navigate({ to: "/clientes", search: customerFilter.parse({ q: consulta }) });
+    else void navigate({ to: destino as never });
   }
 
   return (
-    <div ref={caixa} className="relative ml-auto hidden w-64 lg:block xl:w-80">
-      {clienteId && <ChipCustomerDetails id={clienteId} onClose={() => setClienteId(null)} onSaved={() => atualizarIndicadoresDeChips(qc)} />}
+    <div ref={caixa} className="relative min-w-0">
       <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
       <input
         aria-label="Buscar linha, ICCID, IMEI, placa, cliente"
         placeholder="Linha, ICCID, IMEI, placa, cliente…"
         className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm"
+        maxLength={100}
+        type="search"
         value={termo}
         onChange={(e) => {
           setTermo(e.target.value);
@@ -110,11 +166,15 @@ export function BuscaGlobal() {
         onFocus={() => setAberto(true)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setAberto(false);
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            if (!aberto || !ready || q.isPending) {
+              setAberto(true);
+              return;
+            }
             // Enter abre a lista já filtrada pelo que foi digitado.
-            if (chips.length) irPara(`/chips?q=${encodeURIComponent(limpo)}`);
+            if (chips.length) irPara("/chips");
             else if (clientes.length === 1) abrirCliente(clientes[0]!.id);
-            else if (clientes.length) irPara(`/clientes?q=${encodeURIComponent(limpo)}`);
+            else if (clientes.length) irPara("/clientes");
             else if (revendedores.length === 1) irPara(`/revendedores/${revendedores[0]!.id}`);
             else if (modulos.length) irPara(modulos[0]!.to);
           }
@@ -122,11 +182,20 @@ export function BuscaGlobal() {
       />
 
       {aberto && limpo.length >= 2 && (
-        <div className="absolute right-0 top-full z-50 mt-1 max-h-[70vh] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border bg-card p-2 shadow-lg">
+        <div
+          className={
+            mobile
+              ? "mt-2 max-h-[55dvh] overflow-y-auto overscroll-contain"
+              : "absolute right-0 top-full z-50 mt-1 max-h-[70vh] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border bg-card p-2 shadow-lg"
+          }
+        >
           {q.isPending && <p className="p-2 text-xs text-muted-foreground">Buscando…</p>}
           {q.isError && (
             <p className="p-2 text-xs text-destructive">
-              Não foi possível buscar agora. Tente de novo.
+              Não foi possível buscar.{" "}
+              <button className="underline" type="button" onClick={() => q.refetch()}>
+                Tentar novamente
+              </button>
             </p>
           )}
 
@@ -139,7 +208,7 @@ export function BuscaGlobal() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => irPara(`/chips?q=${encodeURIComponent(c.iccid)}`)}
+                  onClick={() => irPara("/chips", c.iccid)}
                   className="flex w-full items-start gap-2 rounded-lg p-2 text-left text-sm hover:bg-accent"
                 >
                   <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -228,6 +297,7 @@ export function BuscaGlobal() {
                   key={m.label}
                   to={m.to as never}
                   onClick={() => {
+                    onExit?.();
                     setTermo("");
                     setAberto(false);
                   }}

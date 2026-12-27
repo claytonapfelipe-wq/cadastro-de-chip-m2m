@@ -94,7 +94,24 @@ export async function assignmentSearch(c: DB, u: string, q: string, page: number
 }
 
 export async function changeHolder(c: DB,u:string,raw:z.input<typeof holderChangeSchema>){await requireActiveUser(c,u);const d=holderChangeSchema.parse(raw);const r=await c.rpc("change_chip_holder" as never,{p_chip:d.chip,p_revision:d.revision,p_expected_customer:d.expected,p_customer:d.customer,p_reason:d.reason??null} as never);if(r.error)operationError(r.error);return {ok:true};}
-export async function linkedLines(c: DB,u:string,id:string,page:number){await requireActiveUser(c,u);const r=await c.from("chips").select("id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date",{count:"exact"}).eq("client_id",id).order("iccid").range(page*25,page*25+24);if(r.error)operationError(r.error);const rows=await Promise.all((r.data??[]).map(async chip=>{const h=await c.from("chip_history").select("created_at").eq("chip_id",chip.id).in("action",["chip_vinculado","chip_transferido"]).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();if(h.error)operationError(h.error);return {...chip,linked_at:h.data?.created_at??null};}));return {rows,total:r.count??0};}
+export async function linkedLines(c: DB, u: string, id: string, page: number) {
+  await requireActiveUser(c, u);
+  // O limite da relação é aplicado por chip, sem uma chamada extra por linha.
+  const result = await c.from("chips")
+    .select("id,revision,client_id,msisdn,iccid,status,sale_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
+    .eq("client_id", id)
+    .in("chip_history.action", ["chip_vinculado", "chip_transferido"])
+    .order("created_at", { referencedTable: "chip_history", ascending: false })
+    .order("id", { referencedTable: "chip_history", ascending: false })
+    .limit(1, { referencedTable: "chip_history" })
+    .order("iccid").order("id").range(page * 25, page * 25 + 24);
+  if (result.error) operationError(result.error);
+  const rows = (result.data ?? []).map(({chip_history, ...chip}) => ({
+    ...chip, linked_at: chip_history[0]?.created_at ?? null,
+  }));
+  return { rows, total: result.count ?? 0 };
+}
+
 
 export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active").eq("id",id).single();if(r.error)operationError(r.error);return r.data;}
 

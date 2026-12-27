@@ -189,6 +189,7 @@ function FornecedoresPage() {
       else saveFeedback.success(f.id ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
+      qc.invalidateQueries({ queryKey: ["chip-options"] });
       qc.invalidateQueries({ queryKey: ["stock-summary"] });
     },
     onError: (e) => {
@@ -201,6 +202,7 @@ function FornecedoresPage() {
     onSuccess: (r) => {
       toast.success(r.active ? "Fornecedor reativado." : "Fornecedor inativado.");
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
+      qc.invalidateQueries({ queryKey: ["chip-options"] });
       qc.invalidateQueries({ queryKey: ["stock-summary"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro."),

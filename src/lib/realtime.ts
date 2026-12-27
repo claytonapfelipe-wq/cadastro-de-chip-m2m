@@ -162,15 +162,9 @@ export function useAvisosEmTempoReal(): void {
             const titulo = a.title || "CarBlock Rastreadores";
             const corpo = a.body || "Você tem uma novidade no sistema.";
 
-            // 1) o sino atualiza na hora
-            void qc.invalidateQueries({ queryKey: ["alerts-feed"] });
-            void qc.invalidateQueries({ queryKey: ["avisos-admin"] });
-            void qc.invalidateQueries({ queryKey: ["tarefas-badge"] });
+            // Os demais indicadores, incluindo o sino, já estão em CHIP_SYNC_KEYS.
             void qc.invalidateQueries({ queryKey: ["agenda-pessoal"] });
-            void qc.invalidateQueries({ queryKey: ["tarefas"] });
-            void qc.invalidateQueries({ queryKey: ["stock-board"] });
             void qc.invalidateQueries({ queryKey: ["stock-requests"] });
-            void qc.invalidateQueries({ queryKey: ["dashboard"] });
             atualizarIndicadoresDeChips(qc);
 
             if (!notificationTTL()) return;
