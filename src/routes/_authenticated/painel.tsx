@@ -1,3 +1,4 @@
+import { Disputes } from "@/components/app/Disputes";
 import { InvoiceReview } from "@/components/app/InvoiceReview";
 import { chipOptionsFn } from "@/lib/api/chips.functions";
 import { ChipFormDialog } from "@/components/app/ChipDialogs";
@@ -341,6 +342,7 @@ function Painel() {
         <div className="flex flex-wrap gap-2">
           {d?.is_admin && <ManagementReports />}
           {d?.is_admin && <InvoiceReview />}
+          {d?.is_admin && <Disputes />}
           {d?.is_admin && <QualityReview />}
           <Button size="sm" className="h-9 rounded-lg px-3.5" onClick={() => setCreating("chip")}
             disabled={creating === "chip" && options.isPending}>

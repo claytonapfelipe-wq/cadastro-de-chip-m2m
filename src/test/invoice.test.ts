@@ -111,7 +111,7 @@ it("confere o administrador antes de consultar dados e audita sem gravar a fatur
     }
     expect(u.pathname).toMatch(/audit_log$/);
     expect(String(init?.body)).not.toContain(chip.iccid);
-    return Response.json({});
+    return Response.json({id:42});
   });
   const db = createClient<Database>("https://example.test", "test", {
     global: { fetch },

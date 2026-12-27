@@ -37,6 +37,8 @@ const LABELS: Record<string, string> = {
   login_administrador: "Login de administrador",
   auditoria_consultada: "Auditoria consultada",
   exportacao_preparada: "Exportação preparada",
+  contestacao_aberta: "Contestação aberta",
+  contestacao_atualizada: "Tratativa registrada",
   fornecedor_criado: "Fornecedor criado",
   fornecedor_editado: "Fornecedor editado",
   fornecedor_inativado: "Fornecedor inativado",
@@ -44,6 +46,7 @@ const LABELS: Record<string, string> = {
   operadora_criada: "Operadora criada",
 };
 const ENTITY: Record<string, string> = {
+  contestacao_fatura: "Contestação de fatura",
   fornecedor: "Fornecedor",
   operadora: "Operadora",
   chip: "Chip",
@@ -52,7 +55,7 @@ const ENTITY: Record<string, string> = {
 function entityName(d: unknown): string | null {
   if (!d || typeof d !== "object") return null;
   const o = d as Record<string, unknown>;
-  const v = o["company_name"] ?? o["name"] ?? o["iccid"];
+  const v = o["company_name"] ?? o["name"] ?? o["iccid"] ?? o["reference"];
   return typeof v === "string" ? v : null;
 }
 

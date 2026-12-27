@@ -181,7 +181,7 @@ export async function reviewInvoice(db: DB, admin: DB, user: string, raw: Invoic
     return after ? query.gt("id", after) : query;
   });
   const rows = reconcile(charges, chips);
-  const { error } = await admin
+  const { data: review, error } = await admin
     .from("audit_log")
     .insert({
       actor_id: user,
@@ -189,13 +189,16 @@ export async function reviewInvoice(db: DB, admin: DB, user: string, raw: Invoic
       entity_type: "exportacao",
       after_data: {
         module: "faturas",
+        total: rows.reduce((sum, r) => sum + r.cents, 0),
         format: "xlsx",
         supplier,
         month,
         count: rows.length,
         flagged: rows.filter((r) => r.issues).length,
       },
-    });
-  if (error) throw new AppError("Não foi possível registrar a conferência.");
-  return { rows, supplier: vendor.data.company_name, month };
+    })
+    .select("id")
+    .single();
+  if (error || !review) throw new AppError("Não foi possível registrar a conferência.");
+  return { review: review.id, rows, supplier: vendor.data.company_name, month };
 }

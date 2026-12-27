@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewInvoiceFn } from "@/lib/api/reports.functions";
@@ -17,6 +17,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 
+const DisputeDialog = lazy(() => import("./Disputes").then((m) => ({ default: m.DisputeDialog })));
 export function InvoiceReview() {
   const [open, setOpen] = useState(false);
   return (
@@ -34,6 +35,7 @@ function InvoiceForm() {
   const check = useServerFn(reviewInvoiceFn);
   const qc = useQueryClient();
   const vendors = useQuery({ queryKey: ["fornecedores"], queryFn: () => list() });
+  const [draft, setDraft] = useState<import("./Disputes").Draft>();
   const [supplier, setSupplier] = useState("");
   const [month, setMonth] = useState("");
   const [book, setBook] = useState<ImportGrid>();
@@ -92,6 +94,7 @@ function InvoiceForm() {
             const charges = readCharges(grid, header, map);
             const data = await check({ data: { supplier, month, charges } });
             setResult(data);
+            void qc.invalidateQueries({ queryKey: ["invoice-history"] });
             void qc.invalidateQueries({ queryKey: ["auditoria"] });
           });
         }}
@@ -270,6 +273,22 @@ function InvoiceForm() {
                       ))}
                       <td>
                         {r.issues || "—"}
+                        {r.issues && r.cents > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setDraft({
+                                review: result.review,
+                                reference: (r.iccid || r.phone) + " / " + r.row,
+                                amount: r.diff && r.diff > 0 ? r.diff : 0,
+                                note: r.issues,
+                              })
+                            }
+                          >
+                            Contestar
+                          </Button>
+                        )}
                         {r.cancelled && <p>Cancelamento em {r.cancelled}</p>}
                       </td>
                     </tr>
@@ -290,6 +309,11 @@ function InvoiceForm() {
             </div>
           )}
         </>
+      )}
+      {draft && (
+        <Suspense fallback={<p>Abrindo…</p>}>
+          <DisputeDialog draft={draft} onClose={() => setDraft(undefined)} />
+        </Suspense>
       )}
     </DialogContent>
   );
