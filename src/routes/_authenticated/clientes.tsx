@@ -1,3 +1,4 @@
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -76,17 +77,7 @@ function CustomersPage() {
   const [form, setForm] = useState<{ initial: Customer | null } | null>(null),
     [details, setDetails] = useState<Customer | null>(null),
     [confirm, setConfirm] = useState<Customer | null>(null);
-  const refresh = () => {
-    for (const key of [
-      "customers",
-      "customer-details",
-      "chips",
-      "assignment-search",
-      "chip-history",
-      "auditoria",
-    ])
-      qc.invalidateQueries({ queryKey: [key] });
-  };
+  const refresh = () => atualizarIndicadoresDeChips(qc);
   const m = useMutation({
     mutationFn: (c: Customer) =>
       act({ data: { id: c.id, revision: c.revision, active: !c.active } }),

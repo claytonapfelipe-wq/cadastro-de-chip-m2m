@@ -1,6 +1,10 @@
 import { plural } from "@/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ChipCustomerDetails } from "@/components/app/CustomerDialogs";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
+import { can } from "@/lib/user-rules";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Activity,
@@ -242,6 +246,8 @@ function GraficoBarras({ barras }: { barras: { rotulo: string; valor: number }[]
 /* ---------------------------------------------------------------------- */
 
 function Painel() {
+  const qc = useQueryClient();
+  const [clienteId, setClienteId] = useState<string | null>(null);
   const { me } = Route.useRouteContext();
   const getDash = useServerFn(dashboardGeralFn);
   const getIndicadores = useServerFn(dashboardIndicadoresFn);
@@ -459,6 +465,10 @@ function Painel() {
               </div>
             ))}
           </div>
+          {clienteId && (
+            <ChipCustomerDetails id={clienteId} onClose={() => setClienteId(null)}
+              onSaved={() => atualizarIndicadoresDeChips(qc)} />
+          )}
           {previsao.clientes_sem_preco > 0 && (
             <Alert><AlertTriangle className="h-4 w-4" />
               <AlertDescription>
@@ -476,7 +486,12 @@ function Painel() {
                 <div className="max-h-72 space-y-2 overflow-y-auto">
                   {previsao.clientes.map((c) => (
                     <div key={c.id} className="flex items-start justify-between gap-3 border-b pb-2 text-sm">
-                      <div className="min-w-0"><p className="truncate font-medium">{c.nome}</p>
+                      <div className="min-w-0">
+                        {can(me.role, "clientes.editar") ? (
+                          <button type="button" title="Abrir ficha e editar mensalidades"
+                            className="block max-w-full truncate font-medium text-primary underline underline-offset-2"
+                            onClick={() => setClienteId(c.id)}>{c.nome}</button>
+                        ) : <p className="truncate font-medium">{c.nome}</p>}
                         <p className="text-xs text-muted-foreground">{c.linhas} linha(s) ativa(s){c.sem_preco ? ` · ${c.sem_preco} sem valor` : ""}</p>
                       </div>
                       <span className="shrink-0 font-semibold tabular-nums">{reais(c.previsto_cents)}</span>

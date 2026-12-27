@@ -1,0 +1,113 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, expect, it, vi } from "vitest";
+import { CustomerLines } from "@/components/app/CustomerLines";
+const api = vi.hoisted(() => ({
+  linkedLinesFn: vi.fn(),
+  assignmentSearchFn: vi.fn(),
+  assignChipFn: vi.fn(),
+  changeHolderFn: vi.fn(),
+  customersFn: vi.fn(),
+  imeiEmUsoFn: vi.fn(async () => ({ em_uso: 0 })),
+}));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
+vi.mock("@/lib/api/customers.functions", () => api);
+vi.mock("@/lib/use-edicao", () => ({ useEdicao: () => ({}) }));
+vi.mock("@/lib/save-feedback", () => ({ saveFeedback: { success: vi.fn(), error: vi.fn() } }));
+const customer = {
+  id: "774e297b-26bb-4abf-9901-2b8eea662ffe",
+  name: "Ana",
+  document: "123",
+  active: true,
+};
+const chip = {
+  id: "97222b89-923d-47b6-a55c-713cf91278dd",
+  revision: 4,
+  status: "ativo",
+  iccid: "89555",
+  msisdn: "55119999",
+  vehicle_model: "Uno",
+  vehicle_plate: "ABC1234",
+  imei: "123456789012345",
+};
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+async function open(holder: string | null = null) {
+  const linked = holder === customer.id;
+  const rows = [{ ...chip, client_id: holder, sale_cents: holder ? 2990 : null }];
+  api.linkedLinesFn.mockResolvedValue({ rows: linked ? rows : [], total: linked ? 1 : 0 });
+  api.assignmentSearchFn.mockResolvedValue({ rows, total: 1 });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerLines customer={customer} onSaved={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  if (!linked) fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "89555" } });
+  fireEvent.click(
+    await screen.findByText(
+      linked
+        ? "Editar mensalidade e veículo"
+        : holder
+          ? "Transferir para este cliente"
+          : "Vincular",
+    ),
+  );
+  return screen.getByLabelText(/Mensalidade/);
+}
+it("valida e envia preço, veículo e vínculo juntos", async () => {
+  const field = await open();
+  const save = screen.getByText("Salvar e vincular");
+  for (const value of ["", "0", "-1"]) {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.click(save);
+    expect(api.assignChipFn).not.toHaveBeenCalled();
+  }
+  fireEvent.change(field, { target: { value: "29,90" } });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: {
+        chip: chip.id,
+        expected: null,
+        revision: 4,
+        customer: customer.id,
+        model: "Uno",
+        plate: "ABC1234",
+        imei: chip.imei,
+        sale: "29,90",
+        currentSale: false,
+        confirm: true,
+      },
+    }),
+  );
+});
+it("edita a mensalidade do titular e mantém os dados após erro", async () => {
+  const field = await open(customer.id);
+  expect((field as HTMLInputElement).value).toBe("29,90");
+  api.assignChipFn.mockRejectedValueOnce(new Error("Linha alterada"));
+  fireEvent.change(field, { target: { value: "39,90" } });
+  fireEvent.click(screen.getByText("Salvar alterações"));
+  await screen.findByText("Linha alterada");
+  expect((field as HTMLInputElement).value).toBe("39,90");
+  expect(api.assignChipFn).toHaveBeenCalledWith({
+    data: expect.objectContaining({ sale: "39,90", expected: customer.id, customer: customer.id }),
+  });
+});
+it("transfere para o cliente aberto sem pedir outro destino", async () => {
+  const previous = "92e468ca-13be-4608-9648-ec26052aa35f";
+  await open(previous);
+  fireEvent.click(screen.getByText("Salvar e transferir"));
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({ expected: previous, customer: customer.id }),
+    }),
+  );
+});
+it("volta à busca sem gravar", async () => {
+  await open();
+  fireEvent.click(screen.getByText("Voltar"));
+  expect((screen.getByLabelText("Buscar") as HTMLInputElement).value).toBe("89555");
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+});

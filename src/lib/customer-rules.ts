@@ -84,7 +84,7 @@ export const assignmentSchema = z
     // Desvincular (sem cliente) nunca exige valor.
     if (!v.customer) return;
     const r = parseMoney(v.sale);
-    if (r === "invalido") {
+    if (r === "invalido" || r === 0 || (typeof r === "number" && r > 100000000)) {
       ctx.addIssue({
         code: "custom",
         path: ["sale"],

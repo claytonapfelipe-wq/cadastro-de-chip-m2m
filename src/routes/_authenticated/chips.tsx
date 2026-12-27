@@ -1,3 +1,5 @@
+import { ChipCustomerDetails } from "@/components/app/CustomerDialogs";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ImportedChipList } from "@/components/app/ImportedChipList";
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { Link, createFileRoute, redirect, type SearchSchemaInput } from "@tanstack/react-router";
@@ -114,6 +116,7 @@ function ChipsRoutePage(){
 function ChipsPage() {
   const filter = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [customerId, setCustomerId] = useState<string | null>(null);
   const qc = useQueryClient();
   const q = useSuspenseQuery(chipsQuery(filter));
   const getOptions = useServerFn(chipOptionsFn);
@@ -129,14 +132,7 @@ function ChipsPage() {
       search: (prev) => ({ ...prev, ...changes, page: changes.page ?? 0 }),
       replace: true,
     });
-  const refresh = () => {
-    for (const key of ["chips","chip-history","auditoria","dashboard-geral",
-      "reativacao","cancel-painel","linhas-em-cancelamento","cancel-candidatos",
-      "alerts-feed","avisos-admin","stock-board","reseller-finance-summary",
-      "reseller-dashboard"]) {
-      void qc.invalidateQueries({ queryKey: [key] });
-    }
-  };
+  const refresh = () => atualizarIndicadoresDeChips(qc);
   const data = q.data;
   function status(chip: ChipRow) {
     return (
@@ -155,7 +151,7 @@ function ChipsPage() {
     );
   }
   function clientName(chip: ChipRow & { client_name?: string | null }) {
-    return chip.client_id ? <div className="max-w-52 break-words text-xs font-medium">{chip.client_name ?? "Cliente não identificado"}</div> : null;
+    return chip.client_id ? <button type="button" className="block max-w-52 break-words text-left text-xs font-medium text-primary underline underline-offset-2" title="Abrir ficha do cliente" onClick={() => setCustomerId(chip.client_id!)}>{chip.client_name ?? "Ver cliente"}</button> : null;
   }
   function grace(chip: ChipRow) {
     if (chip.status !== "aguardando_ativacao")
@@ -581,6 +577,7 @@ function ChipsPage() {
           Próxima
         </Button>
       </div>
+      {customerId && <ChipCustomerDetails id={customerId} onClose={() => setCustomerId(null)} onSaved={refresh} />}
       {form && options.data && (
         <ChipFormDialog
           initial={form.initial}

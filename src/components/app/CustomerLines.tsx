@@ -6,11 +6,18 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   assignmentSearchFn,
   customersFn,
+  assignChipFn,
+  imeiEmUsoFn,
   changeHolderFn,
   linkedLinesFn,
 } from "@/lib/api/customers.functions";
-import { normalizeLineSearch, type Customer } from "@/lib/customer-rules";
-import { CHIP_LABELS } from "@/lib/chip-rules";
+import {
+  assignmentSchema,
+  canChangeChipHolder,
+  normalizeLineSearch,
+  type Customer,
+} from "@/lib/customer-rules";
+import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,15 +31,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-type Line = {
-  id: string;
-  revision: number;
-  client_id?: string | null;
-  msisdn: string | null;
-  iccid: string;
-  status: keyof typeof CHIP_LABELS;
-};
-
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogHeader,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { TriangleAlert, Users } from "lucide-react";
+import { moneyToInput, formatMoney } from "@/lib/money";
+import { useEdicao } from "@/lib/use-edicao";
+export type CustomerIdentity = Pick<Customer, "id" | "name" | "document" | "active">;
 /** Cor do selo por situação: verde ativo, azul aguardando, âmbar cancelado. */
 const CLASSE_STATUS: Record<string, string> = {
   ativo: "status-ativo",
@@ -72,21 +83,19 @@ export function CustomerLines({
   customer,
   onSaved,
 }: {
-  customer: Customer;
+  customer: CustomerIdentity;
   onSaved: () => void;
 }) {
   const get = useServerFn(linkedLinesFn);
   const search = useServerFn(assignmentSearchFn);
-  const clients = useServerFn(customersFn);
+
   const change = useServerFn(changeHolderFn);
 
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const [searchPage, setSearchPage] = useState(0);
-  const [targetQ, setTargetQ] = useState("");
-  const [target, setTarget] = useState("");
   const [pending, setPending] = useState<{
-    line: Line;
+    line: AssignmentChip;
     mode: "link" | "unlink" | "transfer";
   } | null>(null);
 
@@ -103,27 +112,15 @@ export function CustomerLines({
     enabled: q.trim().length >= 2,
   });
 
-  const dest = useQuery({
-    queryKey: ["customer-options", targetQ],
-    queryFn: () => clients({ data: { q: targetQ, status: "ativos" } }),
-    enabled: pending?.mode === "transfer",
-  });
-
   const m = useMutation({
     mutationFn: async () => {
       if (!pending) throw new Error("Selecione uma linha.");
-      if (pending.mode === "transfer" && !target) throw new Error("Escolha quem vai receber a linha.");
       return change({
         data: {
           chip: pending.line.id,
           revision: pending.line.revision,
           expected: pending.line.client_id ?? null,
-          customer:
-            pending.mode === "unlink"
-              ? null
-              : pending.mode === "link"
-                ? customer.id
-                : target,
+          customer: null,
         },
       });
     },
@@ -131,28 +128,22 @@ export function CustomerLines({
     onSuccess: () => {
       saveFeedback.success("Vínculo da linha atualizado.");
       setPending(null);
-      void linked.refetch();
-      void encontrados.refetch();
       onSaved();
     },
   });
 
-  function begin(line: Line, mode: "link" | "unlink" | "transfer") {
+  function begin(line: AssignmentChip, mode: "link" | "unlink" | "transfer") {
     m.reset();
-    setTarget("");
-    setTargetQ("");
     setPending({ line, mode });
   }
 
-  const rotuloAcao =
-    pending?.mode === "unlink"
-      ? "desvincular esta linha deste cliente"
-      : pending?.mode === "transfer"
-        ? "transferir esta linha para outro cliente"
-        : "vincular esta linha a este cliente";
-
   return (
-    <section className="space-y-4 border-t pt-4">
+    <section
+      className="space-y-4 border-t pt-4"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
+    >
       {/* ---------------- vinculadas ---------------- */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -177,9 +168,20 @@ export function CustomerLines({
                 <span className="flex flex-wrap items-center gap-2">
                   <strong className="tabular-nums">{l.msisdn ?? "Sem linha"}</strong>
                   <SeloStatus status={l.status} />
-                  <Badge variant="outline">vinculada</Badge>
+                  <Badge variant="outline">
+                    {l.sale_cents ? formatMoney(l.sale_cents) + "/mês" : "Sem mensalidade"}
+                  </Badge>
                 </span>
                 <span className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!customer.active}
+                    onClick={() => begin(l, "link")}
+                  >
+                    Editar mensalidade e veículo
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -201,6 +203,12 @@ export function CustomerLines({
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
+                {l.vehicle_model ?? "Sem veículo"} · {l.vehicle_plate ?? "Sem placa"} · IMEI{" "}
+                {l.imei ?? "—"}
+                <br />
+                Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
+                {formatLocalDate(l.activation_date)}
+                <br />
                 ICCID {l.iccid} · vinculada em{" "}
                 {l.linked_at ? formatDateTimeBR(l.linked_at) : "data não registrada"}
               </p>
@@ -210,7 +218,13 @@ export function CustomerLines({
 
         {(linked.data?.total ?? 0) > 25 && (
           <div className="flex justify-between">
-            <Button type="button" size="sm" variant="outline" disabled={!page} onClick={() => setPage((p) => p - 1)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!page}
+              onClick={() => setPage((p) => p - 1)}
+            >
               Anterior
             </Button>
             <Button
@@ -267,27 +281,37 @@ export function CustomerLines({
                       <strong className="tabular-nums">{l.msisdn ?? "—"}</strong>
                       <SeloStatus status={l.status} />
                       <Badge variant={desteCliente ? "secondary" : "outline"}>
-                        {desteCliente
-                          ? "já vinculada a este cliente"
-                          : l.client_id
-                            ? "vinculada a outro cliente"
-                            : "sem vínculo — disponível"}
+                        {l.reseller_id
+                          ? "Com revendedor"
+                          : desteCliente
+                            ? "já vinculada a este cliente"
+                            : l.client_id
+                              ? "vinculada a outro cliente"
+                              : "sem vínculo — disponível"}
                       </Badge>
                     </span>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={desteCliente || !customer.active || m.isPending}
-                      onClick={() => begin(l, l.client_id ? "transfer" : "link")}
+                      disabled={
+                        !!l.reseller_id ||
+                        !canChangeChipHolder(l.status) ||
+                        !customer.active ||
+                        m.isPending
+                      }
+                      onClick={() => begin(l, "link")}
                     >
-                      {l.client_id && !desteCliente
-                        ? "Transferir para este cliente"
-                        : "Vincular"}
+                      {desteCliente
+                        ? "Editar linha"
+                        : l.client_id
+                          ? "Transferir para este cliente"
+                          : "Vincular"}
                     </Button>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    ICCID {l.iccid}
+                    {l.sale_cents ? formatMoney(l.sale_cents) + "/mês" : "Sem mensalidade"} · ICCID{" "}
+                    {l.iccid}
                     {l.imei ? ` · IMEI ${l.imei}` : ""}
                   </p>
                 </div>
@@ -297,7 +321,13 @@ export function CustomerLines({
 
         {q.trim().length >= 2 && (encontrados.data?.total ?? 0) > 25 && (
           <div className="flex items-center justify-between">
-            <Button type="button" size="sm" variant="outline" disabled={!searchPage} onClick={() => setSearchPage((p) => p - 1)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!searchPage}
+              onClick={() => setSearchPage((p) => p - 1)}
+            >
               Anterior
             </Button>
             <span className="text-xs text-muted-foreground">
@@ -317,72 +347,292 @@ export function CustomerLines({
       </div>
 
       {/* ---------------- confirmação ---------------- */}
-      {pending && (
-        <div className="space-y-3 rounded-lg border border-primary/40 bg-accent/40 p-3">
-          <h3 className="font-semibold">
-            {pending.mode === "unlink"
-              ? "Tem certeza que quer desvincular?"
-              : pending.mode === "transfer"
-                ? "Tem certeza que quer transferir?"
-                : "Tem certeza que quer vincular?"}
-          </h3>
-          <p className="text-sm">
-            Linha <strong className="tabular-nums">{pending.line.msisdn ?? pending.line.iccid}</strong>{" "}
-            (ICCID {pending.line.iccid}).
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Vou {rotuloAcao}. Nenhuma linha é excluída, e a mudança fica registrada no histórico
-            com o seu nome.
-          </p>
-
-          {pending.mode === "transfer" && (
-            <>
-              <Label htmlFor="holder-target">Novo cliente</Label>
-              <Input
-                id="holder-target"
-                placeholder="Nome, CPF/CNPJ ou e-mail"
-                value={targetQ}
-                onChange={(e) => setTargetQ(e.target.value)}
-              />
-              <Select value={target} onValueChange={setTarget}>
-                <SelectTrigger aria-label="Novo cliente">
-                  <SelectValue placeholder="Selecione quem vai receber" />
-                </SelectTrigger>
-                <SelectContent>
-                  {dest.data?.rows
-                    .filter((c) => c.id !== customer.id)
-                    .map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} · {c.document}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </>
-          )}
-
-          {m.error && <p className="text-sm text-destructive">{m.error.message}</p>}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={m.isPending || (pending.mode === "transfer" && !target)}
-              onClick={() => m.mutate()}
-            >
-              {m.isPending
-                ? "Salvando…"
-                : pending.mode === "unlink"
-                  ? "Sim, desvincular"
-                  : pending.mode === "transfer"
-                    ? "Sim, transferir"
-                    : "Sim, vincular"}
-            </Button>
-            <Button type="button" variant="outline" disabled={m.isPending} onClick={() => setPending(null)}>
-              Não, cancelar
-            </Button>
-          </div>
-        </div>
-      )}
+      {pending &&
+        (pending.mode === "unlink" ? (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !m.isPending) setPending(null);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Desvincular linha?</DialogTitle>
+                <DialogDescription>
+                  {pending.line.msisdn} · ICCID {pending.line.iccid} deixará de pertencer a{" "}
+                  {customer.name}. O histórico será mantido.
+                </DialogDescription>
+              </DialogHeader>
+              {m.error && <p role="alert">{m.error.message}</p>}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={m.isPending}
+                  onClick={() => setPending(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button type="button" disabled={m.isPending} onClick={() => m.mutate()}>
+                  Sim, desvincular
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        ) : (
+          <AssignmentDialog
+            chip={pending.line}
+            transfer={pending.mode === "transfer"}
+            target={customer}
+            onSaved={onSaved}
+            onClose={() => setPending(null)}
+          />
+        ))}
     </section>
+  );
+}
+type AssignmentChip = {
+  status: string;
+  id: string;
+  revision: number;
+  client_id: string | null;
+  msisdn: string | null;
+  iccid: string;
+  vehicle_model: string | null;
+  vehicle_plate: string | null;
+  imei?: string | null;
+  sale_cents?: number | null;
+};
+function AssignmentDialog({
+  chip,
+  transfer,
+  target,
+  onClose,
+  onSaved,
+}: {
+  chip: AssignmentChip;
+  transfer: boolean;
+  target: CustomerIdentity;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const act = useServerFn(assignChipFn);
+  const list = useServerFn(customersFn);
+  const [q, setQ] = useState("");
+  const [id, setId] = useState(transfer ? "" : target.id);
+  const editing = !transfer && chip.client_id === target.id;
+  const moving = transfer || (!editing && !!chip.client_id);
+  const [model, setModel] = useState(chip.vehicle_model ?? "");
+  const [plate, setPlate] = useState(chip.vehicle_plate ?? "");
+  const [error, setError] = useState("");
+  const options = useQuery({
+    queryKey: ["customer-options", q],
+    enabled: transfer,
+    queryFn: () => list({ data: { q, status: "ativos" } }),
+  });
+
+  // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
+  // e decide. A regra do sistema é não barrar correção.
+  const [imei, setImei] = useState(chip.imei ?? "");
+  const [sale, setSale] = useState(moneyToInput(chip.sale_cents));
+
+  // Avisa se outro colaborador está com este mesmo chip aberto.
+  const edicao = useEdicao("chip", chip.id);
+  const checarImei = useServerFn(imeiEmUsoFn);
+  const imeiUso = useQuery({
+    queryKey: ["imei-em-uso", imei, chip.id],
+    queryFn: () => checarImei({ data: { imei, chip: chip.id } }),
+    enabled: imei.replace(/[^0-9]/g, "").length >= 8,
+    staleTime: 30_000,
+  });
+  const data = {
+    chip: chip.id,
+    revision: chip.revision,
+    expected: chip.client_id,
+    customer: id,
+    model,
+    plate,
+    imei,
+    sale,
+    currentSale: Boolean(chip.sale_cents),
+    confirm: true as const,
+  };
+  const m = useMutation({
+    mutationFn: () => act({ data }),
+    onSuccess: () => {
+      saveFeedback.success("Vínculo do chip salvo.");
+      onSaved();
+      onClose();
+    },
+    onError: (e) => {
+      saveFeedback.error(e);
+      setError(e.message);
+    },
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o && !m.isPending) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>
+            {editing ? "Editar linha" : moving ? "Transferir chip" : "Vincular chip"}
+          </DialogTitle>
+          <DialogDescription>
+            {chip.msisdn} · ICCID {chip.iccid}
+            <br />
+            {transfer ? "Origem" : "Cliente"} · {target.name} · {target.document}
+            {moving && (
+              <strong className="block">
+                Ao confirmar, a linha sai do cliente anterior. Confira o valor e o veículo.
+              </strong>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {edicao.outroMexendo && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertDescription>
+              <span className="flex items-start gap-2">
+                <Users className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>{edicao.quem}</strong> também está com esta linha aberta (
+                  {edicao.segundos}s). Se ele estiver vinculando, espere ele terminar ou vá para a
+                  próxima para não refazer o mesmo trabalho.
+                </span>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {transfer && (
+          <>
+            <Input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setId("");
+              }}
+              placeholder="Buscar cliente de destino"
+              aria-label="Buscar cliente de destino"
+            />
+            <Select value={id} onValueChange={setId}>
+              <SelectTrigger aria-label="Cliente de destino">
+                <SelectValue placeholder="Selecione o novo cliente" />
+              </SelectTrigger>
+              <SelectContent>
+                {options.data?.rows
+                  .filter((c) => c.id !== target.id)
+                  .map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name} · {c.document}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            {options.error && <p role="alert">{options.error.message}</p>}
+          </>
+        )}
+        <Label htmlFor="chip-sale">
+          Mensalidade (R$)
+          {!chip.sale_cents && <span className="text-destructive"> *</span>}
+        </Label>
+        <Input
+          id="chip-sale"
+          value={sale}
+          maxLength={20}
+          inputMode="decimal"
+          placeholder="Ex.: 29,90"
+          aria-required="true"
+          onChange={(e) => setSale(e.target.value)}
+          className={!chip.sale_cents && !sale.trim() ? "border-destructive" : undefined}
+        />
+        <p className="text-xs text-muted-foreground">
+          {chip.sale_cents
+            ? `Já cadastrado: ${formatMoney(chip.sale_cents)}. Deixe como está ou corrija.`
+            : "Sem este valor o lucro não fecha no painel. É obrigatório para vincular."}
+        </p>
+
+        <Label htmlFor="chip-imei">IMEI do aparelho</Label>
+        <Input
+          id="chip-imei"
+          value={imei}
+          maxLength={32}
+          inputMode="numeric"
+          placeholder="15 dígitos, se tiver em mãos"
+          onChange={(e) => setImei(e.target.value)}
+        />
+        {imeiUso.data && imeiUso.data.em_uso > 0 && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertDescription>
+              <span className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Este IMEI já está em {imeiUso.data.em_uso}{" "}
+                  {imeiUso.data.em_uso === 1 ? "outro chip" : "outros chips"}:{" "}
+                  {imeiUso.data.chips
+                    .slice(0, 3)
+                    .map((c) => c.msisdn ?? c.iccid)
+                    .join(", ")}
+                  {imeiUso.data.chips.length > 3 ? "…" : ""}. Confira se é o aparelho certo antes de
+                  salvar — o sistema não bloqueia.
+                </span>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
+        <Label htmlFor="vehicle-model">Modelo do veículo</Label>
+        <Input
+          id="vehicle-model"
+          value={model}
+          maxLength={120}
+          onChange={(e) => setModel(e.target.value)}
+        />
+        <Label htmlFor="vehicle-plate">Placa</Label>
+        <Input
+          id="vehicle-plate"
+          value={plate}
+          maxLength={9}
+          onChange={(e) => setPlate(e.target.value)}
+        />
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={m.isPending} onClick={onClose}>
+            Voltar
+          </Button>
+          <Button
+            type="button"
+            disabled={m.isPending || !id}
+            onClick={() => {
+              const r = assignmentSchema.safeParse(data);
+              if (!r.success) {
+                setError(r.error.issues[0]?.message ?? "Dados inválidos");
+                return;
+              }
+              if (!sale.trim()) {
+                setError("Informe a mensalidade.");
+                return;
+              }
+              setError("");
+              m.mutate();
+            }}
+          >
+            {m.isPending
+              ? "Salvando…"
+              : editing
+                ? "Salvar alterações"
+                : moving
+                  ? "Salvar e transferir"
+                  : "Salvar e vincular"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
