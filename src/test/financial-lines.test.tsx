@@ -81,3 +81,9 @@ it("rejeita filtros arbitrários e páginas negativas", () => {
   expect(financialFilter.safeParse({ group: "uso", page: 0, q: "123,or" }).success).toBe(false);
   expect(financialFilter.safeParse({ group: "uso", page: -1, q: "" }).success).toBe(false);
 });
+it("prioriza o campo de custo quando ambos os valores estão ausentes", async () => {
+  load.mockResolvedValue({ rows: [{ ...line, cost_cents: null }], total: 1 });
+  show("mensalidades");
+  fireEvent.click(await screen.findByText("Editar valores"));
+  await screen.findByText("cost");
+});

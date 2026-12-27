@@ -1,3 +1,5 @@
+import { normalizeText } from "@/lib/quality";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { plural } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
@@ -19,14 +21,24 @@ export function Margins({
   openCustomer: (id: string) => void;
 }) {
   const [line, setLine] = useState<string | null>(null);
-  const [view, setView] = useState<"lines" | "clients">("lines");
+  const [view, setView] = useState<"lines" | "clients" | "pending">("lines");
   const [limit, setLimit] = useState(10);
   const names = new Map(customers.map((c) => [c.id, c.nome]));
   const negative = customers
     .filter((c) => c.balance !== null && c.balance < 0)
     .sort((a, b) => a.balance! - b.balance!);
   const pending = customers.filter((c) => c.balance === null).length;
-  const count = view === "lines" ? summary.losses.length : negative.length;
+  const [search, setSearch] = useState("");
+  const term = normalizeText(search);
+  const matches = term
+    ? summary.pending.filter(
+        (l) =>
+          normalizeText(names.get(l.client) ?? "").includes(term) ||
+          normalizeText(l.label).includes(term),
+      )
+    : summary.pending;
+  const entries = view === "lines" ? summary.losses : view === "pending" ? matches : negative;
+  const count = entries.length;
   return (
     <section className="space-y-3" aria-label="Custos e margens">
       <h2 className="text-lg font-semibold">Custos e margens</h2>
@@ -35,7 +47,17 @@ export function Margins({
         Confira se a operadora cobra esse valor todo mês. Revendedores têm faturamento próprio e
         ficam fora desta análise.
       </p>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="cartao-numero p-4">
+          <p className="text-sm font-semibold">Saldo das linhas completas</p>
+          <p className="my-2 text-2xl font-bold tabular-nums">
+            {summary.completeCount ? formatMoney(summary.completeBalance) : "—"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Mensalidade menos custo de {plural(summary.completeCount, "linha")} de clientes com
+            ambos os valores informados.
+          </p>
+        </div>
         <div className="cartao-numero p-4">
           <p className="text-sm font-semibold">Custo sem titular</p>
           <p className="my-2 text-2xl font-bold tabular-nums">
@@ -102,7 +124,7 @@ export function Margins({
       )}
       <div className="rounded-xl border bg-card p-4">
         <div className="flex flex-wrap gap-2">
-          {(["lines", "clients"] as const).map((k) => (
+          {(["lines", "clients", "pending"] as const).map((k) => (
             <Button
               key={k}
               size="sm"
@@ -113,15 +135,64 @@ export function Margins({
                 setLimit(10);
               }}
             >
-              {k === "lines" ? "Linhas com perda" : "Clientes com perda"}
+              {k === "lines"
+                ? "Linhas com perda"
+                : k === "clients"
+                  ? "Clientes com perda"
+                  : `Valores pendentes (${summary.incomplete})`}
             </Button>
           ))}
         </div>
+        {view === "pending" && (
+          <Input
+            className="mt-3"
+            type="search"
+            aria-label="Buscar pendências"
+            placeholder="Buscar por cliente ou linha exibida"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setLimit(10);
+            }}
+          />
+        )}
         {count === 0 && (
           <p className="mt-3 text-sm text-muted-foreground">
-            Nenhum saldo negativo entre os registros completos.
+            {view === "pending"
+              ? term
+                ? "Nenhuma pendência encontrada para essa busca."
+                : "Todas as linhas ativas de clientes têm custo e mensalidade."
+              : "Nenhum saldo negativo entre os registros completos."}
           </p>
         )}
+        {view === "pending" &&
+          matches.slice(0, limit).map((l) => (
+            <div
+              key={l.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm"
+            >
+              <div>
+                <button
+                  type="button"
+                  className="font-medium text-primary underline"
+                  onClick={() => openCustomer(l.client)}
+                >
+                  {names.get(l.client)}
+                </button>{" "}
+                · {l.label}
+                <p className="text-muted-foreground">
+                  {l.missingCost && l.missingSale
+                    ? "Faltam custo e mensalidade"
+                    : l.missingCost
+                      ? "Falta custo"
+                      : "Falta mensalidade"}
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setLine(l.id)}>
+                Corrigir valores
+              </Button>
+            </div>
+          ))}
         {view === "lines"
           ? summary.losses.slice(0, limit).map((l) => (
               <div
@@ -149,7 +220,8 @@ export function Margins({
                 </div>
               </div>
             ))
-          : negative.slice(0, limit).map((c) => (
+          : view === "clients" &&
+            negative.slice(0, limit).map((c) => (
               <div
                 key={c.id}
                 className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm"

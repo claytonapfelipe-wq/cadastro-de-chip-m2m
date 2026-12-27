@@ -28,10 +28,18 @@ export function analyzeMargins(lines: ActiveLine[]) {
     sale: number;
     balance: number;
   }[] = [];
+  const pending: {
+    id: string;
+    client: string;
+    label: string;
+    missingCost: boolean;
+    missingSale: boolean;
+  }[] = [];
+  let completeCount = 0,
+    completeBalance = 0;
   let idleCost = 0,
     idleCount = 0,
-    idleUnknown = 0,
-    incomplete = 0;
+    idleUnknown = 0;
   for (const l of lines) {
     if (l.reseller_id) continue;
     if (!l.client_id) {
@@ -57,9 +65,17 @@ export function analyzeMargins(lines: ActiveLine[]) {
     else c.previsto_cents += l.sale_cents;
     clients.set(c.id, c);
     if (l.cost_cents === null || !l.sale_cents || l.sale_cents <= 0) {
-      incomplete++;
+      pending.push({
+        id: l.id,
+        client: c.id,
+        label: l.msisdn || l.iccid,
+        missingCost: l.cost_cents === null,
+        missingSale: (l.sale_cents ?? 0) <= 0,
+      });
       continue;
     }
+    completeCount++;
+    completeBalance += l.sale_cents - l.cost_cents;
     if (l.cost_cents > l.sale_cents)
       losses.push({
         id: l.id,
@@ -81,7 +97,10 @@ export function analyzeMargins(lines: ActiveLine[]) {
       idleCount,
       idleCost,
       idleUnknown,
-      incomplete,
+      incomplete: pending.length,
+      pending,
+      completeCount,
+      completeBalance,
       losses,
       shortfall: losses.reduce((sum, l) => sum - l.balance, 0),
     },

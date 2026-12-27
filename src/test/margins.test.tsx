@@ -72,3 +72,32 @@ it("permite localizar a linha, abrir o titular e revisar o estoque", () => {
   fireEvent.click(screen.getByText("Ana"));
   expect(open).toHaveBeenCalledWith("A");
 });
+it("separa o saldo calculável e permite corrigir uma linha com duas pendências", () => {
+  const { summary, customers } = analyzeMargins([
+    line("a", "A", null, 0),
+    line("b", "A", 0, 250),
+    line("c", "B", 500, 400),
+    line("d", null, 400, null),
+    line("e", null, null, null, "r"),
+  ]);
+  expect(summary).toMatchObject({ completeCount: 2, completeBalance: 150, incomplete: 1 });
+  const open = vi.fn();
+  render(
+    <Margins
+      summary={summary}
+      customers={customers.map((c) => ({ ...c, nome: c.id }))}
+      openCustomer={open}
+      openGroup={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("Valores pendentes (1)"));
+  const search = screen.getByLabelText("Buscar pendências");
+  fireEvent.change(search, { target: { value: "outra linha" } });
+  expect(screen.queryByText("Corrigir valores")).toBeNull();
+  fireEvent.change(search, { target: { value: "89a" } });
+  expect(screen.getByText("Faltam custo e mensalidade")).toBeTruthy();
+  fireEvent.click(screen.getByText("A"));
+  expect(open).toHaveBeenCalledWith("A");
+  fireEvent.click(screen.getByText("Corrigir valores"));
+  expect(screen.getByText("a")).toBeTruthy();
+});

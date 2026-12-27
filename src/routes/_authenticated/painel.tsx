@@ -875,9 +875,9 @@ function Painel() {
                 I: PackageCheck,
               },
               {
-                grupo: "uso" as const, t: "Lucro em uso",
+                grupo: "uso" as const, t: "Lucro estimado em uso",
                 v: reais(f.lucro_ativo_cents),
-                a: "Venda menos custo das ativas vinculadas",
+                a: "Venda menos custo das ativas vinculadas, incluindo cadastros incompletos",
                 c:
                   f.lucro_ativo_cents >= 0
                     ? "text-emerald-700 dark:text-emerald-400"

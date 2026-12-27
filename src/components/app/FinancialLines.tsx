@@ -169,6 +169,11 @@ export function FinancialLines({
                     </b>
                   </span>
                 )}
+                {balance !== null && balance < 0 && (
+                  <span className="text-destructive">
+                    Faltam {formatMoney(-balance)} para cobrir o custo.
+                  </span>
+                )}
                 {l.fee !== null && (
                   <span>
                     Taxa <b>{formatMoney(l.fee)}</b>
@@ -197,7 +202,7 @@ export function FinancialLines({
           <ChipFormDialog
             initial={editing}
             options={options.data}
-            focusPrice={sale ? "sale" : "cost"}
+            focusPrice={editing.cost_cents === null ? "cost" : sale ? "sale" : "cost"}
             onClose={() => setEditing(null)}
             onSaved={refresh}
           />
