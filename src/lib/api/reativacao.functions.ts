@@ -130,7 +130,7 @@ export const linhasEmCancelamentoFn = createServerFn({ method: "GET" })
         { p_limite: 500 } as never,
       );
       if (error) throw new Error(error.message);
-      return data as unknown as {
+      const rows = data as unknown as {
         id: string;
         iccid: string;
         msisdn: string | null;
@@ -148,6 +148,14 @@ export const linhasEmCancelamentoFn = createServerFn({ method: "GET" })
         status: string;
         alert_key: string;
       }[];
+      const costs = new Map<string, number | null>();
+      // Limita o tamanho da URL e mantém a conferência disponível se faltar custo.
+      for (let i = 0; i < rows.length; i += 100) {
+        const page = await context.supabase.from("chips").select("id,cost_cents")
+          .eq("status","em_cancelamento").in("id", rows.slice(i,i+100).map(row => row.id));
+        for (const chip of page.data ?? []) costs.set(chip.id, chip.cost_cents);
+      }
+      return rows.map(row => ({...row, cost_cents: costs.get(row.id) ?? null}));
     }),
   );
 

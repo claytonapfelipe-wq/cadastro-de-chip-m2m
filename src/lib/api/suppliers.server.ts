@@ -55,7 +55,7 @@ export async function listSuppliers(caller: DB, userId: string) {
     caller
       .from("suppliers")
       .select(
-        "id, company_name, contact_name, phone, email, notes, active, created_at, updated_at, stock_alert_enabled, min_stock, supplier_carriers(carrier_id)",
+        "id, company_name, contact_name, phone, email, cancellation_email, notes, active, created_at, updated_at, stock_alert_enabled, min_stock, supplier_carriers(carrier_id)",
       )
       .order("company_name")
       .limit(1000),
@@ -408,7 +408,8 @@ export async function cancelChipsBulk(
   await requireActiveUser(caller, userId);
   const input = z
     .object({
-      chip_ids: z.array(z.string().uuid()).min(1, "Selecione pelo menos uma linha.").max(500),
+      chip_ids: z.array(z.string().uuid()).min(1, "Selecione pelo menos uma linha.").max(500)
+        .refine(ids => new Set(ids).size === ids.length, "Há linhas repetidas no pedido."),
       reason: z.enum(MOTIVOS_CANCELAMENTO),
       custom_reason: z.string().trim().max(200).nullable().optional(),
       note: z.string().trim().max(1000).nullable().optional(),

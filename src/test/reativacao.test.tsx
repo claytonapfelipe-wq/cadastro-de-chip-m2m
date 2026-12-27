@@ -18,6 +18,8 @@ vi.mock("@/lib/api/reativacao.functions", () => ({
 vi.mock("@/lib/api/suppliers.functions", () => ({
   listSuppliersFn: mocks.fornecedores,
 }));
+vi.mock("@/lib/api/customers.functions", () => ({ chipOwnerFn: vi.fn() }));
+vi.mock("@/components/app/CustomerDialogs", () => ({ ChipCustomerDetails: () => null }));
 vi.mock("@/components/app/ChipDialogs", () => ({
   ChipActionDialog: () => <div>dialogo-acao</div>,
   ChipDiscardDialog: () => <div>dialogo-descarte</div>,
@@ -77,7 +79,8 @@ describe("aba de Reativação", () => {
 
     // a linha e o ICCID aparecem
     expect(await screen.findByText("5511987654321")).toBeTruthy();
-    expect(screen.getByText(/89550680137004684580/)).toBeTruthy();
+    expect(screen.getByRole("button", {name:"89550680137004684580"})).toBeTruthy();
+    expect(screen.getByText(/Custo cadastrado.*7,00/)).toBeTruthy();
 
     // os três caminhos
     expect(screen.getByText(/Pedir reativação/)).toBeTruthy();

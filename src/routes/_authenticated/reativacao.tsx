@@ -24,7 +24,7 @@ import type { ChipRow } from "@/lib/chip-rules";
 import { listSuppliersFn } from "@/lib/api/suppliers.functions";
 import { reais } from "@/lib/dashboard-rules";
 import { formatDateTimeBR } from "@/lib/datetime";
-import { formatLocalDate } from "@/lib/chip-rules";
+import { LineHistory } from "@/components/app/LineHistory";
 import { plural } from "@/lib/utils";
 
 /**
@@ -235,7 +235,7 @@ export function ReativacaoPage({ inicial = "" }: { inicial?: string }) {
                     )}
                   </div>
                   <p className="mt-1 break-all text-xs text-muted-foreground">
-                    ICCID {l.iccid}
+                    ICCID <LineHistory line={l} />
                     {l.imei ? ` · IMEI ${l.imei}` : ""}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -247,7 +247,7 @@ export function ReativacaoPage({ inicial = "" }: { inicial?: string }) {
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      cancelada em {formatLocalDate(l.cancellation_effective_at)}
+                      cancelada em {formatDateTimeBR(l.cancellation_effective_at)}
                     </span>
                     <span>
                       há {plural(l.dias_cancelado, "dia", "dias")}
@@ -255,6 +255,9 @@ export function ReativacaoPage({ inicial = "" }: { inicial?: string }) {
                     {l.pedido_feito && l.reactivation_requested_at && (
                       <span>Pedido em {formatDateTimeBR(l.reactivation_requested_at)}</span>
                     )}
+                  </p>
+                  <p className="mt-1 text-xs">
+                    Custo cadastrado {l.cost_cents == null ? "pendente" : reais(l.cost_cents)} · Mensalidade cadastrada {l.sale_cents ? reais(l.sale_cents) : "pendente"}
                   </p>
                   {l.pedido_feito && l.prazo_reativacao && (
                     <p className="mt-2 text-sm font-semibold">

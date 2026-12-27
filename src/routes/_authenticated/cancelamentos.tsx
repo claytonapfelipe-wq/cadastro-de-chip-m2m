@@ -1,6 +1,7 @@
 import { LineHistory } from "@/components/app/LineHistory";
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { reviewBatch, pendingCosts } from "@/lib/cancellation-review";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { useServerFn } from "@tanstack/react-start";
@@ -107,7 +108,7 @@ function Cancelamentos() {
   const [motivo, setMotivo] = useState("");
   const [outroMotivo, setOutroMotivo] = useState("");
   const motivoValido = Boolean(motivo) && (motivo !== "Outro motivo" || outroMotivo.trim().length > 0);
-  const [comEmail, setComEmail] = useState(true);
+  const [comEmail, setComEmail] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   // conferir o cancelamento sem sair desta aba (19/12/2026, pedido do dono)
   const [conferindo, setConferindo] = useState<EsperandoLinha | null>(null);
@@ -149,21 +150,21 @@ function Cancelamentos() {
 
   const linhas = cand.data ?? [];
   const operadoras = (sup.data?.carriers ?? []).filter((c: { active: boolean }) => c.active);
-  const fornecedorAtual = sup.data?.suppliers.find((s: { id: string }) => s.id === supplier);
-  const emailCancel = (fornecedorAtual as { cancellation_email?: string | null } | undefined)
-    ?.cancellation_email;
-
-  // Um pedido é de um fornecedor só: se já há marcação, trava o seletor.
-  const fornecedorMarcado = useMemo(() => {
-    const primeira = linhas.find((l) => marcados.has(l.id));
-    return primeira?.supplier_id ?? "";
-  }, [linhas, marcados]);
-
-  // linha com cliente/revendedor aparece na busca mas não pode ser cancelada
-  const disponiveis = linhas.filter((l) => l.available !== false);
+  const batch = reviewBatch(linhas, marcados);
+  const fornecedorMarcado = batch.supplier;
+  const fornecedorAtual = sup.data?.suppliers.find(s => s.id === fornecedorMarcado);
+  const emailCancel = fornecedorAtual?.cancellation_email;
+  const disponiveis = linhas.filter(l => l.available);
   const emUso = linhas.length - disponiveis.length;
-  const selecionadas = linhas.filter((l) => marcados.has(l.id));
-  const todasMarcadas = disponiveis.length > 0 && selecionadas.length === disponiveis.length;
+  const selecionadas = batch.selected;
+  const todasMarcadas = batch.valid && selecionadas.length === batch.eligible.length;
+  const valid = batch.valid && !cand.isFetching && !cand.isError;
+  const [dueOnly, setDueOnly] = useState(false);
+  const [filter, setFilter] = useState("");
+  const waiting = (esperando.data ?? []).filter(l =>
+    (!dueOnly || l.ja_podia_conferir) &&
+    [l.fornecedor,l.msisdn,l.iccid,l.operadora].some(v => v?.toLowerCase().includes(filter.trim().toLowerCase())));
+  const costs = pendingCosts(waiting);
 
   function alternar(id: string) {
     setMarcados((s) => {
@@ -174,27 +175,35 @@ function Cancelamentos() {
   }
 
   function marcarTodas() {
+    if (!batch.canSelectAll) return;
     if (todasMarcadas) setMarcados(new Set());
-    else setMarcados(new Set(disponiveis.map((l) => l.id)));
+    else setMarcados(new Set(batch.eligible.map((l) => l.id)));
   }
 
   const pedido = useMutation({
-    mutationFn: () =>
-      enviar({
+    retry: false,
+    mutationFn: async () => {
+      if (!valid || !motivoValido) throw new Error("Revise as linhas e o motivo antes de enviar.");
+      return enviar({
         data: {
-          chip_ids: [...marcados],
+          chip_ids: selecionadas.map(l => l.id),
           reason: motivo,
           custom_reason: motivo === "Outro motivo" ? outroMotivo.trim() : null,
           note: nota.trim() || null,
           send_email: comEmail && !!emailCancel,
         },
-      }),
+      });
+    },
     onSuccess: (r) => {
       toast.success(
         `${plural(r.linhas, "linha enviada", "linhas enviadas")} para cancelamento${
           r.email_status === "na_fila" ? " — e-mail colocado na fila de envio." : "."
         }`,
       );
+      if (r.linhas !== marcados.size)
+        toast.warning(`Foram registradas ${r.linhas} de ${marcados.size} linhas. Confira o pedido antes de tentar novamente.`);
+      if (comEmail && r.email_status !== "na_fila")
+        toast.warning("Pedido registrado sem envio de e-mail. Confira o histórico antes de contatar o fornecedor.");
       setMarcados(new Set());
       setNota("");
       setMotivo("");
@@ -334,7 +343,7 @@ function Cancelamentos() {
             </div>
             <div className="space-y-1.5">
               <Label>Operadora</Label>
-              <Select value={carrier || "todas"} onValueChange={(v) => setCarrier(v === "todas" ? "" : v)}>
+              <Select value={carrier || "todas"} onValueChange={(v) => { setMarcados(new Set()); setCarrier(v === "todas" ? "" : v); }}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -357,12 +366,21 @@ function Cancelamentos() {
                   className="pl-9"
                   placeholder="Digite parte do número"
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => { setMarcados(new Set()); setQ(e.target.value); }}
                 />
               </div>
             </div>
           </div>
 
+          {marcados.size > 0 && !batch.valid && !cand.isFetching && (
+            <p role="alert">A disponibilidade mudou. Limpe a seleção e revise as linhas.</p>
+          )}
+          {marcados.size > 0 && (
+            <Button variant="link" onClick={() => setMarcados(new Set())}>Limpar seleção</Button>
+          )}
+          {!batch.canSelectAll && disponiveis.length > 0 && (
+            <p className="text-sm">Para marcar todas, escolha um fornecedor e filtre até 500 linhas.</p>
+          )}
           {fornecedorMarcado && !supplier && (
             <Alert className="mt-3">
               <Truck className="h-4 w-4" />
@@ -391,13 +409,13 @@ function Cancelamentos() {
               )}
             </div>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={marcarTodas} disabled={!disponiveis.length}>
+              <Button size="sm" variant="outline" onClick={marcarTodas} disabled={!batch.canSelectAll}>
                 {todasMarcadas ? "Desmarcar todas" : "Marcar todas"}
               </Button>
               <Button
                 size="sm"
-                disabled={marcados.size === 0}
-                onClick={() => setConfirmar(true)}
+                disabled={!valid || pedido.isPending}
+                onClick={() => { setComEmail(false); setConfirmar(true); }}
               >
                 <Send className="mr-1.5 h-4 w-4" />
                 Cancelar {marcados.size > 0 ? plural(marcados.size, "selecionada", "selecionadas") : "nenhuma selecionada"}
@@ -419,7 +437,7 @@ function Cancelamentos() {
                   <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
                     <th className="w-10 p-2">
                       <Checkbox
-                        checked={todasMarcadas}
+                        checked={todasMarcadas} disabled={!batch.canSelectAll}
                         onCheckedChange={marcarTodas}
                         aria-label="Marcar todas"
                       />
@@ -436,7 +454,7 @@ function Cancelamentos() {
                     // em uso: aparece, mas não dá para marcar
                     const emUsoLinha = l.available === false;
                     const travada =
-                      emUsoLinha || (!!fornecedorMarcado && fornecedorMarcado !== l.supplier_id);
+                      emUsoLinha || (marcados.size >= 500 && !marcados.has(l.id)) || (!!fornecedorMarcado && fornecedorMarcado !== l.supplier_id);
                     return (
                       <tr
                         key={l.id}
@@ -602,13 +620,16 @@ function Cancelamentos() {
                               }
                             >
                               {l.status_label}
+                              {["cancelado","reativacao_solicitada"].includes(l.status) && (
+                                <Link className="block text-primary underline" to="/reativacao" search={{iccid:l.iccid}}>Ver reativação</Link>
+                              )}
                             </span>
                           </td>
                           <td className="whitespace-nowrap p-2 text-xs">
                             {l.status === "em_cancelamento" && l.conferir_em ? (
                               l.ja_podia_conferir ? (
                                 <span className="font-semibold text-amber-700 dark:text-amber-400">
-                                  já pode conferir
+                                  Já pode conferir {l.conferir_em && "desde " + formatDateTimeBR(l.conferir_em)}
                                 </span>
                               ) : (
                                 formatDateTimeBR(l.conferir_em)
@@ -642,11 +663,25 @@ function Cancelamentos() {
               <Badge variant="secondary">{esperando.data.length}</Badge>
             ) : null}
           </h2>
-          {esperando.isPending ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Input className="max-w-sm" aria-label="Filtrar conferências" placeholder="Fornecedor, operadora, linha ou ICCID" value={filter} onChange={e => setFilter(e.target.value)} />
+            <Button variant={dueOnly ? "default" : "outline"} aria-pressed={dueOnly} onClick={() => setDueOnly(!dueOnly)}>Só as que já posso conferir</Button>
+          </div>
+          {(esperando.data?.length ?? 0) >= 500 && <p className="text-xs">Filtro limitado às 500 linhas carregadas.</p>}
+          {!esperando.isError && waiting.length > 0 && (
+            <p className="mb-3 text-sm">
+              {plural(waiting.length,"linha")} · {costs.missing < waiting.length && <>
+                Custo conhecido {reais(costs.known)} · Custo conhecido das linhas já liberadas para conferência {reais(costs.due)}.
+              </>}
+              {" "}Valores de referência para conferir a fatura. {costs.missing > 0 && plural(costs.missing,"linha") + " sem custo disponível."}
+
+            </p>
+          )}
+          {esperando.isError ? <p>Conferências indisponíveis.</p> : esperando.isPending ? (
             <Skeleton className="h-24 rounded-lg" />
-          ) : !esperando.data?.length ? (
+          ) : !waiting.length ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              Nenhuma linha aguardando cancelamento.
+              Nenhuma linha para os filtros atuais.
             </p>
           ) : (
             <div className="max-h-[420px] overflow-auto">
@@ -656,13 +691,13 @@ function Cancelamentos() {
                     <th className="p-2">Linha</th>
                     <th className="p-2">ICCID</th>
                     <th className="p-2">Fornecedor</th>
-                    <th className="p-2">Pedido em</th>
+                    <th className="p-2">Pedido e custo</th>
                     <th className="p-2">Conferir em</th>
                     <th className="p-2 text-right">Cancelamento</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {esperando.data.map((l) => (
+                  {waiting.map((l) => (
                     <tr key={l.id} className="border-b last:border-0">
                       <td className="whitespace-nowrap p-2 font-medium tabular-nums">
                         {l.msisdn ?? "—"}
@@ -674,11 +709,12 @@ function Cancelamentos() {
                       </td>
                       <td className="whitespace-nowrap p-2 text-xs">
                         {l.sent_at ? formatDateTimeBR(l.sent_at) : "—"}
+                        <span className="block">{l.cost_cents == null ? "Custo pendente" : reais(l.cost_cents)}</span>
                       </td>
                       <td className="whitespace-nowrap p-2 text-xs">
                         {l.ja_podia_conferir ? (
                           <span className="font-semibold text-amber-700 dark:text-amber-400">
-                            já pode conferir
+                            Já pode conferir {l.conferir_em && "desde " + formatDateTimeBR(l.conferir_em)}
                           </span>
                         ) : l.conferir_em ? (
                           formatDateTimeBR(l.conferir_em)
@@ -746,19 +782,23 @@ function Cancelamentos() {
       )}
 
       {/* confirmação */}
-      <Dialog open={confirmar} onOpenChange={setConfirmar}>
-        <DialogContent className="max-w-md">
+      <Dialog open={confirmar} onOpenChange={open => {if (!pedido.isPending) setConfirmar(open)}}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto max-w-md">
           <DialogHeader>
             <DialogTitle>
               Cancelar {plural(marcados.size, "linha")} de {selecionadas[0]?.supplier_name ?? "—"}?
             </DialogTitle>
             <DialogDescription>
-              As linhas saem agora dos ativos e entram na conferência de 72 horas. O pedido fica
+              As linhas entram em cancelamento. Confira após 72 horas em dias úteis. O pedido fica
               registrado no seu nome.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            {!batch.valid && <p role="alert">A seleção mudou. Volte e revise as linhas.</p>}
+            <ul className="max-h-32 overflow-y-auto text-xs tabular-nums">
+              {selecionadas.map(l => <li key={l.id}>{l.msisdn || "Sem número"} · ICCID {l.iccid}</li>)}
+            </ul>
             {emailCancel ? (
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">
@@ -850,13 +890,13 @@ function Cancelamentos() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmar(false)}>
+            <Button variant="outline" disabled={pedido.isPending} onClick={() => setConfirmar(false)}>
               Voltar
             </Button>
             <Button
               variant="destructive"
               onClick={() => pedido.mutate()}
-              disabled={pedido.isPending || !motivoValido || marcados.size === 0}
+              disabled={pedido.isPending || !motivoValido || !valid}
             >
               {pedido.isPending
                 ? "Enviando…"
