@@ -6,7 +6,7 @@ import { chipRowSchema } from "@/lib/chip-rules";
 import { customerRow } from "@/lib/customer-rules";
 type DB = SupabaseClient<Database>;
 
-async function scan<T extends { id: string }>(
+export async function scan<T extends { id: string }>(
   read: (
     after: string | undefined,
   ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,

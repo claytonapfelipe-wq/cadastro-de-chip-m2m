@@ -36,6 +36,7 @@ const LABELS: Record<string, string> = {
   login: "Login",
   login_administrador: "Login de administrador",
   auditoria_consultada: "Auditoria consultada",
+  exportacao_preparada: "Exportação preparada",
   fornecedor_criado: "Fornecedor criado",
   fornecedor_editado: "Fornecedor editado",
   fornecedor_inativado: "Fornecedor inativado",
