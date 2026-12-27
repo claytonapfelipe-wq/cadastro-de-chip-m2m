@@ -1,3 +1,4 @@
+import { CompanyLookup } from "./CompanyLookup";
 import { customerIdentityFn } from "@/lib/api/customers.functions";
 import { saveFeedback } from "@/lib/save-feedback";
 import {
@@ -336,6 +337,21 @@ export function CustomerForm({
                         ? "CNPJ inválido"
                         : "CPF inválido"}
                   </p>
+                )}
+                {k === "document" && pj && validDocument(doc) && (
+                  <CompanyLookup
+                    key={doc}
+                    doc={doc}
+                    current={f}
+                    disabled={m.isPending}
+                    apply={(patch) => {
+                      lookup.current?.abort();
+                      setCepHint("");
+                      setF({ ...f, ...patch });
+                      setDirty(true);
+                      setOpen({ ...open, "Dados complementares": true, Endereço: true });
+                    }}
+                  />
                 )}
                 {k === "phone" &&
                   f.phone &&

@@ -206,3 +206,81 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+function companyForm() {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerForm initial={null} onClose={vi.fn()} onSaved={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  const input = screen.getByLabelText(/CPF/);
+  fireEvent.change(input, { target: { value: "52998224725" } });
+  expect(screen.queryByText("Consultar CNPJ")).toBeNull();
+  fireEvent.change(input, { target: { value: "04252011000110" } });
+}
+const companyData = {
+  cnpj: "04252011000110",
+  razao_social: "Empresa exemplo",
+  nome_fantasia: "Loja",
+  data_inicio_atividade: "2000-01-02",
+  cep: "83700000",
+  municipio: "Araucária",
+  uf: "PR",
+  descricao_tipo_de_logradouro: "RUA",
+  logradouro: "TESTE",
+  numero: "5",
+  descricao_situacao_cadastral: "ATIVA",
+};
+it("consulta o CNPJ sob demanda, preserva a razão social e aguarda o salvamento", async () => {
+  const lookup = vi.fn(async () => Response.json(companyData));
+  vi.stubGlobal("fetch", lookup);
+  try {
+    companyForm();
+    fireEvent.change(screen.getByLabelText(/Nome \/ razão/), { target: { value: "Nome mantido" } });
+    expect(lookup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Consultar CNPJ"));
+    await screen.findByText(/Situação cadastral · ATIVA/);
+    fireEvent.click(screen.getByText("Preencher campos vazios"));
+    expect(screen.getByDisplayValue("Nome mantido")).toBeTruthy();
+    for (const value of ["Loja", "2000-01-02", "83700-000", "RUA TESTE", "Araucária", "PR"])
+      expect(screen.getByDisplayValue(value)).toBeTruthy();
+    expect(api.saveCustomerFn).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("evita mesclar endereços e descarta a consulta ao trocar documento", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(companyData)),
+  );
+  try {
+    companyForm();
+    fireEvent.click(screen.getByText("Endereço"));
+    fireEvent.change(screen.getByLabelText("Cidade"), { target: { value: "Curitiba" } });
+    fireEvent.click(screen.getByText("Consultar CNPJ"));
+    await screen.findByText(/endereço consultado diverge/);
+    fireEvent.click(screen.getByText("Preencher campos vazios"));
+    expect((screen.getByLabelText("CEP") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByText("Consultar CNPJ"));
+    await screen.findByText(/endereço consultado diverge/);
+    fireEvent.change(screen.getByLabelText(/CPF/), { target: { value: "52998224725" } });
+    expect(screen.queryByText("Preencher campos vazios")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("mantém cadastro manual quando o serviço limita consultas", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 429 })),
+  );
+  try {
+    companyForm();
+    fireEvent.click(screen.getByText("Consultar CNPJ"));
+    await screen.findByText(/Limite de consultas/);
+    expect(screen.queryByText("Preencher campos vazios")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
