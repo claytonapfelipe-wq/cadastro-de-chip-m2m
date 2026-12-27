@@ -1,0 +1,85 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { requireActiveAdmin, AppError } from "./core.server";
+import { reviewRecords } from "@/lib/quality";
+import { chipRowSchema } from "@/lib/chip-rules";
+import { customerRow } from "@/lib/customer-rules";
+type DB = SupabaseClient<Database>;
+
+async function scan<T extends { id: string }>(
+  read: (
+    after: string | undefined,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await read(rows.at(-1)?.id);
+    if (error) throw new AppError(error.message);
+    if (!data?.length) return rows;
+    rows.push(...data);
+  }
+}
+
+export async function quality(db: DB, userId: string) {
+  await requireActiveAdmin(db, userId);
+  const [customers, lines, resellers] = await Promise.all([
+    scan((after) => {
+      const q = db
+        .from("customers")
+        .select("id,name,active,email,phone,document")
+        .order("id")
+        .limit(1000);
+      return after ? q.gt("id", after) : q;
+    }),
+    scan((after) => {
+      const q = db
+        .from("chips")
+        .select("id,msisdn,iccid,status,imei,vehicle_plate,client_id,reseller_id")
+        .order("id")
+        .limit(1000);
+      return after ? q.gt("id", after) : q;
+    }),
+    scan((after) => {
+      const q = db.from("resellers").select("id,name,active").order("id").limit(1000);
+      return after ? q.gt("id", after) : q;
+    }),
+  ]);
+  return {
+    customers: customers.length,
+    lines: lines.length,
+    results: reviewRecords(customers, lines, resellers),
+  };
+}
+
+export async function qualityItem(
+  db: DB,
+  userId: string,
+  item: { id: string; type: "chip" | "customer" },
+) {
+  await requireActiveAdmin(db, userId);
+  if (item.type === "customer") {
+    const [client, lines] = await Promise.all([
+      db.from("customers").select("*").eq("id", item.id).single(),
+      db.from("chips").select("id", { count: "exact", head: true }).eq("client_id", item.id),
+    ]);
+    if (client.error || lines.error) throw new AppError("Não foi possível consultar o cliente.");
+    return {
+      type: "customer" as const,
+      row: customerRow.parse({ ...client.data, chip_count: lines.count ?? 0 }),
+    };
+  }
+  const { data, error } = await db
+    .from("chips")
+    .select("*,carriers(name),suppliers(company_name)")
+    .eq("id", item.id)
+    .single();
+  if (error) throw new AppError("Não foi possível consultar a linha.");
+  return {
+    type: "chip" as const,
+    row: chipRowSchema.parse({
+      ...data,
+      carrier_name: data.carriers?.name ?? "",
+      supplier_name: data.suppliers?.company_name ?? "",
+    }),
+  };
+}

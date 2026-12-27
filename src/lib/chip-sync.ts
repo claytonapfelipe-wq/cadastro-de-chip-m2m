@@ -5,6 +5,7 @@ import type { QueryClient } from "@tanstack/react-query";
  */
 export const CHIP_SYNC_KEYS = [
   "customers",
+  "quality",
   "customer-identity",
   "customer-details",
   "customer-options",

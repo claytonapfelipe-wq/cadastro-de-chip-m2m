@@ -1,3 +1,4 @@
+import { QualityReview } from "@/components/app/QualityReview";
 import { Margins } from "@/components/app/Margins";
 import { CentralPendencias } from "@/components/app/CentralPendencias";
 import { FinancialLines } from "@/components/app/FinancialLines";
@@ -328,6 +329,7 @@ function Painel() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {d?.is_admin && <QualityReview />}
           <Button asChild size="sm" className="h-9 rounded-lg px-3.5">
             <Link to="/chips" search={chipFilterSchema.parse({}) as never}>
               <Plus className="mr-1.5 h-4 w-4" /> Novo chip

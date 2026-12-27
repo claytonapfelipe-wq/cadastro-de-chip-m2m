@@ -1,3 +1,4 @@
+import { QualityReview } from "@/components/app/QualityReview";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -55,6 +56,7 @@ function entityName(d: unknown): string | null {
 }
 
 function AuditoriaPage() {
+  const { me } = Route.useRouteContext();
   const fetchAudit = useServerFn(listAuditFn);
   const [page, setPage] = useState(0);
   const q = useQuery({
@@ -66,6 +68,7 @@ function AuditoriaPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Auditoria</h1>
+        {me.role === "administrador" && <QualityReview />}
         <p className="text-sm text-muted-foreground">
           Registros permanentes; não podem ser editados nem apagados. Horário de Brasília.
         </p>
