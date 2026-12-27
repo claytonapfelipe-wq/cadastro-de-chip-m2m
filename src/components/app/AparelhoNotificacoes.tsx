@@ -1,3 +1,4 @@
+import { notificationTTL } from "@/lib/notification-hours";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,6 +38,10 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
       await ativarNotificacoes();
       setEstado("ligado");
       qc.invalidateQueries({ queryKey: ["dispositivos"] });
+      if (!notificationTTL()) {
+        setTeste("Ativado. Testes disponíveis nos dias de expediente, das 9h às 18h.");
+        return;
+      }
       // Prova na hora: dispara um aviso de teste para os aparelhos autorizados da conta.
       setTeste("Enviando um aviso de teste para os aparelhos autorizados da conta…");
       try {

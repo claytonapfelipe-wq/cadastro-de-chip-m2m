@@ -1,3 +1,4 @@
+import { notificationTTL } from "@/lib/notification-hours";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,7 +98,7 @@ export function PainelAvisoTeste() {
         },
       }),
     onSuccess: (r) => {
-      const partes = [`Aviso enviado para ${plural(r.recebedores, "pessoa")}.`];
+      const partes = [`Aviso registrado para ${plural(r.recebedores, "pessoa")}.`];
       if (r.push) {
         partes.push(
           `Celular: ${r.push.enviados} de ${r.push.enviados + (r.push.falhas?.quantidade ?? 0)} aparelhos receberam.`,
@@ -117,6 +118,7 @@ export function PainelAvisoTeste() {
       qc.invalidateQueries({ queryKey: ["avisos-admin"] });
       qc.invalidateQueries({ queryKey: ["alerts-feed"] });
 
+      if (!notificationTTL()) return;
       // O administrador também é um dos que recebem: ele vê e ouve na hora,
       // do mesmo jeito que o colaborador. Assim dá para provar o caminho.
       if (canais.includes("web") || canais.includes("push")) {
@@ -148,7 +150,7 @@ export function PainelAvisoTeste() {
         </CardTitle>
         <CardDescription>
           Só o administrador vê. Serve para provar que o aviso chega: escolha quem recebe e por
-          onde, e dispare agora.
+          onde e envie. Fora do expediente, o aviso fica guardado para a próxima abertura.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -279,7 +281,7 @@ export function PainelAvisoTeste() {
           }
         >
           <Send className="mr-1.5 h-4 w-4" />
-          {m.isPending ? "Enviando…" : "Enviar aviso agora"}
+          {m.isPending ? "Enviando…" : "Enviar aviso"}
         </Button>
 
         {/* histórico */}

@@ -70,7 +70,7 @@ Deno.test("envio simulado respeita o destino e não devolve o token", async () =
     sent++;
     return Response.json({});
   };
-  const res = await handle(request(valid), env, mock);
+  const res = await handle(request(valid), env, mock, () => new Date("2026-12-28T12:00:00Z"));
   if (res.status !== 200 || sent !== 2 || (await res.text()).includes("privateDevice"))
     throw Error("entrega");
 });

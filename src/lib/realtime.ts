@@ -1,3 +1,4 @@
+import { notificationTTL } from "./notification-hours";
 /**
  * Avisos em tempo real no navegador e no PWA.
  *
@@ -75,6 +76,7 @@ export function liberarSom(): void {
 
 /** Toca dois toques curtos, no tom do sistema. Silencioso se o navegador barrar. */
 export function tocarAviso(): void {
+  if (!notificationTTL()) return;
   try {
     const ctx = contexto();
     if (!ctx) return;
@@ -107,6 +109,7 @@ async function avisarNoAparelho(titulo: string, corpo: string): Promise<void> {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
+      if (!notificationTTL()) return;
       await reg.showNotification(titulo, {
         body: corpo,
         icon: "/icon-192.png",
@@ -170,6 +173,7 @@ export function useAvisosEmTempoReal(): void {
             void qc.invalidateQueries({ queryKey: ["dashboard"] });
             atualizarIndicadoresDeChips(qc);
 
+            if (!notificationTTL()) return;
             // 2) balão na tela
             toast(titulo, {
               description: corpo,

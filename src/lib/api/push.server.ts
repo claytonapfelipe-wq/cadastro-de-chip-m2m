@@ -1,3 +1,4 @@
+import { notificationTTL } from "../notification-hours";
 import { fcmFailure } from "@/lib/fcm-error";
 /**
  * Disparo das notificações pelo Firebase Cloud Messaging.
@@ -144,6 +145,7 @@ export async function enviarFcm(
   dados: Record<string, string>,
   link: string,
 ): Promise<ResultadoUm[]> {
+  if (!notificationTTL()) throw new AppError("Notificações somente em dias úteis, das 9h às 18h.");
   const token = await tokenOAuth(cred);
   const url = `https://fcm.googleapis.com/v1/projects/${cred.project_id}/messages:send`;
 
@@ -154,12 +156,16 @@ export async function enviarFcm(
     const pedaco = tokens.slice(i, i + LOTE);
     const parciais = await Promise.all(
       pedaco.map(async (alvo): Promise<ResultadoUm> => {
+        const now = new Date();
+        const ttl = notificationTTL(now);
+        if (!ttl) return { ok: false, token: alvo, codigo: "FORA_DO_HORARIO" };
         const mensagem = {
           message: {
             token: alvo,
             notification: { title: titulo, body: corpo },
-            data: dados,
+            data: { ...dados, expiresAt: String(now.getTime()+ttl*1000) },
             webpush: {
+              headers: { TTL: String(ttl) },
               notification: {
                 icon: "/icon-192.png",
                 badge: "/icon-192.png",
@@ -236,6 +242,7 @@ export async function enviarParaTodos(
   dados: Record<string, string> = {},
   paraUsuario: string | null = null,
 ): Promise<ResultadoEnvio> {
+  if (!notificationTTL()) return { enviados: 0, removidos: 0, falhas: null };
   const { data, error } = await caller.rpc(
     "push_active_tokens" as never,
     (paraUsuario ? { p_user: paraUsuario } : {}) as never,
@@ -294,6 +301,7 @@ export async function enviarParaTodos(
 
 /** Envia um aviso de teste para os aparelhos do próprio usuário. */
 export async function enviarTeste(caller: DB, userId: string) {
+  if (!notificationTTL()) throw new AppError("Faça o teste em dia útil, das 9h às 18h.");
   const { data } = await caller.rpc("push_active_tokens" as never, {
     p_user: userId,
   } as never);
@@ -373,6 +381,10 @@ export async function enviarAvisoDeTeste(
     return { id: resultado.id, recebedores: resultado.recebedores, push: null };
   }
 
+  if (!notificationTTL()) {
+    return { id: resultado.id, recebedores: resultado.recebedores, push: null,
+      aviso_push: "Aviso guardado para o próximo expediente." };
+  }
   // Quantos dos escolhidos têm aparelho autorizado — para dizer a verdade.
   const { data: alvos } = await caller.rpc("notice_targets" as never);
   const lista = (alvos ?? []) as { id: string; aparelhos: number; nome: string }[];

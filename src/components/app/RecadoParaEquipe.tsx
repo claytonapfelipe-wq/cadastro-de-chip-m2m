@@ -1,3 +1,4 @@
+import { notificationTTL } from "@/lib/notification-hours";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ const CANAIS = [
   {
     id: "web" as const,
     label: "Sistema (web)",
-    desc: "Aviso no sino do topo, na hora",
+    desc: "Aviso no sino durante o expediente",
     Icon: Monitor,
   },
   {
@@ -78,7 +79,7 @@ export function RecadoParaEquipe() {
         },
       }),
     onSuccess: (r) => {
-      const partes = [`Mensagem enviada para ${plural(r.recebedores, "pessoa")}.`];
+      const partes = [`Mensagem registrada para ${plural(r.recebedores, "pessoa")}.`];
       if (r.push) {
         partes.push(
           `Celular: ${plural(r.push.enviados, "aparelho")} receberam${r.push.falhas ? `, ${r.push.falhas.quantidade} falharam` : ""}.`,
@@ -95,6 +96,9 @@ export function RecadoParaEquipe() {
       qc.invalidateQueries({ queryKey: ["avisos-admin"] });
       qc.invalidateQueries({ queryKey: ["alerts-feed"] });
 
+      setTitulo("");
+      setTexto("");
+      if (!notificationTTL()) return;
       liberarSom();
       tocarAviso();
       toast(titulo, {
@@ -102,9 +106,6 @@ export function RecadoParaEquipe() {
         duration: 9000,
         action: { label: "Ver", onClick: () => window.location.assign("/painel") },
       });
-
-      setTitulo("");
-      setTexto("");
     },
     onError: (e: Error) => setResultado(e.message),
   });

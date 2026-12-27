@@ -41,6 +41,7 @@ async function batch(expired: boolean, cleanupFails = false) {
     req,
     (k) => (k === "FIREBASE_SERVICE_ACCOUNT_B64" ? btoa('{"project_id":"test"}') : "mock"),
     send,
+    () => new Date("2026-12-28T12:00:00Z"),
   );
   expect(res.status).toBe(502);
   const body = await res.json();

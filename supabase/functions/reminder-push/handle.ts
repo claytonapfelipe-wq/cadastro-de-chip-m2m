@@ -1,10 +1,16 @@
+import { notificationTTL } from "../../../src/lib/notification-hours.ts";
 import { fcmFailure } from "../../../src/lib/fcm-error.ts";
 import { contaValida, jwtDaConta } from "../../../src/lib/fcm-token.ts";
 
 class DeliveryError extends Error {}
 type Job = { destination: string; device_token: string };
 const reply = (status: number, body: object = {}) => Response.json(body, { status });
-export async function handle(req: Request, env: (key: string) => string | undefined, send = fetch) {
+export async function handle(
+  req: Request,
+  env: (key: string) => string | undefined,
+  send = fetch,
+  clock = () => new Date(),
+) {
   if (req.method !== "POST") return reply(405);
   const body = await req.json().catch(() => null);
   if (
@@ -35,6 +41,7 @@ export async function handle(req: Request, env: (key: string) => string | undefi
     );
   try {
     if ((await rpc("consume_reminder_tick", { p_ticket: body.ticket })) !== true) return reply(403);
+    if (!notificationTTL(clock())) return reply(200, { adiados: true });
     const encoded = env("FIREBASE_SERVICE_ACCOUNT_B64") || (await rpc("firebase_service_account"));
     const account = JSON.parse(atob(encoded));
     if (!contaValida(account)) return reply(503);
@@ -48,6 +55,7 @@ export async function handle(req: Request, env: (key: string) => string | undefi
     );
     if (!auth.access_token) return reply(503);
     // Reservar apenas depois de confirmar a autenticação do Firebase.
+    if (!notificationTTL(clock())) return reply(200, { adiados: true });
     const jobs: Job[] = await rpc("claim_reminder_push");
     const expired = new Set<string>();
     const motivos: Record<string, number> = {};
@@ -60,8 +68,19 @@ export async function handle(req: Request, env: (key: string) => string | undefi
       await Promise.all(
         jobs.slice(i, i + 12).map(async (job) => {
           const path = job.destination;
-          if (path !== "/agenda" && path !== "/tarefas" && path !== "/reativacao") {
+          if (
+            path !== "/painel" &&
+            path !== "/agenda" &&
+            path !== "/tarefas" &&
+            path !== "/reativacao"
+          ) {
             fail("DESTINO_INVALIDO");
+            return;
+          }
+          const now = clock();
+          const ttl = notificationTTL(now);
+          if (!ttl) {
+            fail("FORA_DO_HORARIO");
             return;
           }
           try {
@@ -73,17 +92,23 @@ export async function handle(req: Request, env: (key: string) => string | undefi
               JSON.stringify({
                 message: {
                   token: job.device_token,
-                  data: { tipo: "reminder", url: path },
+                  data: {
+                    tipo: "reminder",
+                    url: path,
+                    expiresAt: String(now.getTime() + ttl * 1000),
+                  },
                   notification: {
                     title: path === "/reativacao" ? "Chip Carblock" : "CarBlock",
                     body:
-                      path === "/agenda"
-                        ? "Confira sua agenda."
-                        : path === "/reativacao"
-                          ? "Reativação pendente. Confira se a linha já está ativa."
-                          : "Confira suas tarefas da equipe.",
+                      path === "/painel"
+                        ? "Confira os avisos no sistema."
+                        : path === "/agenda"
+                          ? "Confira sua agenda."
+                          : path === "/reativacao"
+                            ? "Reativação pendente. Confira se a linha já está ativa."
+                            : "Confira suas tarefas da equipe.",
                   },
-                  webpush: { headers: { TTL: "300" } },
+                  webpush: { headers: { TTL: String(ttl) } },
                 },
               }),
             );

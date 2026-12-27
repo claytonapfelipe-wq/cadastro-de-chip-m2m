@@ -2,9 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { enviarFcm } from "@/lib/api/push.server";
 
 vi.mock("@/lib/fcm-token", () => ({ contaValida: () => true, jwtDaConta: async () => "test" }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it("mantém o destino interno do aviso sem passar uma URL relativa ao Firebase", async () => {
+  vi.useFakeTimers().setSystemTime(new Date("2026-12-28T12:00:00Z"));
   const send = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ access_token: "fake" }))

@@ -201,7 +201,7 @@ export function Agenda() {
           </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">Minha agenda</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Seus lembretes e rotinas. Só você vê. Os avisos aparecem no sininho do sistema no horário programado.
+            Seus lembretes são privados. Os avisos chegam de segunda a sexta, das 9h às 18h (Brasília), exceto feriados nacionais e 11 de fevereiro, aniversário de Araucária. Fora desse período, as pendências ficam para o próximo expediente.
           </p>
         </div>
         <Button onClick={() => novoLembrete(readDefaults(me.id))}>

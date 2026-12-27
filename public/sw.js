@@ -77,12 +77,13 @@ self.addEventListener("push", (event) => {
   }
   if (!payload) return;
   const data = payload.data || payload;
+  if (data.expiresAt && Date.now() >= Number(data.expiresAt)) return;
   const notice = payload.notification || data;
   const url = rotaInterna(data.url || payload.fcmOptions?.link);
   const privateReminder = data.tipo === "reminder";
   const title = privateReminder && url === "/reativacao" ? "Chip Carblock" : privateReminder ? "CarBlock" : notice.title || "CarBlock";
   const body = privateReminder
-    ? url === "/agenda"
+    ? url === "/painel" ? "Confira os avisos no sistema." : url === "/agenda"
       ? "Confira sua agenda."
       : url === "/reativacao" ? "Reativação pendente. Confira se a linha já está ativa." : "Confira suas tarefas da equipe."
     : notice.body || "Você tem um novo aviso.";

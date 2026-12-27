@@ -102,3 +102,11 @@ it("abre a agenda se a aba fechar durante o clique", async () => {
   await w.emit("notificationclick", { notification: { close: vi.fn(), data: { url: "/agenda" } } });
   expect(w.openWindow).toHaveBeenCalledWith("/agenda");
 });
+
+it("descarta um push expirado durante o período offline", async () => {
+  const w = worker();
+  await w.emit("push", {
+    data: { json: () => ({ data: { tipo: "reminder", url: "/agenda", expiresAt: "1" } }) },
+  });
+  expect(w.showNotification).not.toHaveBeenCalled();
+});
