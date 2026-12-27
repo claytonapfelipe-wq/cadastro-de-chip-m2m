@@ -72,6 +72,7 @@ export function ChipFormDialog({
   const [customerPage,setCustomerPage]=useState(0);
   const [selectedLabel,setSelectedLabel]=useState("");
   const changed=customer!==(initial?.client_id??"none");
+  const needsPrice = changed && customer !== "none";
   const current=useQuery({queryKey:["customer-identity",initial?.client_id],queryFn:()=>identity({data:{id:initial!.client_id!}}),enabled:!!initial?.client_id});
   const term = /^[0-9./ -]+$/.test(customerQ) ? normalizeDocument(customerQ) : customerQ.trim();
   const ready = useSearchReady(term);
@@ -375,11 +376,12 @@ export function ChipFormDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="chip-sale">Valor de venda (R$)</Label>
+                <Label htmlFor="chip-sale">Mensalidade (R$){needsPrice && " *"}</Label>
                 <Input
                   id="chip-sale"
                   type="number"
-                  min={0}
+                  min={needsPrice ? 0.01 : 0}
+                  required={needsPrice}
                   step="0.01"
                   placeholder="quanto o cliente paga"
                   value={f.sale_cents === null ? "" : f.sale_cents / 100}
@@ -393,8 +395,7 @@ export function ChipFormDialog({
                 />
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                Com estes dois valores o sistema mostra custo e lucro no painel. Podem ficar em
-                branco: ficam como "a informar".
+                O painel usa esses valores para calcular o lucro. Para vincular ou transferir o chip, informe uma mensalidade maior que zero.
               </p>
             </section>
 
@@ -432,7 +433,9 @@ export function ChipFormDialog({
                 <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
                 <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
               </div>}
-              {changed && <p className="text-sm text-muted-foreground">Salvar chip atualiza o vínculo de conferência. Você pode alterá-lo novamente a qualquer momento.</p>}
+              {changed && <p className="text-sm text-muted-foreground">{customer === "none"
+                ? "Ao salvar, o chip ficará sem cliente."
+                : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}
             </section>
             <DialogFooter>
               <Button

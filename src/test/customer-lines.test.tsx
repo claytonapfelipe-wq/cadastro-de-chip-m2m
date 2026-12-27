@@ -141,3 +141,22 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
     }),
   );
 });
+it("pagina destinos no estoque e volta à primeira página ao buscar CPF formatado", async () => {
+  api.customersFn.mockResolvedValue({ rows: [customer], pageSize: 25, total: 26 });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <StockAssignment chip={{ ...chip, client_id: null }} onSaved={vi.fn()} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Próxima"));
+  await waitFor(() => expect(api.customersFn).toHaveBeenCalledWith({
+    data: { q: "", page: 1, status: "ativos" },
+  }));
+  fireEvent.change(screen.getByLabelText("Buscar cliente de destino"), {
+    target: { value: "529.982.247-25" },
+  });
+  await waitFor(() => expect(api.customersFn).toHaveBeenCalledWith({
+    data: { q: "52998224725", page: 0, status: "ativos" },
+  }));
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+});

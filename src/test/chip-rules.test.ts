@@ -181,6 +181,16 @@ describe("aviso de IMEI já utilizado",()=>{
     supplier_id:"550e8400-e29b-41d4-a716-446655440001",
     msisdn:"", purchase_date:null,
   };
+  it("exige mensalidade para vincular ou transferir e permite estoque sem preço", () => {
+    for (const expected of [null, form.supplier_id]) {
+      const holder = { expected, customer: form.carrier_id };
+      for (const sale_cents of [undefined, null, 0]) {
+        expect(chipSaveSchema.safeParse({ form: { ...form, sale_cents }, holder }).success).toBe(false);
+      }
+      expect(chipSaveSchema.safeParse({ form: { ...form, sale_cents: 1 }, holder }).success).toBe(true);
+      expect(chipSaveSchema.safeParse({ form, holder: { expected, customer: null } }).success).toBe(true);
+    }
+  });
   it("confirmação de IMEI repetido é falsa por padrão",()=>{
     const parsed=chipSaveSchema.parse({form,duplicateIds:[]});
     expect(parsed.imeiConfirmed).toBe(false);

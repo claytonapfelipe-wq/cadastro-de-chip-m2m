@@ -16,6 +16,7 @@ import {
   assignmentSchema,
   canChangeChipHolder,
   normalizeLineSearch,
+  normalizeDocument,
   type Customer,
 } from "@/lib/customer-rules";
 import { formatLocalDate, CHIP_LABELS } from "@/lib/chip-rules";
@@ -432,11 +433,17 @@ export function AssignmentDialog({
   const [model, setModel] = useState(chip.vehicle_model ?? "");
   const [plate, setPlate] = useState(chip.vehicle_plate ?? "");
   const [error, setError] = useState("");
-  const ready = useSearchReady(q);
+  const [page, setPage] = useState(0);
+  const term = /^[0-9./ -]+$/.test(q) ? normalizeDocument(q) : q.trim();
+  const ready = useSearchReady(term);
+  function changePage(next: number) {
+    setId("");
+    setPage(next);
+  }
   const options = useQuery({
-    queryKey: ["customer-options", q, 0],
+    queryKey: ["customer-options", term, page],
     enabled: choose && ready,
-    queryFn: () => list({ data: { q, status: "ativos" } }),
+    queryFn: () => list({ data: { q: term, status: "ativos", page } }),
   });
 
   // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
@@ -527,6 +534,7 @@ export function AssignmentDialog({
         {choose && (
           <>
             {createCustomer?.((c) => {
+              setPage(0);
               setCreated(c);
               setId(c.id);
               setQ("");
@@ -535,8 +543,9 @@ export function AssignmentDialog({
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                setId("");
+                changePage(0);
               }}
+              maxLength={100}
               placeholder="Buscar cliente de destino"
               aria-label="Buscar cliente de destino"
             />
@@ -560,7 +569,19 @@ export function AssignmentDialog({
               </SelectContent>
             </Select>
             {options.isPending && <p role="status">Buscando clientes…</p>}
-            {q.trim() && options.data?.rows.every(c=>c.id===target?.id) && <p>Nenhum cliente ativo encontrado.</p>}
+            {options.data && options.data.total <= options.data.pageSize &&
+              options.data.rows.every(c => c.id === target?.id) && !(created && !q) &&
+              <p>Nenhum cliente ativo encontrado.</p>}
+            {(page > 0 || (options.data && options.data.total > options.data.pageSize)) && (
+              <div className="flex items-center justify-between gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={!page || m.isPending}
+                  onClick={() => changePage(page - 1)}>Anterior</Button>
+                <span className="text-sm">Página {page + 1}</span>
+                <Button type="button" variant="outline" size="sm"
+                  disabled={m.isPending || !options.data || (page + 1) * options.data.pageSize >= options.data.total}
+                  onClick={() => changePage(page + 1)}>Próxima</Button>
+              </div>
+            )}
             {options.error && <p role="alert">{options.error.message}</p>}
           </>
         )}

@@ -7,6 +7,7 @@ describe("sincronização entre chips, cancelamento e alertas", () => {
     atualizarIndicadoresDeChips({ invalidateQueries } as never);
     expect(invalidateQueries).toHaveBeenCalledTimes(CHIP_SYNC_KEYS.length);
     for (const key of [
+      "chip-finance", "chip-imei-check", "financial-lines", "stock-board",
       "dashboard-geral", "cancel-painel", "conferences",
       "linhas-em-cancelamento", "alerts-feed", "chips",
       "cancellation-attempts", "pedido-linhas"

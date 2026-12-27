@@ -190,7 +190,10 @@ function FornecedoresPage() {
       setForm(null);
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
       qc.invalidateQueries({ queryKey: ["chip-options"] });
-      qc.invalidateQueries({ queryKey: ["stock-summary"] });
+      qc.invalidateQueries({ queryKey: ["chips"] });
+      qc.invalidateQueries({ queryKey: ["stock-board"] });
+      qc.invalidateQueries({ queryKey: ["available-stock"] });
+      qc.invalidateQueries({ queryKey: ["financial-lines"] });
     },
     onError: (e) => {
       saveFeedback.error(e);
@@ -203,7 +206,10 @@ function FornecedoresPage() {
       toast.success(r.active ? "Fornecedor reativado." : "Fornecedor inativado.");
       qc.invalidateQueries({ queryKey: ["fornecedores"] });
       qc.invalidateQueries({ queryKey: ["chip-options"] });
-      qc.invalidateQueries({ queryKey: ["stock-summary"] });
+      qc.invalidateQueries({ queryKey: ["chips"] });
+      qc.invalidateQueries({ queryKey: ["stock-board"] });
+      qc.invalidateQueries({ queryKey: ["available-stock"] });
+      qc.invalidateQueries({ queryKey: ["financial-lines"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro."),
     onSettled: () => setConfirm(null),
