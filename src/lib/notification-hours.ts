@@ -16,17 +16,17 @@ export function notificationTTL(now = new Date()): number {
   const parts = Object.fromEntries(
     local.formatToParts(now).map(({ type, value }) => [type, value]),
   );
-  const day = `${parts.year}-${parts.month}-${parts.day}`;
+  const day = `${parts["year"]}-${parts["month"]}-${parts["day"]}`;
   const weekday = new Date(day).getUTCDay();
   if (
     weekday === 0 ||
     weekday === 6 ||
     day.endsWith("-02-11") ||
-    nationalHolidays(Number(parts.year)).has(day) ||
-    Number(parts.hour) < 9
+    nationalHolidays(Number(parts["year"])).has(day) ||
+    Number(parts["hour"]) < 9
   )
     return 0;
   const remaining =
-    (18 - Number(parts.hour)) * 3600 - Number(parts.minute) * 60 - Number(parts.second);
+    (18 - Number(parts["hour"])) * 3600 - Number(parts["minute"]) * 60 - Number(parts["second"]);
   return Math.max(0, Math.min(300, remaining - 1));
 }
