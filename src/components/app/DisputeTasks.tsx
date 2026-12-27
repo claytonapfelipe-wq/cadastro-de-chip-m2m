@@ -16,7 +16,9 @@ export function DisputeTasks() {
   });
   const [focus, setFocus] = useState<{ id: string; current: import("@/lib/disputes").Snapshot }>();
   const [expanded, setExpanded] = useState(false);
-  const pending = history.data?.cases.filter((c) => !c.current.closed) ?? [];
+  const [mine, setMine] = useState(false);
+  const open = history.data?.cases.filter((c) => !c.current.closed) ?? [];
+  const pending = mine ? open.filter((c) => c.current.owner?.id === history.data?.viewer) : open;
   const today = todayBR();
   if (history.isError)
     return (
@@ -24,13 +26,25 @@ export function DisputeTasks() {
         Recarregar prazos de contestações
       </Button>
     );
-  if (!pending.length && !focus) return null;
+  if (!open.length && !focus) return null;
   return (
     <section className="rounded-xl border bg-card p-4" aria-label="Contestações pendentes">
       <h2 className="font-semibold">Acompanhar contestações ({pending.length})</h2>
       <p className="text-xs text-muted-foreground">
         Agenda compartilhada entre administradores. Os prazos acompanham a última tratativa.
       </p>
+      <label className="text-sm">
+        <input
+          type="checkbox"
+          checked={mine}
+          onChange={(e) => {
+            setMine(e.target.checked);
+            setExpanded(false);
+          }}
+        />{" "}
+        Minhas contestações
+      </label>
+      {!pending.length && <p>Nenhuma contestação sob sua responsabilidade.</p>}
       {pending.slice(0, expanded ? pending.length : 5).map(({ id, current: d }) => (
         <div
           key={id}
@@ -41,7 +55,8 @@ export function DisputeTasks() {
               {deadlineLabel(d.due, today)} · {formatLocalDate(d.due)}
             </strong>
             <p>
-              {d.reference} · {d.month} · Última tratativa por {d.actor}
+              {d.reference} · {d.month} · Responsável {d.owner?.name ?? "sem atribuição"} · Última
+              tratativa por {d.actor}
             </p>
           </div>
           <Button size="sm" variant="outline" onClick={() => setFocus({ id, current: d })}>

@@ -158,6 +158,7 @@ export function DisputeDialog({
                     refund,
                     note,
                     due,
+                    ...(text("owner") ? { ownerId: text("owner") } : {}),
                     close: form.has("close"),
                   });
                 } else {
@@ -172,6 +173,7 @@ export function DisputeDialog({
                     reference,
                     note,
                     due,
+                    ...(text("owner") ? { ownerId: text("owner") } : {}),
                   });
                 }
               } catch (e) {
@@ -228,6 +230,24 @@ export function DisputeDialog({
                   </label>
                 </>
               )}
+              <label>
+                Responsável pelo acompanhamento
+                <select
+                  name="owner"
+                  className="block h-10 w-full rounded-md border bg-background px-2"
+                  defaultValue={current?.owner?.id ?? ""}
+                  required={!!current?.owner}
+                >
+                  <option value="">
+                    {current?.owner ? "Escolha um administrador ativo" : "Eu assumo"}
+                  </option>
+                  {history.data?.owners?.map((o) => (
+                    <option value={o.id} key={o.id}>
+                      {o.full_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label>
                 Prazo de resposta
                 <Input name="due" type="date" required defaultValue={current?.due} />
@@ -392,6 +412,7 @@ export function DisputeDialog({
                       : "Pendente " + formatMoney(d.amount - d.credit - d.refund)}
                   </p>
                   <p className={!d.closed && d.due < todayBR() ? "text-destructive" : ""}>
+                    Responsável · {d.owner?.name ?? "Sem atribuição"} ·{" "}
                     {d.closed ? "Prazo" : deadlineLabel(d.due, todayBR())} ·{" "}
                     {formatLocalDate(d.due)} · Última tratativa por {d.actor}
                   </p>
@@ -401,7 +422,8 @@ export function DisputeDialog({
                     </summary>
                     {events.map(({ at, event: e }) => (
                       <p key={e.revision} className="border-t py-2">
-                        {formatDateTimeBR(at)} · {e.actor} · {e.note} · Prazo{" "}
+                        {formatDateTimeBR(at)} · {e.actor} · Responsável{" "}
+                        {e.owner?.name ?? "sem atribuição"} · {e.note} · Prazo{" "}
                         {formatLocalDate(e.due)} · Créditos acumulados {formatMoney(e.credit)} ·
                         Reembolsos acumulados {formatMoney(e.refund)}
                         {e.closed ? " · Encerrada" : ""}

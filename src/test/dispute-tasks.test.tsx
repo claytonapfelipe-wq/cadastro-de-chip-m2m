@@ -5,6 +5,7 @@ import { DisputeTasks } from "@/components/app/DisputeTasks";
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/api/disputes.functions", () => ({
   disputeHistoryFn: async () => ({
+    viewer: "admin",
     cases: [false, true].map((closed) => ({
       id: String(closed),
       current: {
@@ -35,6 +36,9 @@ it("mostra somente contestações abertas e abre a tratativa selecionada", async
   );
   await screen.findByText(/Aberta123/);
   expect(screen.queryByText(/Encerrada123/)).toBeNull();
+  fireEvent.click(screen.getByLabelText("Minhas contestações"));
+  expect(screen.queryByText(/Aberta123/)).toBeNull();
+  fireEvent.click(screen.getByLabelText("Minhas contestações"));
   fireEvent.click(screen.getByText("Registrar tratativa"));
   await screen.findByText(/Saldo.*11,00/);
   expect(screen.getByDisplayValue("2026-02-01")).toBeTruthy();

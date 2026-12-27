@@ -57,13 +57,18 @@ it("usa o responsável autenticado e consolida somente o último saldo", async (
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("is_active_admin")) return Response.json(allowed);
-    if (url.pathname.endsWith("profiles")) return Response.json({ full_name: "Ana" });
+    if (url.pathname.endsWith("user_roles")) return Response.json([{ user_id: id }]);
+    if (url.pathname.endsWith("profiles"))
+      return Response.json(
+        url.searchParams.has("active") ? [{ id, full_name: "Ana" }] : { full_name: "Ana" },
+      );
     if (init?.method === "POST") {
       const body = JSON.parse(String(init.body));
       expect(body.actor_id).toBe(id);
       expect(body.after_data).toMatchObject({
         supplier: id,
         actor: "Ana",
+        owner: { id, name: "Ana" },
         revision: 1,
         month: "2026-02",
       });
@@ -101,9 +106,43 @@ it("usa o responsável autenticado e consolida somente o último saldo", async (
   expect(fetch).toHaveBeenCalledTimes(2);
   allowed = true;
   await saveDispute(db, db, id, opening);
+  expect(changeSchema.safeParse({ ...opening, ownerId: "admin" }).success).toBe(false);
   const history = await disputeHistory(db, db, id);
   expect(history.reviews).toHaveLength(1);
   expect(history.cases).toHaveLength(1);
   expect(history.cases[0]?.current.actor).toBe("Bia");
   expect(history.cases[0]?.history).toHaveLength(2);
+});
+it("atribui a outro administrador ativo sem trocar o autor e rejeita o inativo", async () => {
+  const target = "8cce52f8-411c-48d8-841a-d135a545d13d";
+  let active = false;
+  const writes: unknown[] = [];
+  const db = createClient<Database>("https://example.test", "test", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("is_active_admin"))
+          return Response.json(JSON.parse(String(init?.body))._user_id === id || active);
+        if (url.pathname.endsWith("profiles"))
+          return Response.json({
+            full_name: url.searchParams.get("id") === "eq." + id ? "Ana" : "Bia",
+          });
+        if (init?.method === "POST") {
+          writes.push(JSON.parse(String(init.body)));
+          return new Response(null, { status: 201 });
+        }
+        return Response.json({ after_data: initial });
+      },
+    },
+  });
+  const change = { ...update, ownerId: target };
+  await expect(saveDispute(db, db, id, change)).rejects.toThrow(/administrador ativo/);
+  expect(writes).toHaveLength(0);
+  active = true;
+  await saveDispute(db, db, id, change);
+  expect(writes[0]).toMatchObject({
+    actor_id: id,
+    after_data: { actor: "Ana", owner: { id: target, name: "Bia" }, revision: 2 },
+  });
 });

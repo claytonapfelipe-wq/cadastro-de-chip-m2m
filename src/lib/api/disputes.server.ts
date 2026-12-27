@@ -15,6 +15,18 @@ const reviewSchema = z.object({
 });
 export async function disputeHistory(db: DB, admin: DB, user: string) {
   await requireActiveAdmin(db, user);
+  const roles = await admin.from("user_roles").select("user_id").eq("role", "administrador");
+  if (roles.error) throw new AppError("Falha ao carregar administradores.");
+  const owners = await admin
+    .from("profiles")
+    .select("id,full_name")
+    .eq("active", true)
+    .in(
+      "id",
+      roles.data.map((r) => r.user_id),
+    )
+    .order("full_name");
+  if (owners.error) throw new AppError("Falha ao carregar responsáveis.");
   const reviews = [];
   const cases = new Map<
     string,
@@ -52,6 +64,8 @@ export async function disputeHistory(db: DB, admin: DB, user: string) {
     }
   }
   return {
+    viewer: user,
+    owners: owners.data,
     reviews: reviews.reverse(),
     cases: [...cases.values()].sort(
       (a, b) =>
@@ -97,15 +111,27 @@ export async function saveDispute(db: DB, admin: DB, user: string, raw: Change) 
       .single();
     next = advance(snapshot.parse(data?.after_data), change, actor);
   }
-  const { error } = await admin
-    .from("audit_log")
-    .insert({
-      actor_id: user,
-      entity_type: "contestacao_fatura",
-      entity_id: id,
-      action: change.kind === "open" ? "contestacao_aberta" : "contestacao_atualizada",
-      after_data: next,
-    });
+  const ownerId = change.ownerId ?? next.owner?.id ?? user;
+  if (ownerId === user) next.owner = { id: user, name: actor };
+  else {
+    const access = await admin.rpc("is_active_admin", { _user_id: ownerId });
+    if (access.error || access.data !== true) throw new AppError("Escolha um administrador ativo.");
+    const target = await admin
+      .from("profiles")
+      .select("full_name")
+      .eq("id", ownerId)
+      .eq("active", true)
+      .single();
+    if (!target.data) throw new AppError("Responsável indisponível.");
+    next.owner = { id: ownerId, name: target.data.full_name };
+  }
+  const { error } = await admin.from("audit_log").insert({
+    actor_id: user,
+    entity_type: "contestacao_fatura",
+    entity_id: id,
+    action: change.kind === "open" ? "contestacao_aberta" : "contestacao_atualizada",
+    after_data: next,
+  });
   if (error)
     throw new AppError(
       error.code === "23505"

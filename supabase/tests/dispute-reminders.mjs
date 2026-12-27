@@ -41,5 +41,25 @@ await db.exec(
   "insert into audit_log(entity_id,after_data) select entity_id,after_data from audit_log where id=1",
 );
 assert.equal(await dispatch(), 0);
+await db.exec(readFileSync("supabase/migrations/20261227070000_dispute_owner.sql", "utf8"));
+await db.exec(`
+truncate audit_log,dispute_notice_receipts,realtime_pings;
+create or replace function is_active_admin(uuid) returns boolean language sql as $$select exists(select from public.profiles where id=$1 and active and admin)$$;
+insert into audit_log(entity_id,after_data)
+select gen_random_uuid(), jsonb_build_object('due',(now() at time zone 'America/Sao_Paulo')::date,'closed',false,'owner',jsonb_build_object('id',id)) from profiles where admin and active;
+insert into profiles(active,admin) values(true,true);
+`);
+assert.equal(await dispatch(), 1);
+assert.equal(
+  await count(
+    "select count(*)::int n from realtime_pings p join audit_log a on (a.after_data->'owner'->>'id')::uuid=p.target_user",
+  ),
+  1,
+);
+await db.exec(
+  "update profiles set active=false where id in (select target_user from realtime_pings)",
+);
+assert.equal(await dispatch(), 1);
+assert.equal(await dispatch(), 0);
 await db.close();
 console.log("Avisos de contestação validados.");

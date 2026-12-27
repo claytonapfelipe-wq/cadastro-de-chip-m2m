@@ -1,6 +1,7 @@
 import { z } from "zod";
 const amount = z.number().int().min(0).max(100000000);
 const fields = z.object({
+  ownerId: z.string().uuid().optional(),
   note: z.string().trim().min(1, "Informe a tratativa.").max(500),
   due: z.string().date(),
 });
@@ -34,6 +35,7 @@ export const snapshot = z.object({
   due: z.string().date(),
   note: z.string(),
   actor: z.string(),
+  owner: z.object({ id: z.string().uuid(), name: z.string() }).optional(),
 });
 export type Snapshot = z.infer<typeof snapshot>;
 export function advance(
