@@ -158,3 +158,22 @@ it("detecta permissão liberada mesmo sem evento de foco", async () => {
   await screen.findByText("Painel privado", {}, {timeout: 3000});
   expect(permission.requestPermission).not.toHaveBeenCalled();
 });
+
+it("abre o preview sem registrar aparelho ou alterar preferências mesmo após recuperar o foco", async () => {
+  const preview = await import("@/lib/notification-preview");
+  const check = vi.spyOn(preview, "notificationPreview").mockReturnValue(true);
+  try {
+    permission.permission = "denied";
+    render(view());
+    await screen.findByText("Modo de visualização.");
+    fireEvent.focus(window);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.getByText("Painel privado")).toBeTruthy();
+    expect(screen.queryByText("Notificações obrigatórias")).toBeNull();
+    expect(permission.requestPermission).not.toHaveBeenCalled();
+    expect(ativarNotificacoes).not.toHaveBeenCalled();
+    expect(syncReminders).not.toHaveBeenCalled();
+  } finally {
+    check.mockRestore();
+  }
+});

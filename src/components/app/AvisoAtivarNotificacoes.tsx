@@ -1,10 +1,11 @@
+import { notificationPreview } from "@/lib/notification-preview";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BellRing, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ativarNotificacoes, suportaNotificacao, tokenGuardado } from "@/lib/notifications";
 import { syncReminders } from "@/lib/reminder-sync";
 
-type State = "checking" | "prompt" | "ready" | "activate" | "denied" | "unsupported" | "install" | "failed";
+type State = "preview" | "checking" | "prompt" | "ready" | "activate" | "denied" | "unsupported" | "install" | "failed";
 
 function requirement(): State {
   const apple =
@@ -142,6 +143,11 @@ export function AvisoAtivarNotificacoes({
   }, [state, verify]);
 
   useEffect(() => {
+    // Só após a hidratação. Não registra aparelhos nem altera preferências no preview.
+    if (notificationPreview()) {
+      setState("preview");
+      return;
+    }
     let disposed = false;
     let permission: PermissionStatus | undefined;
     const check = () => {
@@ -178,6 +184,17 @@ export function AvisoAtivarNotificacoes({
     };
   }, [verify]);
 
+  if (state === "preview") {
+    return (
+      <>
+        <div role="status" className="border-b bg-muted px-4 py-2 text-center text-xs text-muted-foreground">
+          <strong>Modo de visualização.</strong> Notificações do aparelho dispensadas.
+          {" "}Alterações nos cadastros afetam dados reais.
+        </div>
+        {children}
+      </>
+    );
+  }
   if (state === "ready") return <>{children}</>;
   return (
     <main className="grid min-h-dvh place-items-center bg-background p-5">
