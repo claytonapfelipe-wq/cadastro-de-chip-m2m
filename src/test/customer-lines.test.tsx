@@ -190,6 +190,13 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
     fireEvent.click(screen.getByText("Endereço"));
     fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "83700000" } });
     await screen.findByDisplayValue("Araucária");
+    fireEvent.click(screen.getByRole("button", { name: /Endereço.*Fechar/ }));
+    expect(screen.queryByLabelText("CEP")).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: /Endereço.*Araucária.*Ver dados/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
     fireEvent.click(screen.getByText("Salvar e vincular chip"));
     await screen.findByText("Linhas vinculadas a este cliente");
     expect(api.saveCustomerFn).toHaveBeenCalledWith({

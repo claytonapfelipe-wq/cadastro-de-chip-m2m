@@ -19,7 +19,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { saveCustomerFn, customerDetailsFn } from "@/lib/api/customers.functions";
 import { customerSchema, type Customer } from "@/lib/customer-rules";
 import { useEdicao } from "@/lib/use-edicao";
-import { Users } from "lucide-react";
+import { Users, ChevronDown, MapPin, ContactRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -113,22 +113,47 @@ export function CustomerForm({
     }
   }
   function section(title: string, group: Partial<typeof labels>) {
+    const expanded = !!open[title];
+    const location = group === address;
+    const Icon = location ? MapPin : ContactRound;
+    const fields = (Object.keys(group) as ProfileKey[]).filter(
+      (k) => pj || (k !== "nome_fantasia" && k !== "responsavel"),
+    );
+    const count = fields.filter((k) => f[k].trim()).length;
+    const city = [f.cidade, f.uf].filter(Boolean).join(" / ");
+    const summary = location
+      ? [f.logradouro, f.numero, f.bairro, city, f.cep].filter(Boolean).join(" · ")
+      : [pj && f.nome_fantasia, f.codigo_externo && "Código " + f.codigo_externo]
+          .filter(Boolean)
+          .join(" · ");
     return (
-      <div className="rounded-lg border">
-        <Button
-          variant="ghost"
+      <div className="overflow-hidden rounded-xl border border-primary/30">
+        <button
           type="button"
-          className="w-full justify-between"
-          aria-expanded={!!open[title]}
-          onClick={() => setOpen({ ...open, [title]: !open[title] })}
+          className="flex w-full items-center gap-2 bg-primary/5 p-3 text-left transition-colors hover:bg-primary/10 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary sm:gap-3"
+          aria-expanded={expanded}
+          onClick={() => setOpen({ ...open, [title]: !expanded })}
         >
-          {title}
-          <span>{open[title] ? "−" : "+"}</span>
-        </Button>
+          <Icon aria-hidden className="hidden size-5 shrink-0 text-primary sm:block" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{title}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {summary ||
+                (count
+                  ? count + " de " + fields.length + " campos preenchidos"
+                  : location
+                    ? "CEP, rua, bairro e cidade"
+                    : "Documentos, contatos e observações")}
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">
+            {expanded ? "Fechar" : count ? "Ver dados" : "Preencher"}
+            <ChevronDown aria-hidden className={expanded ? "size-4 rotate-180" : "size-4"} />
+          </span>
+        </button>
         {open[title] && (
           <div className="grid gap-3 p-3 sm:grid-cols-2">
-            {(Object.keys(group) as ProfileKey[]).map((k) => {
-              if (!pj && (k === "nome_fantasia" || k === "responsavel")) return null;
+            {fields.map((k) => {
               const label =
                 pj && k === "rg_ie"
                   ? "Inscrição Estadual"
