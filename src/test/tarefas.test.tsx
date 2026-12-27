@@ -152,3 +152,40 @@ it("administrador revisa a pessoa antes de atribuir", async () => {
     data:{id:tarefa().id, target:"destino", expected:null}
   }));
 });
+
+it("mantém o vencimento escolhido e aguarda confirmação para atribuir",async()=>{
+ mocks.assign.mockClear();
+ mocks.myTasks.mockResolvedValue({ rows:[], counts:{},is_admin:true });
+ mocks.save.mockResolvedValue(tarefa().id);
+ montar(<Tarefas/>);
+ fireEvent.click(await screen.findByText("Nova tarefa"));
+ fireEvent.change(screen.getByLabelText("Tarefa"),{target:{value:"Checar cadastro"}});
+ fireEvent.change(screen.getByLabelText("Vencimento"),{target:{value:"2027-03-15"}});
+ fireEvent.click(screen.getByText("Criar e atribuir"));
+ fireEvent.click(await screen.findByText("Usar sugestão"));
+ expect(mocks.save).toHaveBeenCalledWith({data:expect.objectContaining({due_date:"2027-03-15",title:"Checar cadastro"})});
+ expect(mocks.assign).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByText("Confirmar atribuição"));
+ await waitFor(()=>expect(mocks.assign).toHaveBeenCalledWith({data:{id:tarefa().id,target:"destino",expected:null}}));
+});
+it("destaca só as prioritárias sem responsável e permite voltar ao quadro",async()=>{
+ mocks.myTasks.mockResolvedValue({rows:[tarefa({title:"Livre"}),tarefa({id:"b",title:"Já atribuída",claimed_by:"abc"})],counts:{},gerenciais:[tarefa().id,"b"],is_admin:true});
+ montar(<Tarefas/>);
+ fireEvent.click(await screen.findByText("Revisar distribuição"));
+ expect(screen.getByText("Livre")).toBeTruthy();
+ expect(screen.queryByText("Já atribuída")).toBeNull();
+ fireEvent.click(screen.getByText("Limpar filtros"));
+ expect(screen.getByText("Já atribuída")).toBeTruthy();
+});
+
+it("abre as pendências de uma pessoa pela tabela da equipe",async()=>{
+ mocks.myTasks.mockResolvedValue({rows:[tarefa({title:"Revisar linha",claimed_by:"a",claimed_name:"Ana"}),tarefa({id:"b",title:"Outra tarefa"})],counts:{},is_admin:true});
+ montar(<Tarefas/>);
+ const summary=await screen.findByText("Produtividade da equipe");
+ fireEvent.click(summary);
+ fireEvent.click(await screen.findByRole("button",{name:"Ana · Em aberto · 1"}));
+ expect(screen.getByText("Revisar linha")).toBeTruthy();
+ expect(screen.queryByText("Outra tarefa")).toBeNull();
+ fireEvent.click(screen.getByText("Limpar seleção"));
+ expect(screen.getByText("Outra tarefa")).toBeTruthy();
+});
