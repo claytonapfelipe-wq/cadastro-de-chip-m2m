@@ -124,7 +124,7 @@ function AuthPage() {
         setError(
           result.blocked
             ? "Este navegador está bloqueado para esta conta. Procure o administrador."
-            : "Pedido enviado. Aguarde a aprovação em Segurança e entre novamente neste mesmo navegador. Se você criou o PIN agora, use-o na próxima entrada.",
+            : "Acesso pendente. Entre novamente com sua senha e PIN.",
         );
         return;
       }
@@ -344,7 +344,7 @@ function AuthPage() {
                                   ? "Este será seu primeiro navegador administrativo. Use um perfil privado e guarde sua chave de recuperação."
                                   : device.autoAdmin
                                     ? "Confirme seu PIN de administrador para entrar e registrar este navegador."
-                                    : "Após confirmar seu PIN, o administrador precisará autorizar este navegador."}
+                                    : "Ao confirmar seu PIN, você entra e registra este navegador na sua conta."}
                               </p>
                               <Label htmlFor="device-label">Nome do dispositivo (opcional)</Label>
                               <Input
@@ -392,11 +392,9 @@ function AuthPage() {
                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {step === "password"
                       ? "Entrar"
-                      : device?.agent && !device.known && !device.bootstrap && !device.autoAdmin
-                        ? "Solicitar autorização"
-                        : step === "create"
-                          ? "Salvar PIN e continuar"
-                          : "Confirmar acesso"}
+                      : step === "create"
+                        ? "Salvar PIN e continuar"
+                        : "Confirmar acesso"}
                   </Button>
                 </form>
               )}

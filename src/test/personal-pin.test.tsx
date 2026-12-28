@@ -116,8 +116,9 @@ it.each([true, false])(
     type(/Nome do dispositivo/, "Notebook de teste");
     type(/PIN pessoal/, "047821");
     mock.login.mockResolvedValueOnce({ step: "denied", blocked });
-    fireEvent.click(screen.getByText("Solicitar autorização"));
-    await screen.findByText(blocked ? /navegador está bloqueado/ : /Pedido enviado/);
+    expect(screen.queryByText("Solicitar autorização")).toBeNull();
+    fireEvent.click(screen.getByText("Confirmar acesso"));
+    await screen.findByText(blocked ? /navegador está bloqueado/ : /Acesso pendente/);
     expect(mock.session).not.toHaveBeenCalled();
     expect(mock.navigate).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/^Senha$/)).toHaveValue("");

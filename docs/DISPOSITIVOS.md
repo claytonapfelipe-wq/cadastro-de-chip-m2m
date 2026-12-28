@@ -2,7 +2,7 @@
 
 Antes da estreia, troque as senhas compartilhadas e desative a sincronização de senhas entre funcionários. Publique a versão atualizada e faça o primeiro acesso administrativo no navegador pessoal, no endereço oficial. A prévia usa o mesmo banco. O primeiro navegador do administrador é autorizado no cadastro inicial do PIN. Guarde a chave de recuperação offline.
 
-Cada conta exige senha e PIN. Em Configurações → Segurança, confirme diretamente com o funcionário antes de autorizar um pedido. A autorização identifica o perfil do navegador por cookie. Em outro perfil ou aparelho, administradores com PIN já cadastrado entram com senha e PIN sem aprovação adicional. Colaboradores precisam de aprovação em cada novo navegador. O bloqueio é do perfil identificado pelo cookie. Limpar cookies cria outra identidade de navegador. Em caso de suspeita de acesso indevido, troque também senha e PIN. IP e localização dependem da hospedagem e não provam identidade.
+Cada conta exige senha e PIN. Administradores e colaboradores registram novos navegadores automaticamente ao entrar com senha e PIN. Pedidos antigos pendentes são liberados no próximo login válido. No primeiro acesso ou após redefinição, o usuário cria o PIN. Proteja a senha individual antes dessa etapa. O bloqueio é do perfil identificado pelo cookie. Limpar cookies cria outra identidade de navegador. Em caso de suspeita de acesso indevido, troque também senha e PIN. IP e localização dependem da hospedagem e não provam identidade.
 
 Encerrar sessão permite novo login. Bloqueie o dispositivo em caso de perda. Sem outro navegador autorizado, a recuperação administrativa com a chave bloqueia os anteriores. Consulte também PIN-PESSOAL.md.
 

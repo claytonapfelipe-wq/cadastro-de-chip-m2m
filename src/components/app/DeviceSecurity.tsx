@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   request: "Solicitação de autorização",
   pending: "Entrada pendente",
   login: "Entrada autorizada",
+  team_browser: "Navegador registrado com PIN do colaborador",
   admin_browser: "Navegador autorizado com PIN administrativo",
   first_admin: "Primeiro navegador administrativo",
   allow: "Autorizado",
@@ -62,7 +63,7 @@ export function DevicePresence({ id }: { id: string }) {
       role="status"
     >
       <ShieldCheck className="size-4" />
-      {n === 1 ? "1 dispositivo aguarda autorização" : n + " dispositivos aguardam autorização"} ·
+      {n === 1 ? "1 dispositivo aguarda novo login" : n + " dispositivos aguardam novo login"} ·
       Revisar
     </a>
   );
@@ -115,7 +116,7 @@ export function DeviceSecurity() {
                   : op === "disconnect"
                     ? "O navegador continuará autorizado a entrar novamente."
                     : op === "remove"
-                      ? "Será preciso solicitar nova autorização."
+                      ? "O próximo login válido registrará o navegador novamente."
                       : "O acesso e as sessões deste navegador serão bloqueados."),
             )
           )
@@ -131,8 +132,8 @@ export function DeviceSecurity() {
       <div className="rounded-xl border bg-card p-4">
         <h2 className="font-semibold">Dispositivos por colaborador</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Confira a solicitação com a pessoa antes de aprovar. O IP e a localização aproximada podem
-          mudar. A autorização vale apenas para este navegador e perfil.
+          Cada pessoa registra o navegador ao entrar com senha e PIN. O bloqueio vale para o perfil
+          identificado pelo cookie.
         </p>
         <p className="mt-2 text-sm">
           {devices.filter((d) => d.state === "pending").length} pendentes ·{" "}
@@ -161,7 +162,7 @@ export function DeviceSecurity() {
                 }
               >
                 {
-                  { pending: "Aguardando aprovação", blocked: "Bloqueado", allowed: "Autorizado" }[
+                  { pending: "Aguardando novo login", blocked: "Bloqueado", allowed: "Autorizado" }[
                     d.state
                   ]
                 }
