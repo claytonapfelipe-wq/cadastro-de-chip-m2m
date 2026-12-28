@@ -1,14 +1,20 @@
+import { normalizeDocument, validDocument } from "./customer-rules";
+import { validPhone } from "./customer-profile";
 import type { ChipRow } from "./chip-rules";
 import type { Customer } from "./customer-rules";
 
 type Person = Pick<Customer, "id" | "name" | "active">;
 type Client = Omit<Customer, "revision" | "chip_count">;
 type Line = Pick<ChipRow, "id" | "msisdn" | "iccid" | "status" | "imei"> & {
+  sale_cents?: number | null;
   client_id: string | null;
   reseller_id: string | null;
   vehicle_plate: string | null;
 };
 export const categories = {
+  cadastro: "Clientes incompletos",
+  mensalidade: "Sem mensalidade",
+  veiculo: "Sem placa ou IMEI",
   clientes: "Possíveis clientes duplicados",
   imei: "IMEIs repetidos",
   placa: "Placas repetidas",
@@ -73,7 +79,7 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
     }
   }
   duplicates("Mesmo CPF ou CNPJ", (c) => {
-    const doc = c.document.replace(/\D/g, "");
+    const doc = normalizeDocument(c.document);
     return [11, 14].includes(doc.length) ? doc : "";
   });
   duplicates("Mesmo nome e telefone", (c) => {
@@ -86,6 +92,31 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
       e = c.email.trim().toLowerCase();
     return n && e.includes("@") ? n + ":" + e : "";
   });
+  for (const c of customers) {
+    if (!c.active) continue;
+    const missing: string[] = [];
+    if (!c.name.trim()) missing.push("nome");
+    if (!validDocument(c.document)) missing.push("CPF/CNPJ");
+    if (!validPhone(c.phone)) missing.push("telefone");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) missing.push("e-mail");
+    if (!/^\d{8}$/.test(c.cep ?? "")) missing.push("CEP");
+    for (const [field, label] of [
+      ["logradouro", "logradouro"],
+      ["numero", "número"],
+      ["bairro", "bairro"],
+      ["cidade", "cidade"],
+      ["uf", "UF"],
+      ["pais", "país"],
+    ] as const)
+      if (!c[field]?.trim()) missing.push(label);
+    if (missing.length)
+      results.push({
+        category: "cadastro",
+        reason: "Conferir " + missing.join(", "),
+        customers: [{ id: c.id, name: c.name, document: c.document, active: c.active }],
+        lines: [],
+      });
+  }
   const current = lines.filter((l) => l.status !== "descartado");
   for (const category of ["imei", "placa"] as const) {
     for (const group of groups(current, (l) =>
@@ -115,6 +146,25 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
         customers: [],
         lines: [describe(l)],
       });
+    if (l.status === "ativo" && l.client_id && !l.reseller_id && clients.get(l.client_id)?.active) {
+      if (!(l.sale_cents && l.sale_cents > 0))
+        results.push({
+          category: "mensalidade",
+          reason: "Linha ativa vinculada sem valor mensal de venda",
+          customers: [],
+          lines: [describe(l)],
+        });
+      const missing = [!l.vehicle_plate?.trim() && "placa", !l.imei?.trim() && "IMEI"].filter(
+        Boolean,
+      );
+      if (missing.length)
+        results.push({
+          category: "veiculo",
+          reason: "Conferir " + missing.join(" e "),
+          customers: [],
+          lines: [describe(l)],
+        });
+    }
     if (l.status === "cancelado")
       results.push({
         category: "cancelado",
@@ -124,4 +174,9 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
       });
   }
   return results;
+}
+
+export const freePageSize = 15;
+export function isUnlinked(line: Line) {
+  return line.status === "ativo" && !line.client_id && !line.reseller_id;
 }

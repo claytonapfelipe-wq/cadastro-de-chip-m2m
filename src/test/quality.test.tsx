@@ -3,7 +3,11 @@ import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { reviewRecords } from "@/lib/quality";
 import { QualityReview } from "@/components/app/QualityReview";
-const api = vi.hoisted(() => ({ qualityFn: vi.fn(), qualityItemFn: vi.fn() }));
+const api = vi.hoisted(() => ({
+  unlinkedLinesFn: vi.fn(),
+  qualityFn: vi.fn(),
+  qualityItemFn: vi.fn(),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/api/quality.functions", () => api);
 vi.mock("@/lib/api/chips.functions", () => ({ chipOptionsFn: async () => ({}) }));
@@ -45,7 +49,7 @@ it("agrupa motivos coincidentes e não acusa homônimos sem contato em comum", (
     [],
     [],
   );
-  expect(r).toHaveLength(1);
+  expect(r.filter((x) => x.category === "clientes")).toHaveLength(1);
   expect(r[0]?.customers.map((c) => c.id)).toEqual(["a", "b"]);
   expect(r[0]?.reason).toContain("telefone");
   expect(r[0]?.reason).toContain("e-mail");
@@ -65,8 +69,11 @@ it("normaliza IMEI e placa, ignora campos vazios e descartados", () => {
     ],
     [],
   );
-  expect(r.map((x) => x.category)).toEqual(["imei", "placa"]);
-  expect(r.every((x) => x.lines.length === 2)).toBe(true);
+  expect(r.filter((x) => x.category !== "cadastro").map((x) => x.category)).toEqual([
+    "imei",
+    "placa",
+  ]);
+  expect(r.filter((x) => x.category !== "cadastro").every((x) => x.lines.length === 2)).toBe(true);
 });
 it("distingue cancelamento, vínculo ausente, inativo e titularidade dupla", () => {
   const r = reviewRecords(
@@ -79,10 +86,14 @@ it("distingue cancelamento, vínculo ausente, inativo e titularidade dupla", () 
     ],
     [{ id: "r", name: "Loja", active: false }],
   );
-  expect(r.map((x) => x.category)).toEqual(["cancelado", "vinculo", "vinculo"]);
-  expect(r[1]?.reason).toContain("mesma linha");
-  expect(r[1]?.reason).toContain("inativo");
-  expect(r[2]?.reason).toContain("não localizado");
+  expect(r.filter((x) => x.category !== "cadastro").map((x) => x.category)).toEqual([
+    "cancelado",
+    "vinculo",
+    "vinculo",
+  ]);
+  expect(r.find((x) => x.category === "vinculo")?.reason).toContain("mesma linha");
+  expect(r.find((x) => x.category === "vinculo")?.reason).toContain("inativo");
+  expect(r.filter((x) => x.category === "vinculo")[1]?.reason).toContain("não localizado");
 });
 it("consulta sob demanda e abre somente o cliente escolhido", async () => {
   api.qualityFn.mockResolvedValue({
@@ -107,4 +118,70 @@ it("consulta sob demanda e abre somente o cliente escolhido", async () => {
     expect(api.qualityItemFn).toHaveBeenCalledWith({ data: { type: "customer", id: "b" } }),
   );
   await screen.findByText("b");
+});
+
+import { isUnlinked } from "@/lib/quality";
+it("aponta campos pendentes sem enviar endereço ou dados de contato no relatório", () => {
+  const ready = {
+    ...ana,
+    document: "52998224725",
+    cep: "83700000",
+    logradouro: "Rua Teste",
+    bairro: "Centro",
+    numero: "S/N",
+    cidade: "Araucária",
+    uf: "PR",
+    pais: "Brasil",
+  };
+  expect(reviewRecords([ready, { ...second, name: "Outro", active: false }], [], [])).toEqual([]);
+  const alerts = reviewRecords([{ ...ready, numero: "", cep: null }], [], []);
+  expect(alerts.map((x) => x.reason)).toEqual(["Conferir CEP, número"]);
+  expect(alerts[0]?.customers[0]).not.toHaveProperty("logradouro");
+});
+it("aponta preço e veículo apenas no vínculo ativo de cliente", () => {
+  const active = { ...line, client_id: "a", sale_cents: 0 };
+  const alerts = reviewRecords(
+    [ana],
+    [
+      active,
+      { ...active, id: "d", status: "cancelado" },
+      { ...active, id: "e", client_id: null, reseller_id: "r" },
+      { ...active, id: "f", sale_cents: 990, imei: "1234", vehicle_plate: "ABC1234" },
+    ],
+    [{ id: "r", name: "Loja", active: true }],
+  );
+  expect(
+    alerts
+      .filter((x) => ["mensalidade", "veiculo"].includes(x.category))
+      .map((x) => x.lines[0]?.id),
+  ).toEqual(["c", "c"]);
+  expect(alerts.find((x) => x.category === "veiculo")?.reason).toContain("placa e IMEI");
+  expect(
+    [
+      line,
+      active,
+      { ...line, reseller_id: "r" },
+      { ...line, status: "aguardando_ativacao" as const },
+    ].filter(isUnlinked),
+  ).toEqual([line]);
+});
+it("pagina as linhas livres e bloqueia o vínculo quando o titular mudou", async () => {
+  api.qualityFn.mockResolvedValue({ customers: 1, lines: 16, free: 16, results: [] });
+  api.unlinkedLinesFn.mockImplementation(async ({ data }) => ({
+    total: 16,
+    rows: [{ ...line, id: "item" + data.page, iccid: "89555" + data.page }],
+  }));
+  api.qualityItemFn.mockResolvedValue({ type: "chip", row: { ...line, client_id: "a" } });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar cadastros"));
+  fireEvent.click(await screen.findByText(/Ativas sem vínculo/));
+  fireEvent.click(await screen.findByText("Próxima"));
+  await screen.findByText(/895551/);
+  fireEvent.click(screen.getByText("Vincular cliente"));
+  await screen.findByText("Linha indisponível");
+  expect(api.qualityItemFn).toHaveBeenCalledWith({ data: { id: "item1", type: "chip" } });
 });

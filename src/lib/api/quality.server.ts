@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireActiveAdmin, AppError } from "./core.server";
-import { reviewRecords } from "@/lib/quality";
+import { reviewRecords, freePageSize, isUnlinked, normalizeText } from "@/lib/quality";
 import { chipRowSchema } from "@/lib/chip-rules";
 import { customerRow } from "@/lib/customer-rules";
 type DB = SupabaseClient<Database>;
@@ -26,7 +26,7 @@ export async function quality(db: DB, userId: string) {
     scan((after) => {
       const q = db
         .from("customers")
-        .select("id,name,active,email,phone,document")
+        .select("id,name,active,email,phone,document,cep,logradouro,numero,bairro,cidade,uf,pais")
         .order("id")
         .limit(1000);
       return after ? q.gt("id", after) : q;
@@ -34,7 +34,7 @@ export async function quality(db: DB, userId: string) {
     scan((after) => {
       const q = db
         .from("chips")
-        .select("id,msisdn,iccid,status,imei,vehicle_plate,client_id,reseller_id")
+        .select("id,msisdn,iccid,status,imei,vehicle_plate,sale_cents,client_id,reseller_id")
         .order("id")
         .limit(1000);
       return after ? q.gt("id", after) : q;
@@ -47,6 +47,7 @@ export async function quality(db: DB, userId: string) {
   return {
     customers: customers.length,
     lines: lines.length,
+    free: lines.filter(isUnlinked).length,
     results: reviewRecords(customers, lines, resellers),
   };
 }
@@ -82,4 +83,28 @@ export async function qualityItem(
       supplier_name: data.suppliers?.company_name ?? "",
     }),
   };
+}
+
+export async function unlinkedLines(db: DB, userId: string, filter: { page: number; q: string }) {
+  await requireActiveAdmin(db, userId);
+  const term = normalizeText(filter.q);
+  let query = db
+    .from("chips")
+    .select("id,msisdn,iccid,status,imei,vehicle_plate,client_id,reseller_id", { count: "exact" })
+    .eq("status", "ativo")
+    .is("client_id", null)
+    .is("reseller_id", null);
+  if (term)
+    query = query.or(
+      ["msisdn", "iccid", "imei", "vehicle_plate"]
+        .map((field) => field + ".ilike.*" + term + "*")
+        .join(","),
+    );
+  const start = filter.page * freePageSize;
+  const { data, error, count } = await query
+    .order("iccid")
+    .order("id")
+    .range(start, start + freePageSize - 1);
+  if (error) throw new AppError("Falha ao consultar linhas sem vínculo.");
+  return { rows: data ?? [], total: count ?? 0 };
 }

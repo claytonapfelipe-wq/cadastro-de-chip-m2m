@@ -41,11 +41,13 @@ import {
 } from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
+  showAddress = false,
   allowLink = false,
   initial,
   onClose,
   onSaved,
 }: {
+  showAddress?: boolean;
   allowLink?: boolean;
   initial: Customer | null;
   onClose: () => void;
@@ -55,7 +57,7 @@ export function CustomerForm({
   const [created, setCreated] = useState<CustomerIdentity | null>(null);
   const [dirty, setDirty] = useState(false);
   const [cepHint, setCepHint] = useState("");
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>({ Endereço: showAddress });
   const lookup = useRef<AbortController | null>(null);
   useEffect(() => () => lookup.current?.abort(), []);
   const [f, setF] = useState({
