@@ -43,12 +43,14 @@ import {
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
   focusField,
+  nextCustomer,
   showAddress = false,
   allowLink = false,
   initial,
   onClose,
   onSaved,
 }: {
+  nextCustomer?: (() => void) | undefined;
   focusField?: ReviewField | undefined;
   showAddress?: boolean;
   allowLink?: boolean;
@@ -58,7 +60,6 @@ export function CustomerForm({
 }) {
   const save = useServerFn(saveCustomerFn);
   const [created, setCreated] = useState<CustomerIdentity | null>(null);
-  const [dirty, setDirty] = useState(false);
   const [cepHint, setCepHint] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({ Endereço: showAddress });
   const lookup = useRef<AbortController | null>(null);
@@ -80,11 +81,14 @@ export function CustomerForm({
   });
   const [error, setError] = useState("");
 
+  const [original] = useState(f);
+  const dirty =
+    !created && (Object.keys(f) as (keyof typeof f)[]).some((k) => original[k] !== f[k]);
   const doc = normalizeDocument(f.document);
   const pj = doc.length > 11 || /[A-Z]/.test(doc);
   const badPhone = !validPhone(f.phone) && digits(f.phone) !== initial?.phone;
-  function close() {
-    if (!dirty || window.confirm("Descartar as alterações não salvas?")) onClose();
+  function close(after: () => void = onClose) {
+    if (!dirty || window.confirm("Descartar as alterações não salvas?")) after();
   }
   async function changeCep(raw: string) {
     lookup.current?.abort();
@@ -225,7 +229,7 @@ export function CustomerForm({
       </div>
     );
   }
-  function submit(link: boolean) {
+  function submit(action: "next" | "link" | "close") {
     if (badPhone) {
       setError("Telefone ou DDD inválido");
       return;
@@ -237,19 +241,22 @@ export function CustomerForm({
       return;
     }
     setError("");
-    m.mutate(link);
+    m.mutate(action);
   }
   // "Tem outro colaborador com este cliente aberto?"
   const edicao = useEdicao("customer", initial?.id ?? null, Boolean(initial));
 
   const m = useMutation({
-    mutationFn: (_link: boolean) => save({ data: f }),
-    onSuccess: ({ id }, link) => {
+    mutationFn: (_action: "next" | "link" | "close") => save({ data: f }),
+    onSuccess: ({ id }, action) => {
       saveFeedback.success("Cliente salvo.");
       const identity = { id, name: f.name, document: doc, active: initial?.active ?? true };
-      setDirty(false);
       onSaved(identity);
-      if (link) {
+      if (action === "next" && nextCustomer) {
+        nextCustomer();
+        return;
+      }
+      if (action === "link") {
         setCreated(identity);
         return;
       }
@@ -312,11 +319,10 @@ export function CustomerForm({
           </>
         ) : (
           <form
-            onChange={() => setDirty(true)}
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              submit(false);
+              submit("close");
             }}
           >
             {error && (
@@ -376,7 +382,6 @@ export function CustomerForm({
                       lookup.current?.abort();
                       setCepHint("");
                       setF({ ...f, ...patch });
-                      setDirty(true);
                       setOpen({ ...open, "Dados complementares": true, Endereço: true });
                     }}
                   />
@@ -414,12 +419,26 @@ export function CustomerForm({
             {section("Endereço", address)}
             {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={close}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={m.isPending}
+                onClick={() => close()}
+              >
                 Voltar
               </Button>
               <Button disabled={m.isPending}>Salvar cliente</Button>
+              {nextCustomer && (
+                <Button
+                  type="button"
+                  disabled={m.isPending}
+                  onClick={() => (dirty ? submit("next") : close(nextCustomer))}
+                >
+                  {dirty ? "Salvar e avançar" : "Pular sem salvar"}
+                </Button>
+              )}
               {allowLink && !initial && (
-                <Button type="button" onClick={() => submit(true)} disabled={m.isPending}>
+                <Button type="button" onClick={() => submit("link")} disabled={m.isPending}>
                   Salvar e vincular chip
                 </Button>
               )}

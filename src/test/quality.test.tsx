@@ -12,7 +12,18 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/api/quality.functions", () => api);
 vi.mock("@/lib/api/chips.functions", () => ({ chipOptionsFn: async () => ({}) }));
 vi.mock("@/components/app/CustomerDialogs", () => ({
-  CustomerForm: ({ initial }: { initial: { id: string } }) => <p>{initial.id}</p>,
+  CustomerForm: ({
+    initial,
+    nextCustomer,
+  }: {
+    initial: { id: string };
+    nextCustomer?: () => void;
+  }) => (
+    <>
+      <p>{initial.id}</p>
+      {nextCustomer && <button onClick={nextCustomer}>Avançar</button>}
+    </>
+  ),
 }));
 vi.mock("@/components/app/LineHistory", () => ({ LineHistory: () => null }));
 vi.mock("@/components/app/ChipDialogs", () => ({ ChipFormDialog: () => null }));
@@ -215,4 +226,31 @@ it("prioriza clientes com linha ativa e combina pendência, vínculo e pesquisa"
   expect(screen.getAllByText("Editar cliente")).toHaveLength(2);
   fireEvent.change(screen.getByLabelText("Pesquisar alertas"), { target: { value: "Zilda" } });
   expect(screen.getByText("1 linha ativa")).toBeTruthy();
+});
+it("segue a ordem filtrada sem incluir fichas fora do filtro nem voltar ao início", async () => {
+  const results = reviewRecords(
+    [
+      ana,
+      { ...ana, id: "ignore", name: "Bia", numero: "10" },
+      { ...ana, id: "last", name: "Clara" },
+    ],
+    [],
+    [],
+  );
+  api.qualityFn.mockResolvedValue({ results, customers: 3, lines: 0, free: 0 });
+  api.qualityItemFn.mockImplementation(async ({ data }) => ({ type: "customer", row: data }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar cadastros"));
+  fireEvent.click(await screen.findByText(/Clientes incompletos · 3/));
+  fireEvent.change(screen.getByRole("combobox", { name: /Campo a revisar/ }), {
+    target: { value: "numero" },
+  });
+  fireEvent.click(screen.getAllByText("Editar cliente")[0]!);
+  fireEvent.click(await screen.findByText("Avançar"));
+  await screen.findByText("last");
+  expect(screen.queryByText("Avançar")).toBeNull();
 });

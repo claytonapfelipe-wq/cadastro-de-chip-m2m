@@ -108,7 +108,9 @@ function Editor({
   refresh,
   mode,
   focusField,
+  nextCustomer,
 }: {
+  nextCustomer: (() => void) | undefined;
   focusField: ReviewField | undefined;
   mode: Mode;
   item: Item;
@@ -132,6 +134,7 @@ function Editor({
   if (record.data?.type === "customer")
     return (
       <CustomerForm
+        nextCustomer={nextCustomer}
         focusField={focusField}
         showAddress
         initial={record.data.row}
@@ -240,6 +243,13 @@ export function QualityReview() {
     filter === "cadastro"
       ? matches.filter((r) => (!field || r.missing?.includes(field)) && (!linked || r.activeLines))
       : matches;
+  // A ordem inclui todos os resultados filtrados, inclusive além de Mostrar mais.
+  const currentIndex =
+    filter === "cadastro" && item?.type === "customer"
+      ? filtered.findIndex((r) => r.customers[0]?.id === item.id)
+      : -1;
+  const following = currentIndex >= 0 ? filtered[currentIndex + 1] : undefined;
+  const nextId = following?.customers[0]?.id;
   function resetFilters() {
     setField("");
     setLinked(false);
@@ -375,6 +385,12 @@ export function QualityReview() {
                     <p role="status" className="text-xs text-muted-foreground">
                       {plural(filtered.length, "alerta")} neste filtro
                     </p>
+                    {filter === "cadastro" && filtered.length > 1 && (
+                      <p className="text-xs text-muted-foreground">
+                        Ao editar, você pode salvar e avançar na ordem deste filtro ou pular uma
+                        ficha sem alterações.
+                      </p>
+                    )}
                     {!filtered.length && <p>Nenhum alerta neste filtro.</p>}
                     {filtered.slice(0, limit).map((r) => (
                       <article
@@ -486,6 +502,19 @@ export function QualityReview() {
             )}
             {item && (
               <Editor
+                key={item.id}
+                nextCustomer={
+                  nextId
+                    ? () => {
+                        setLimit((n) => Math.max(n, currentIndex + 2));
+                        setItem({
+                          type: "customer",
+                          id: nextId,
+                          focusField: field || following?.missing?.[0],
+                        });
+                      }
+                    : undefined
+                }
                 item={{ type: item.type, id: item.id }}
                 focusField={item.focusField}
                 mode={item.mode}

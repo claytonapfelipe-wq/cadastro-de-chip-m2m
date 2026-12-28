@@ -316,3 +316,44 @@ it("abre a correção de endereço no campo solicitado pela revisão", async () 
   );
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Número")));
 });
+
+it("pula sem gravar e só avança uma alteração depois de salvar com sucesso", async () => {
+  const next = vi.fn(),
+    close = vi.fn(),
+    saved = vi.fn();
+  api.linkedLinesFn.mockResolvedValue({ rows: [], total: 0 });
+  api.saveCustomerFn
+    .mockRejectedValueOnce(new Error("Cadastro alterado"))
+    .mockResolvedValueOnce({ id: customer.id });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerForm
+        initial={{
+          ...customer,
+          revision: 1,
+          chip_count: 0,
+          document: "52998224725",
+          phone: "41999991234",
+          email: "ana@example.com",
+        }}
+        onSaved={saved}
+        onClose={close}
+        nextCustomer={next}
+        showAddress
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "1" } });
+  fireEvent.click(screen.getByText("Pular sem salvar"));
+  expect(next).toHaveBeenCalledOnce();
+  expect(api.saveCustomerFn).not.toHaveBeenCalled();
+  next.mockClear();
+  fireEvent.change(screen.getByLabelText("Número"), { target: { value: "123" } });
+  fireEvent.click(screen.getByText("Salvar e avançar"));
+  await screen.findByText("Cadastro alterado");
+  expect(next).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Salvar e avançar"));
+  await waitFor(() => expect(next).toHaveBeenCalledOnce());
+  expect(saved).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+});
