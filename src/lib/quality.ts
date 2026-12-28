@@ -58,6 +58,18 @@ function phone(value: string) {
   const n = value.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
   return /^\d{10,11}$/.test(n) ? n : "";
 }
+export function customerIssues(c: Client): ReviewField[] {
+  if (!c.active) return [];
+  const missing: ReviewField[] = [];
+  if (!c.name.trim()) missing.push("name");
+  if (!validDocument(c.document)) missing.push("document");
+  if (!validPhone(c.phone)) missing.push("phone");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) missing.push("email");
+  if (!/^\d{8}$/.test(c.cep ?? "")) missing.push("cep");
+  for (const field of ["logradouro", "numero", "bairro", "cidade", "uf", "pais"] as const)
+    if (!c[field]?.trim()) missing.push(field);
+  return missing;
+}
 export function reviewRecords(customers: Client[], lines: Line[], resellers: Person[]) {
   const clients = new Map(customers.map((c) => [c.id, c]));
   const sellers = new Map(resellers.map((c) => [c.id, c]));
@@ -114,15 +126,7 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
       activeLines.set(l.client_id, (activeLines.get(l.client_id) ?? 0) + 1);
   const incomplete: typeof results = [];
   for (const c of customers) {
-    if (!c.active) continue;
-    const missing: ReviewField[] = [];
-    if (!c.name.trim()) missing.push("name");
-    if (!validDocument(c.document)) missing.push("document");
-    if (!validPhone(c.phone)) missing.push("phone");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) missing.push("email");
-    if (!/^\d{8}$/.test(c.cep ?? "")) missing.push("cep");
-    for (const field of ["logradouro", "numero", "bairro", "cidade", "uf", "pais"] as const)
-      if (!c[field]?.trim()) missing.push(field);
+    const missing = customerIssues(c);
     if (missing.length)
       incomplete.push({
         category: "cadastro",

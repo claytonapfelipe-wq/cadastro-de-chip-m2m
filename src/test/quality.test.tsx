@@ -254,3 +254,47 @@ it("segue a ordem filtrada sem incluir fichas fora do filtro nem voltar ao iníc
   await screen.findByText("last");
   expect(screen.queryByText("Avançar")).toBeNull();
 });
+
+import { CustomerIssues } from "@/components/app/CustomerIssues";
+it("mostra apenas pendências ativas e abre o campo escolhido sem carregar o relatório", () => {
+  const edit = vi.fn();
+  const customer = {
+    ...ana,
+    document: "52998224725",
+    revision: 1,
+    chip_count: 0,
+    cep: "83700000",
+    cidade: "Araucária",
+    uf: "PR",
+    logradouro: "Rua A",
+    bairro: "Centro",
+    pais: "Brasil",
+  };
+  const { rerender } = render(<CustomerIssues customer={customer} edit={edit} />);
+  fireEvent.click(screen.getByText("1 campo para revisar"));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar número de Ana Sá" }));
+  expect(edit).toHaveBeenCalledWith("numero");
+  rerender(<CustomerIssues customer={{ ...customer, numero: "S/N" }} edit={edit} />);
+  expect(screen.queryByText(/campo para revisar/)).toBeNull();
+  rerender(<CustomerIssues customer={{ ...customer, active: false }} edit={edit} />);
+  expect(screen.queryByText(/campo para revisar/)).toBeNull();
+});
+it("abre a central pela aba Clientes já filtrada por fichas incompletas", async () => {
+  api.qualityFn.mockResolvedValue({
+    customers: 1,
+    lines: 1,
+    free: 0,
+    results: reviewRecords([ana], [{ ...line, client_id: "a" }], []),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview customerEntry />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar clientes incompletos"));
+  await screen.findByText("Editar cliente");
+  expect(
+    screen.getByRole("button", { name: /Clientes incompletos/ }).getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.queryByText("Informar mensalidade")).toBeNull();
+});

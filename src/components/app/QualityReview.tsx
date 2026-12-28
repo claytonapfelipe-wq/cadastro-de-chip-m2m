@@ -203,7 +203,7 @@ function Editor({
   );
 }
 
-export function QualityReview() {
+export function QualityReview({ customerEntry = false }: { customerEntry?: boolean }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Category | "all">("all");
   const [q, setQ] = useState("");
@@ -258,8 +258,18 @@ export function QualityReview() {
   }
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Revisar cadastros
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          if (customerEntry) {
+            setFilter("cadastro");
+            setFree(false);
+          }
+          setOpen(true);
+        }}
+      >
+        {customerEntry ? "Revisar clientes incompletos" : "Revisar cadastros"}
       </Button>
       {open && (
         <Dialog open onOpenChange={setOpen}>

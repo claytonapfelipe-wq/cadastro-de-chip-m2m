@@ -1,3 +1,6 @@
+import { QualityReview } from "@/components/app/QualityReview";
+import { CustomerIssues } from "@/components/app/CustomerIssues";
+import type { ReviewField } from "@/lib/quality";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ExportDialog } from "@/components/app/ExportDialog";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
@@ -63,6 +66,7 @@ export const Route = createFileRoute("/_authenticated/clientes")({
   component: CustomersPage,
 });
 function CustomersPage() {
+  const admin = Route.useRouteContext().me.role === "administrador";
   const f = Route.useSearch(),
     navigate = Route.useNavigate(),
     qc = useQueryClient(),
@@ -74,7 +78,7 @@ function CustomersPage() {
     queryFn: () => resumoFn(),
     staleTime: 30_000,
   });
-  const [form, setForm] = useState<{ initial: Customer | null } | null>(null),
+  const [form, setForm] = useState<{ initial: Customer | null; focus?: ReviewField } | null>(null),
     [details, setDetails] = useState<Customer | null>(null),
     [confirm, setConfirm] = useState<Customer | null>(null);
   const refresh = () => atualizarIndicadoresDeChips(qc);
@@ -88,6 +92,9 @@ function CustomersPage() {
   });
   const patch = (p: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
+  const issues = (c: Customer) => admin && (
+    <CustomerIssues customer={c} edit={(focus) => setForm({initial:c, focus})} />
+  );
   const actions = (c: Customer) => (
     <div className="flex gap-1">
       <Button
@@ -127,6 +134,7 @@ function CustomersPage() {
         descricao="Pessoas e empresas que têm rastreador com chip da CarBlock. O CPF/CNPJ é o que liga o cliente ao chip."
         acoes={
           <>
+            {admin && <QualityReview customerEntry />}
             <ExportDialog module="clientes" filter={f} />
             <Button onClick={() => setForm({ initial: null })}>
               <Plus className="mr-2 h-4 w-4" />
@@ -188,7 +196,7 @@ function CustomersPage() {
           <TableBody>
             {q.data.rows.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="max-w-48 break-words font-semibold">{c.name}</TableCell>
+                <TableCell className="max-w-48 break-words font-semibold">{c.name}{issues(c)}</TableCell>
                 <TableCell className="font-mono text-xs">{c.document}</TableCell>
                 <TableCell>
                   <div>{c.phone}</div>
@@ -210,6 +218,7 @@ function CustomersPage() {
         {q.data.rows.map((c) => (
           <div key={c.id} className="rounded-lg border bg-card p-4">
             <div className="break-words font-semibold">{c.name}</div>
+            {issues(c)}
             <div className="break-all text-sm text-muted-foreground">
               {c.document} · {c.email}
               <br />
@@ -242,7 +251,7 @@ function CustomersPage() {
         </Button>
       </div>
       {form && (
-        <CustomerForm allowLink initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
+        <CustomerForm allowLink showAddress={!!form.focus} focusField={form.focus} initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
       )}
       {details && (
         <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />
