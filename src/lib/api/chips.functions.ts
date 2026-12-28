@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
 import { chipSaveSchema, chipActionSchema, chipFilterSchema } from "@/lib/chip-rules";
 
 async function run<T>(fn: () => Promise<T>): Promise<T> {
@@ -49,7 +49,7 @@ export const checkChipImeiFn = createServerFn({ method: "GET" })
   );
 
 export const saveChipFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof chipSaveSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -57,7 +57,7 @@ export const saveChipFn = createServerFn({ method: "POST" })
     ),
   );
 export const chipActionFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof chipActionSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -65,7 +65,7 @@ export const chipActionFn = createServerFn({ method: "POST" })
     ),
   );
 export const discardChipFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: unknown) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -73,7 +73,7 @@ export const discardChipFn = createServerFn({ method: "POST" })
     ),
   );
 export const revertInactiveChipFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: unknown) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -94,11 +94,6 @@ export const addDisposalReasonFn = createServerFn({ method: "POST" })
     run(async () =>
       (await import("./chips.server")).addDisposalReason(context.supabase, context.userId, data),
     ),
-  );
-export const myProfileFn = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(({ context }) =>
-    run(async () => (await import("./chips.server")).myProfile(context.supabase, context.userId)),
   );
 export const chipHistoryFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -125,7 +120,7 @@ export const stockSummaryFn=createServerFn({method:"GET"})
  * ------------------------------------------------------------------- */
 
 export const priceChipsBulkFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: Record<string, unknown>) => i)
   .handler(({ data, context }) =>
     run(async () => {
@@ -228,7 +223,7 @@ export const priceRaisePreviewFn = createServerFn({ method: "POST" })
   );
 
 export const priceRaiseApplyFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: Record<string, unknown>) => i)
   .handler(({ data, context }) =>
     run(async () => {

@@ -173,12 +173,11 @@ export async function discardChip(caller: DB, userId: string, raw: unknown) {
     revision: z.number().int().positive(),
     reason: z.string().min(1),
     note: z.string().max(500).optional(),
-    cpf: z.string().regex(/^[0-9]{11}$/, "Informe seu CPF para concluir o descarte."),
   }).strict().parse(raw);
   // Quem descarta e identificado pelo CPF do proprio cadastro, conferido no
   // banco. Nao e mais exclusivo do administrador: o colaborador tambem faz.
   const r = await caller.rpc("discard_chip" as never, {
-    p_id: d.id, p_revision: d.revision, p_reason: d.reason, p_note: d.note ?? null, p_cpf: d.cpf,
+    p_id: d.id, p_revision: d.revision, p_reason: d.reason, p_note: d.note ?? null, p_cpf: await confirmedCpf(caller,userId),
   } as never);
   if (r.error) fail(r.error);
   return { id: r.data as unknown as string };
@@ -189,10 +188,9 @@ export async function revertInactiveChip(caller: DB, userId: string, raw: unknow
   const d = z.object({
     id: z.string().uuid(),
     effective: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    cpf: z.string().regex(/^[0-9]{11}$/, "Informe seu CPF para concluir."),
   }).strict().parse(raw);
   const r = await caller.rpc("revert_inactive_to_canceled" as never, {
-    p_id: d.id, p_effective: d.effective, p_cpf: d.cpf,
+    p_id: d.id, p_effective: d.effective, p_cpf: await confirmedCpf(caller,userId),
   } as never);
   if (r.error) fail(r.error);
   return { id: r.data as unknown as string };
@@ -206,7 +204,15 @@ export async function addDisposalReason(caller: DB, userId: string, raw: unknown
   return r.data as unknown as string;
 }
 
-/** CPF do proprio usuario logado, para a tela conferir antes do descarte. */
+// Invocado apenas depois da confirmação do PIN no servidor.
+async function confirmedCpf(caller:DB,userId:string) {
+  const profile=await myProfile(caller,userId);
+  const cpf=profile?.cpf?.replace(/\D/g,"");
+  if(profile?.id!==userId || !cpf || cpf.length!==11)
+    throw new AppError("Peça ao administrador para completar o CPF do seu cadastro.");
+  return cpf;
+}
+
 export async function myProfile(caller: DB, userId: string) {
   await requireActiveUser(caller,userId);
   const r = await caller.rpc("my_profile" as never, {} as never);

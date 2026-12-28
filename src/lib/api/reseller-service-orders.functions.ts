@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./pin-middleware";
 import { safeOperation } from "./customers.functions";
 import { novaOrdemSchema } from "@/lib/reseller-order-rules";
 export const createResellerServiceOrderFn=createServerFn({method:"POST"})

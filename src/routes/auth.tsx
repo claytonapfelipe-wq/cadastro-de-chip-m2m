@@ -1,3 +1,5 @@
+import { CodeCard, Recovery, PinField } from "@/components/app/PersonalPin";
+import { acceptablePin } from "@/lib/pin";
 import { recordInteraction } from "@/lib/session-idle";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,6 +39,34 @@ function AuthPage() {
   const login = useServerFn(loginFn);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [step, setStep] = useState<"create" | "enter" | "recover" | "password">("password");
+  const [pin, setPin] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [backup, setBackup] = useState<{
+    code: string;
+    tokens: { access_token: string; refresh_token: string };
+  } | null>(null);
+  function reset(username?: string) {
+    setPassword("");
+    setPin("");
+    setRepeat("");
+    setStep("password");
+    setError(null);
+    setShow(false);
+    if (username) {
+      setIdentifier(username);
+      setError("Acesso recuperado. Entre novamente para obter uma nova chave de recuperação.");
+    }
+  }
+  useEffect(() => {
+    if (step !== "enter" && step !== "create" && !backup) return;
+    const timer = window.setTimeout(() => {
+      setBackup(null);
+      reset();
+      setError("O tempo de confirmação expirou. Entre novamente.");
+    }, 300000);
+    return () => window.clearTimeout(timer);
+  }, [step, backup]);
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -47,13 +77,13 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(
     motivo === "inatividade"
       ? "Sessão encerrada após duas horas sem atividade. Entre novamente."
-      : motivo === "inativo"
-        ? "Sua conta não tem acesso liberado ou foi desativada. Procure um administrador."
+      : motivo === "sessao"
+        ? "Entre novamente e confirme seu PIN. Se o problema continuar, procure o administrador."
         : null,
   );
 
   useEffect(() => {
-    if (motivo === "inatividade") return;
+    if (motivo === "inatividade" || motivo === "sessao") return;
     supabase.auth.getUser().then(({ data }) => {
       if (data.user && motivo !== "inativo") navigate({ to: "/painel" });
     });
@@ -69,13 +99,48 @@ function AuthPage() {
     }
     setLoading(true);
     try {
-      const tokens = await login({ data: { identifier, password } });
+      if (step === "recover") return;
+      if (
+        step !== "password" &&
+        (pin.length !== 6 || (step === "create" && (!acceptablePin(pin) || pin !== repeat)))
+      ) {
+        setError("Confira os seis números. Evite sequências e repetições simples.");
+        return;
+      }
+      const result = await login({
+        data: { identifier, password, ...(step === "password" ? {} : { step, pin }) },
+      });
+      if (result.step !== "done") {
+        setStep(result.step);
+        setShow(false);
+        return;
+      }
+      setPassword("");
+      setPin("");
+      setRepeat("");
+      if (result.code) {
+        setBackup({ code: result.code, tokens: result.tokens });
+        return;
+      }
+      await enter(result.tokens);
+    } catch (err) {
+      setPin("");
+      setRepeat("");
+      setError(err instanceof Error ? err.message : "Não foi possível entrar.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function enter(tokens: { access_token: string; refresh_token: string }) {
+    try {
       recordInteraction();
       const { error: se } = await supabase.auth.setSession(tokens);
       if (se) throw new Error("Não foi possível iniciar a sessão.");
-      setPassword("");
+      setBackup(null);
       navigate({ to: "/painel" });
     } catch (err) {
+      setBackup(null);
+      reset();
       setError(err instanceof Error ? err.message : "Não foi possível entrar.");
     } finally {
       setLoading(false);
@@ -111,7 +176,8 @@ function AuthPage() {
               Controle de chips M2M com segurança e rastreabilidade
             </h1>
             <p className="mt-4 max-w-md text-white/75">
-              Gerencie linhas, clientes e conferências em um único ambiente, com segurança e histórico de cada operação.
+              Gerencie linhas, clientes e conferências em um único ambiente, com segurança e
+              histórico de cada operação.
             </p>
             <p className="mt-8 text-xs uppercase tracking-[0.2em] text-white/50">
               Uso interno · {marca.nome_fantasia}
@@ -123,81 +189,172 @@ function AuthPage() {
         <main className="flex items-center justify-center px-4 pb-10 lg:w-[30%] lg:min-w-[380px] lg:max-w-[460px] lg:px-6 lg:pb-0">
           <div className="w-full rounded-2xl border border-white/25 bg-white/70 px-6 py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-8">
             <div className="w-full">
-          <div className="mb-6 flex items-center gap-2.5">
-            <img src="/carblock-simbolo.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
-            <div className="leading-tight">
-              <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
-              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Cadastro de Chips M2M
-              </div>
-            </div>
-          </div>
-          <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <LockKeyhole className="h-5 w-5" />
-          </div>
-          <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-muted-foreground">BEM-VINDO</p>
-          <h2 className="text-3xl font-bold tracking-tight">Acesse sua conta</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use seu nome de usuário ou e-mail e sua senha.
-          </p>
-          <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate data-hydrated={hydrated ? "true" : "false"}>
-            {error && (
-              <Alert variant="destructive" role="alert">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="identifier">Usuário ou e-mail</Label>
-              <div className="relative"><UserRound aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="h-11 pl-10 bg-secondary/30"
-                id="identifier"
-                autoComplete="username"
-                autoCapitalize="none"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                disabled={!hydrated || loading}
-              /></div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Senha</Label>
-              <div className="relative">
-                <LockKeyhole aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="password"
-                  type={show ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={!hydrated || loading}
-                  className="h-11 pl-10 pr-10 bg-secondary/30"
+              <div className="mb-6 flex items-center gap-2.5">
+                <img
+                  src="/carblock-simbolo.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 object-contain"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShow((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
-                  aria-label={show ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+                <div className="leading-tight">
+                  <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Cadastro de Chips M2M
+                  </div>
+                </div>
               </div>
-            </div>
-            <details className="text-sm"><summary className="cursor-pointer text-primary underline underline-offset-4">Esqueci minha senha</summary><p className="mt-2 text-muted-foreground">Solicite a redefinição da senha ao administrador responsável pelo sistema. Não compartilhe sua senha.</p></details>
-            <Button type="submit" className="h-11 w-full" disabled={!hydrated || loading}>
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Entrar
-            </Button>
-          </form>
-            <p className="mt-6 text-center text-xs text-muted-foreground">
-              Não tem acesso?{" "}
-              <Link
-                to="/cadastro"
-                className="font-semibold text-primary underline underline-offset-4"
-              >
-                Peça a liberação
-              </Link>{" "}
-              — um administrador aprova.
-            </p>
+              <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                <LockKeyhole className="h-5 w-5" />
+              </div>
+              <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-muted-foreground">
+                BEM-VINDO
+              </p>
+              <h2 className="text-3xl font-bold tracking-tight">
+                {backup
+                  ? "Proteja sua conta"
+                  : step === "recover"
+                    ? "Recuperar acesso"
+                    : step === "create"
+                      ? "Crie seu PIN"
+                      : step === "enter"
+                        ? "Confirme seu PIN"
+                        : "Acesse sua conta"}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {step === "password"
+                  ? "Use seu nome de usuário ou e-mail e sua senha."
+                  : backup || step === "recover"
+                    ? null
+                    : step === "create"
+                      ? "Escolha seis números pessoais. Evite sequências e repetições simples."
+                      : "Digite os seis números do seu PIN. Cinco erros bloqueiam o acesso por 15 minutos."}
+              </p>
+              {backup ? (
+                <div className="mt-5 space-y-4">
+                  <CodeCard code={backup.code} />
+                  <Button
+                    disabled={loading}
+                    onClick={() => {
+                      setLoading(true);
+                      void enter(backup.tokens);
+                    }}
+                  >
+                    Guardei minha chave e quero entrar
+                  </Button>
+                </div>
+              ) : step === "recover" ? (
+                <Recovery back={reset} />
+              ) : (
+                <form
+                  onSubmit={onSubmit}
+                  className="mt-6 space-y-4"
+                  noValidate
+                  data-hydrated={hydrated ? "true" : "false"}
+                >
+                  {error && (
+                    <Alert variant="destructive" role="alert">
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+                  {step === "password" ? (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="identifier">Usuário ou e-mail</Label>
+                        <div className="relative">
+                          <UserRound
+                            aria-hidden="true"
+                            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                          />
+                          <Input
+                            className="h-11 pl-10 bg-secondary/30"
+                            id="identifier"
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            value={identifier}
+                            onChange={(e) => setIdentifier(e.target.value)}
+                            disabled={!hydrated || loading}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="password">Senha</Label>
+                        <div className="relative">
+                          <LockKeyhole
+                            aria-hidden="true"
+                            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                          />
+                          <Input
+                            id="password"
+                            type={show ? "text" : "password"}
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            disabled={!hydrated || loading}
+                            className="h-11 pl-10 pr-10 bg-secondary/30"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShow((v) => !v)}
+                            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+                            aria-label={show ? "Ocultar senha" : "Mostrar senha"}
+                          >
+                            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <PinField
+                        label={step === "create" ? "Novo PIN" : "PIN pessoal"}
+                        value={pin}
+                        set={setPin}
+                      />
+                      {step === "create" && (
+                        <PinField label="Repita o PIN" value={repeat} set={setRepeat} />
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={loading}
+                        onClick={() => reset()}
+                      >
+                        Voltar ao login
+                      </Button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    disabled={loading}
+                    className="text-sm text-primary underline"
+                    onClick={() => {
+                      reset();
+                      setStep("recover");
+                    }}
+                  >
+                    Esqueci meu PIN ou minha senha
+                  </button>
+                  <Button type="submit" className="h-11 w-full" disabled={!hydrated || loading}>
+                    {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {step === "password"
+                      ? "Entrar"
+                      : step === "create"
+                        ? "Salvar PIN e continuar"
+                        : "Confirmar acesso"}
+                  </Button>
+                </form>
+              )}
+              <p className="mt-6 text-center text-xs text-muted-foreground">
+                Não tem acesso?{" "}
+                <Link
+                  to="/cadastro"
+                  className="font-semibold text-primary underline underline-offset-4"
+                >
+                  Peça a liberação
+                </Link>{" "}
+                — um administrador aprova.
+              </p>
             </div>
           </div>
         </main>

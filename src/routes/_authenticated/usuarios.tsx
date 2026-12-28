@@ -1,3 +1,4 @@
+import { showPinSettings } from "@/components/app/PersonalPin";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute, redirect } from "@tanstack/react-router";
@@ -244,7 +245,8 @@ function UsuariosPage() {
                   Atualizado em {formatDateTimeBR(u.updated_at)}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {u.id!==me.id && u.role==="colaborador"&&<Button size="sm" variant="outline" onClick={()=>showPinSettings(u.id,u.full_name)}>Redefinir PIN</Button>}
                 <Button
                   variant="outline"
                   size="sm"
@@ -320,7 +322,7 @@ function UsuariosPage() {
                   onChange={(e) => setForm({ ...form, cpf: e.target.value })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Obrigatório para concluir descartes: a pessoa digita o próprio CPF na hora.
+                  Obrigatório para descartes. O sistema confere o CPF cadastrado após validar o PIN.
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">

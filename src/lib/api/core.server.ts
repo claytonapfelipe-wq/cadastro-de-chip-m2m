@@ -49,6 +49,7 @@ export async function login(
   anonClient: DB,
   input: { identifier: string; password: string },
   ip: string,
+  pendingPin = false,
 ) {
   const identifier = input.identifier.trim().toLowerCase();
   if (!identifier || !input.password) throw new AppError("Informe usuário ou e-mail e senha.");
@@ -100,6 +101,7 @@ export async function login(
     throw await fail("Conta sem acesso liberado ou desativada. Procure um administrador.");
   }
   await admin.from("login_attempts").delete().eq("key_hash", idKey);
+  if (pendingPin) return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
   const { data: isAdmin } = await admin.rpc("is_active_admin", { _user_id: data.user.id });
   await audit(admin, { actor_id: data.user.id, action: isAdmin ? "login_administrador" : "login" });
   return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };

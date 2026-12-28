@@ -1,3 +1,4 @@
+import { showPinSettings } from "@/components/app/PersonalPin";
 import { Link } from "@tanstack/react-router";
 import { LogOut, Moon, Sun, UserRound } from "lucide-react";
 import {
@@ -90,6 +91,7 @@ export function MenuDoUsuario({
             Meu perfil
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={()=>showPinSettings()} className="cursor-pointer">Trocar meu PIN</DropdownMenuItem>
         <DropdownMenuItem onSelect={onToggleTheme} className="cursor-pointer">
           {dark ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
           Tema claro / escuro

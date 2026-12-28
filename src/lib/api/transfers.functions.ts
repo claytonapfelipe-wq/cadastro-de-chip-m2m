@@ -1,6 +1,6 @@
 import {createServerFn} from "@tanstack/react-start";
 import {z} from "zod";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "./pin-middleware";
 import {safeOperation} from "./customers.functions";
 import {importBatchSchema,importRowSchema} from "@/lib/import-rules";
 export const importChipsFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((i:z.input<typeof importBatchSchema>)=>i).handler(({data,context})=>safeOperation(async()=>(await import('./transfers.server')).importChips(context.supabase,context.userId,data)));

@@ -1,3 +1,4 @@
+import { PinDialogs } from "@/components/app/PersonalPin";
 import { idleExpired, watchIdle } from "@/lib/session-idle";
 import {
   createFileRoute,
@@ -68,8 +69,8 @@ export const Route = createFileRoute("/_authenticated")({
       const me = await getMeFn();
       return { me };
     } catch {
-      await supabase.auth.signOut();
-      throw redirect({ to: "/auth", search: { motivo: "inativo" } });
+      await supabase.auth.signOut({ scope: "local" });
+      throw redirect({ to: "/auth", search: { motivo: "sessao" } });
     }
   },
   // Enquanto o perfil nao chega, aparece o indicador — nao uma tela vazia.
@@ -234,7 +235,10 @@ function Shell() {
       await supabase.auth.signOut({ scope: "local" });
       await navigate({ to: "/auth", search: { motivo: undefined } });
     }}>
-      <AuthenticatedApp />
+      <>
+        <PinDialogs admin={me.role === "administrador"} />
+        <AuthenticatedApp />
+      </>
     </AvisoAtivarNotificacoes>
   );
 }

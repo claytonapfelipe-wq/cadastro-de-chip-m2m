@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
 import { safeOperation } from "./customers.functions";
 import { conferenceFilter, conferenceSchema, holidaySchema } from "@/lib/conference-rules";
 export const conferencesFn = createServerFn({ method: "GET" })
@@ -12,7 +12,7 @@ export const conferencesFn = createServerFn({ method: "GET" })
     ),
   );
 export const conferenceCheckFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof conferenceSchema>) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>

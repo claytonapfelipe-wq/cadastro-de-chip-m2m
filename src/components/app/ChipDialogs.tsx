@@ -14,7 +14,7 @@ import { normalizeDocument } from "@/lib/customer-rules";
 import { format, parseISO } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { chipOptionsFn, saveChipFn, checkChipImeiFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn, myProfileFn } from "@/lib/api/chips.functions";
+import { chipOptionsFn, saveChipFn, checkChipImeiFn, chipActionFn, chipHistoryFn, discardChipFn, revertInactiveChipFn, disposalReasonsFn, addDisposalReasonFn } from "@/lib/api/chips.functions";
 import {
   ACTION_LABELS,
   CHIP_LABELS,
@@ -814,16 +814,13 @@ export function ChipDiscardDialog({
 }) {
   const act = useServerFn(discardChipFn);
   const getReasons = useServerFn(disposalReasonsFn);
-  const getMe = useServerFn(myProfileFn);
   const addReason = useServerFn(addDisposalReasonFn);
   const reasons = useQuery({ queryKey: ["disposal-reasons"], queryFn: () => getReasons() });
-  const me = useQuery({ queryKey: ["meu-perfil"], queryFn: () => getMe() });
   const [step, setStep] = useState<1 | 2>(1);
   const [reason, setReason] = useState("");
   const [novoMotivo, setNovoMotivo] = useState("");
   const [criando, setCriando] = useState(false);
   const [note, setNote] = useState("");
-  const [cpf, setCpf] = useState("");
   const m = useMutation({
     mutationFn: () =>
       act({
@@ -832,7 +829,6 @@ export function ChipDiscardDialog({
           revision: chip.revision,
           reason,
           note: note.trim() || undefined,
-          cpf: cpf.replace(/[^0-9]/g, ""),
         },
       }),
     onSuccess: () => {
@@ -852,12 +848,9 @@ export function ChipDiscardDialog({
     },
   });
   const precisaNota = reason === "outro";
-  const semCpf = me.data && !me.data.cpf;
   const podeEnviar =
     !!reason &&
-    (!precisaNota || note.trim().length > 0) &&
-    cpf.replace(/[^0-9]/g, "").length === 11 &&
-    !semCpf;
+    (!precisaNota || note.trim().length > 0);
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !m.isPending) onClose(); }}>
@@ -941,23 +934,7 @@ export function ChipDiscardDialog({
                 placeholder={precisaNota ? "Ex.: chip queimado na troca do veículo" : "Detalhe que ajude no histórico"}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="discard-cpf">Seu CPF, para confirmar *</Label>
-              <Input
-                id="discard-cpf"
-                inputMode="numeric"
-                maxLength={14}
-                placeholder="000.000.000-00"
-                value={cpf}
-                onChange={(e) => setCpf(e.target.value)}
-                autoComplete="off"
-              />
-              <p className="text-xs text-muted-foreground">
-                {semCpf
-                  ? "Seu cadastro não tem CPF. Peça ao administrador para incluir antes de descartar."
-                  : "Confirma que é você quem está dando a baixa."}
-              </p>
-            </div>
+            <p className="text-sm">Confirme com seu PIN. O sistema usará o CPF do seu cadastro sem exibi-lo.</p>
             {m.error && (
               <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
             )}
@@ -986,9 +963,8 @@ export function ChipRevertDialog({
 }) {
   const act = useServerFn(revertInactiveChipFn);
   const [effective, setEffective] = useState("");
-  const [cpf, setCpf] = useState("");
   const m = useMutation({
-    mutationFn: () => act({ data: { id: chip.id, effective, cpf: cpf.replace(/[^0-9]/g, "") } }),
+    mutationFn: () => act({ data: { id: chip.id, effective } }),
     onSuccess: () => {
       toast.success("Chip movido para cancelados");
       onSaved();
@@ -1018,17 +994,13 @@ export function ChipRevertDialog({
             onChange={(e) => setEffective(e.target.value)}
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="revert-cpf">Seu CPF, para confirmar *</Label>
-          <Input id="revert-cpf" inputMode="numeric" maxLength={14} placeholder="000.000.000-00"
-            value={cpf} onChange={(e) => setCpf(e.target.value)} autoComplete="off" />
-        </div>
+        <p className="text-sm">Confirme com seu PIN pessoal.</p>
         {m.error && (
           <Alert variant="destructive"><AlertDescription>{m.error.message}</AlertDescription></Alert>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
-          <Button onClick={() => m.mutate()} disabled={m.isPending || !effective || cpf.replace(/[^0-9]/g, "").length !== 11}>
+          <Button onClick={() => m.mutate()} disabled={m.isPending || !effective}>
             {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
           </Button>
         </DialogFooter>

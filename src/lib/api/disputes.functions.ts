@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./pin-middleware";
 import { changeSchema, type Change } from "@/lib/disputes";
 export const disputeHistoryFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
 import { customerSchema, customerFilter, assignmentSchema, holderChangeSchema } from "@/lib/customer-rules";
 export async function safeOperation<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -34,7 +34,7 @@ export const saveCustomerFn = createServerFn({ method: "POST" })
     ),
   );
 export const customerActiveFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: { id: string; revision: number; active: boolean; reviewed?: Record<string,number> }) =>
     z
       .object({ id: z.string().uuid(), revision: z.number().int().positive(), active: z.boolean(), reviewed:z.record(z.string().uuid(),z.number().int()).optional() })
@@ -46,7 +46,7 @@ export const customerActiveFn = createServerFn({ method: "POST" })
     ),
   );
 export const assignChipFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof assignmentSchema>) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -84,7 +84,7 @@ export const assignmentSearchFn = createServerFn({ method: "GET" })
     ),
   );
 
-export const changeHolderFn=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((i:z.input<typeof holderChangeSchema>)=>holderChangeSchema.parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).changeHolder(context.supabase,context.userId,data)));
+export const changeHolderFn=createServerFn({method:"POST"}).middleware([requireActionPin]).inputValidator((i:z.input<typeof holderChangeSchema>)=>holderChangeSchema.parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).changeHolder(context.supabase,context.userId,data)));
 export const linkedLinesFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string;page:number})=>z.object({id:z.string().uuid(),page:z.number().int().min(0).max(100000)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).linkedLines(context.supabase,context.userId,data.id,data.page)));
 
 export const customerIdentityFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string})=>z.object({id:z.string().uuid()}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).customerIdentity(context.supabase,context.userId,data.id)));
@@ -235,7 +235,7 @@ export const customerMonthlyTotalFn = createServerFn({ method: "GET" })
   );
 
 export const cancelCustomerLineFn = createServerFn({method:"POST"})
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i:{chip:string;customer:string;revision:number;reason:string})=>
     z.object({chip:z.string().uuid(),customer:z.string().uuid(),revision:z.number().int().positive(),reason:z.string().trim().min(1).max(200)}).parse(i))
   .handler(({data,context})=>safeOperation(async()=>

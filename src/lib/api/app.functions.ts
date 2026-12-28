@@ -1,7 +1,8 @@
+import {loginInput,manageInput,recoveryInput} from "@/lib/pin";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
 import {
   createUserSchema,
   setActiveSchema,
@@ -32,19 +33,15 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 
 export const loginFn = createServerFn({ method: "POST" })
-  .inputValidator((i: { identifier: string; password: string }) =>
-    z.object({ identifier: z.string().max(254), password: z.string().max(200) }).parse(i),
-  )
+  .inputValidator((i:z.input<typeof loginInput>)=>loginInput.parse(i))
   .handler(({ data }) =>
     run(async () => {
-      const core = await import("./core.server");
-      const { createAnonServerClient } = await import("./clients.server");
       const req = getRequest();
       const ip =
         req?.headers.get("cf-connecting-ip") ??
         req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
         "desconhecido";
-      return core.login(await admin(), createAnonServerClient(), data, ip);
+      return (await import("./pin.server")).pinLogin(data, ip);
     }),
   );
 
@@ -63,7 +60,7 @@ export const listUsersFn = createServerFn({ method: "GET" })
   );
 
 export const createUserFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof createUserSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -77,7 +74,7 @@ export const createUserFn = createServerFn({ method: "POST" })
   );
 
 export const updateUserFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof updateUserSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -91,7 +88,7 @@ export const updateUserFn = createServerFn({ method: "POST" })
   );
 
 export const setActiveFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: z.input<typeof setActiveSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -173,7 +170,7 @@ export const signupRequestsFn = createServerFn({ method: "GET" })
   );
 
 export const approveSignupFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: { userId: string; role: AppRole }) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -182,7 +179,7 @@ export const approveSignupFn = createServerFn({ method: "POST" })
   );
 
 export const rejectSignupFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: { userId: string; note?: string | undefined }) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -191,10 +188,17 @@ export const rejectSignupFn = createServerFn({ method: "POST" })
   );
 
 export const adminSetCpfFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: { id: string; cpf: string }) => setCpfSchema.parse(i))
   .handler(({ data, context }) =>
     safeOperation(async () =>
       (await import("./signup.server")).adminSetCpf(context.supabase, data.id, data.cpf),
     ),
   );
+
+export const managePinFn=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+ .inputValidator((i:z.input<typeof manageInput>)=>manageInput.parse(i))
+ .handler(({context,data})=>run(async()=>(await import("./pin.server")).managePin(context,data)));
+export const recoverPinFn=createServerFn({method:"POST"})
+ .inputValidator((i:z.input<typeof recoveryInput>)=>recoveryInput.parse(i))
+ .handler(({data})=>run(async()=>(await import("./pin.server")).recover(data)));

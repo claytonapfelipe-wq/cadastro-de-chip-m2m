@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
 import {
   alertKeySchema,
   carrierActiveSchema,
@@ -256,7 +256,7 @@ export const cancellationCandidatesFn = createServerFn({ method: "GET" })
   );
 
 export const cancelChipsBulkFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireActionPin])
   .inputValidator((i: { chip_ids: string[]; reason: string; custom_reason?: string | null; note?: string | null; send_email?: boolean }) => i)
   .handler(({ data, context }) =>
     run(async () =>

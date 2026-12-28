@@ -1,6 +1,6 @@
 import { financialFilter, type FinancialFilter } from "@/lib/financial-lines";
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./pin-middleware";
 
 /** Somente leitura. A mesma autenticacao das demais rotas operacionais. */
 export const dashboardIndicadoresFn = createServerFn({ method: "GET" })
