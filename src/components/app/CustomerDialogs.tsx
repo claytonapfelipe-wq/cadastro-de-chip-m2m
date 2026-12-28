@@ -65,6 +65,8 @@ export function CustomerForm({
     >),
     ...(initial ? { id: initial.id, revision: initial.revision } : {}),
     cep: (initial?.cep ?? "").replace(/^(\d{5})(\d+)/, "$1-$2"),
+    cpf_responsavel: documentMask(initial?.cpf_responsavel ?? ""),
+    whatsapp: phoneMask(initial?.whatsapp ?? ""),
     telefone_secundario: phoneMask(initial?.telefone_secundario ?? ""),
     name: initial?.name ?? "",
     document: documentMask(initial?.document ?? ""),
@@ -100,7 +102,7 @@ export function CustomerForm({
       }
       setF((prev) => {
         if (prev.cep !== masked) return prev;
-        const next = { ...prev };
+        const next = { ...prev, pais: prev.pais.trim() ? prev.pais : "Brasil" };
         for (const k of ["logradouro", "bairro", "cidade", "uf"] as const) {
           const value = data[k === "cidade" ? "localidade" : k];
           if (typeof value === "string" && value && prev[k] === f[k]) next[k] = value;
@@ -117,9 +119,7 @@ export function CustomerForm({
     const expanded = !!open[title];
     const location = group === address;
     const Icon = location ? MapPin : ContactRound;
-    const fields = (Object.keys(group) as ProfileKey[]).filter(
-      (k) => pj || (k !== "nome_fantasia" && k !== "responsavel"),
-    );
+    const fields = (Object.keys(group) as ProfileKey[]).filter((k) => pj || k !== "nome_fantasia");
     const count = fields.filter((k) => f[k].trim()).length;
     const city = [f.cidade, f.uf].filter(Boolean).join(" / ");
     const summary = location
@@ -193,13 +193,20 @@ export function CustomerForm({
                             [k]:
                               k === "uf"
                                 ? v.toUpperCase()
-                                : k === "telefone_secundario"
-                                  ? phoneMask(v)
-                                  : v,
+                                : k === "cpf_responsavel"
+                                  ? documentMask(v)
+                                  : k === "telefone_secundario"
+                                    ? phoneMask(v)
+                                    : v,
                           });
                       }}
                     />
                   )}
+                  {k === "cpf_responsavel" &&
+                    f[k] &&
+                    !(normalizeDocument(f[k]).length === 11 && validDocument(f[k])) && (
+                      <p className="text-sm text-destructive">CPF do responsável inválido</p>
+                    )}
                   {k === "cep" && cepHint && (
                     <p role="status" className="text-sm">
                       {cepHint}
@@ -302,17 +309,21 @@ export function CustomerForm({
             )}
             {(
               [
-                ["name", "Nome / razão social"],
+                ["name", pj ? "Razão social" : "Nome completo"],
                 ["document", "CPF / CNPJ"],
-                ["email", "E-mail"],
-                ["phone", "Telefone"],
+                ["phone", "Telefone principal"],
+                ["whatsapp", "WhatsApp"],
+                ["email", "E-mail principal"],
               ] as const
             ).map(([k, l]) => (
               <div key={k} className="space-y-1">
-                <Label htmlFor={"customer-" + k}>{l} *</Label>
+                <Label htmlFor={"customer-" + k}>
+                  {l}
+                  {k !== "whatsapp" ? " *" : " (opcional)"}
+                </Label>
                 <Input
                   id={"customer-" + k}
-                  required
+                  required={k !== "whatsapp"}
                   type={k === "email" ? "email" : "text"}
                   value={f[k]}
                   maxLength={k === "name" ? 160 : k === "email" ? 254 : 30}
@@ -320,7 +331,7 @@ export function CustomerForm({
                     setF({
                       ...f,
                       [k]:
-                        k === "phone"
+                        k === "phone" || k === "whatsapp"
                           ? phoneMask(e.target.value)
                           : k === "document"
                             ? documentMask(e.target.value)
@@ -353,20 +364,32 @@ export function CustomerForm({
                     }}
                   />
                 )}
-                {k === "phone" &&
-                  f.phone &&
-                  (validPhone(f.phone) ? (
-                    <a
-                      className="text-sm font-medium text-emerald-700"
-                      target="_blank"
-                      rel="noreferrer"
-                      href={"https://wa.me/55" + localPhone(f.phone)}
-                    >
-                      Abrir WhatsApp
-                    </a>
-                  ) : (
-                    <p className="text-sm">Telefone ou DDD inválido</p>
-                  ))}
+                {k === "whatsapp" && (
+                  <>
+                    {!f.whatsapp && (
+                      <p className="text-xs text-muted-foreground">
+                        Se ficar vazio, o botão usa o telefone principal.
+                      </p>
+                    )}
+                    {validPhone(f.whatsapp || f.phone) ? (
+                      <a
+                        className="text-sm font-medium text-emerald-700"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={"https://wa.me/55" + localPhone(f.whatsapp || f.phone)}
+                      >
+                        Abrir WhatsApp
+                      </a>
+                    ) : (
+                      f.whatsapp && (
+                        <p className="text-sm text-destructive">WhatsApp ou DDD inválido</p>
+                      )
+                    )}
+                  </>
+                )}
+                {k === "phone" && badPhone && f.phone && (
+                  <p className="text-sm text-destructive">Telefone ou DDD inválido</p>
+                )}
               </div>
             ))}
             <p className="text-sm">Situação · {initial?.active === false ? "Inativo" : "Ativo"}</p>

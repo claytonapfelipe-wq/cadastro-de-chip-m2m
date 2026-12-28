@@ -3,7 +3,8 @@ export const details = {
   nome_fantasia: "Nome fantasia",
   rg_ie: "RG",
   data_nascimento_fundacao: "Data de nascimento",
-  responsavel: "Responsável pela empresa",
+  responsavel: "Nome completo do responsável",
+  cpf_responsavel: "CPF do responsável",
   telefone_secundario: "Telefone secundário",
   email_financeiro: "E-mail financeiro",
   codigo_externo: "Código externo",
@@ -16,9 +17,11 @@ export const address = {
   complemento: "Complemento",
   bairro: "Bairro",
   cidade: "Cidade",
-  uf: "UF",
+  uf: "Estado (UF)",
+  pais: "País",
+  ponto_referencia: "Ponto de referência",
 };
-export const labels = { ...details, ...address };
+export const labels = { whatsapp: "WhatsApp", ...details, ...address };
 export type ProfileKey = keyof typeof labels;
 export const profileKeys = Object.keys(labels) as ProfileKey[];
 export const digits = (s: string) => s.replace(/\D/g, "");
@@ -77,6 +80,11 @@ export const profileSchema = {
       /^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)?$/,
       "UF inválida",
     )
+    .optional(),
+  whatsapp: z
+    .string()
+    .refine((s) => !s || validPhone(s), "WhatsApp ou DDD inválido")
+    .transform(digits)
     .optional(),
   telefone_secundario: z
     .string()

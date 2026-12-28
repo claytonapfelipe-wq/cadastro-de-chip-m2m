@@ -24,6 +24,12 @@ export function validDocument(value: string): boolean {
 export const customerSchema = z
   .object({
     ...profileSchema,
+    cpf_responsavel: z
+      .string()
+      .trim()
+      .transform(normalizeDocument)
+      .refine((v) => !v || (/^\d{11}$/.test(v) && validDocument(v)), "CPF do responsável inválido")
+      .optional(),
     id: z.string().uuid().optional(),
     revision: z.number().int().positive().optional(),
     name: z.string().trim().min(2, "Informe nome/razão social.").max(160),

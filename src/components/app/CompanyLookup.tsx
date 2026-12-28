@@ -31,6 +31,8 @@ function company(raw: unknown, doc: string) {
   const street = text(data["logradouro"]);
   const prefix = text(data["descricao_tipo_de_logradouro"]);
   const values: Values = {
+    pais: "Brasil",
+    ponto_referencia: "",
     name: text(data["razao_social"]),
     nome_fantasia: text(data["nome_fantasia"]),
     data_nascimento_fundacao: date.success ? date.data : "",

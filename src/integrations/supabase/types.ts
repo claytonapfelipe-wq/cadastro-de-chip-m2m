@@ -938,6 +938,10 @@ export type Database = {
       }
       customers: {
         Row: {
+          cpf_responsavel: string | null
+          whatsapp: string | null
+          pais: string | null
+          ponto_referencia: string | null
           tipo_pessoa: string | null
           nome_fantasia: string | null
           rg_ie: string | null
@@ -968,6 +972,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cpf_responsavel?: string | null
+          whatsapp?: string | null
+          pais?: string | null
+          ponto_referencia?: string | null
           tipo_pessoa?: string | null
           nome_fantasia?: string | null
           rg_ie?: string | null
@@ -997,6 +1005,10 @@ export type Database = {
           updated_by: string
         }
         Update: {
+          cpf_responsavel?: string | null
+          whatsapp?: string | null
+          pais?: string | null
+          ponto_referencia?: string | null
           tipo_pessoa?: string | null
           nome_fantasia?: string | null
           rg_ie?: string | null

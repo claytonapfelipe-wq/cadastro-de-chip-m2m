@@ -101,3 +101,25 @@ it("preserva identificadores e diferencia DDD de prefixo internacional", () => {
   expect(validPhone("5533331111")).toBe(true);
   expect(validPhone("20999991234")).toBe(false);
 });
+
+it("valida o CPF do responsável e o WhatsApp separadamente", () => {
+  const client = {
+    name: "Cliente",
+    document: "04252011000110",
+    email: "a@example.org",
+    phone: "41999991234",
+    cpf_responsavel: "529.982.247-25",
+    whatsapp: "+55 (41) 98888-1234",
+    pais: "Brasil",
+    ponto_referencia: "Praça",
+  };
+  expect(customerSchema.parse(client)).toMatchObject({
+    cpf_responsavel: "52998224725",
+    whatsapp: "5541988881234",
+    pais: "Brasil",
+    ponto_referencia: "Praça",
+  });
+  for (const cpf_responsavel of ["52998224724", "04252011000110", "11111111111"])
+    expect(customerSchema.safeParse({ ...client, cpf_responsavel }).success).toBe(false);
+  expect(customerSchema.safeParse({ ...client, whatsapp: "123" }).success).toBe(false);
+});

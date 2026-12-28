@@ -125,7 +125,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
   fireEvent.change(screen.getByLabelText(/Mensalidade/), { target: { value: "31,50" } });
   fireEvent.click(screen.getByText("Cadastrar novo cliente"));
   for (const [label, value] of [
-    [/Nome \/ razão/, "Ana"],
+    [/Nome completo|Razão social/, "Ana"],
     [/CPF/, "52998224725"],
     [/E-mail/, "ana@example.com"],
     [/Telefone/, "41999991234"],
@@ -181,7 +181,7 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
       </QueryClientProvider>,
     );
     for (const [label, value] of [
-      [/Nome \/ razão/, "Ana"],
+      [/Nome completo|Razão social/, "Ana"],
       [/CPF/, "52998224725"],
       [/E-mail/, "ana@example.com"],
       [/Telefone/, "41999991234"],
@@ -190,6 +190,21 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
     fireEvent.click(screen.getByText("Endereço"));
     fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "83700000" } });
     await screen.findByDisplayValue("Araucária");
+    expect(screen.getByDisplayValue("Brasil")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ponto de referência"), { target: { value: "Praça" } });
+    fireEvent.change(screen.getByLabelText(/WhatsApp \(opcional/), {
+      target: { value: "41988881234" },
+    });
+    expect(screen.getByText("Abrir WhatsApp").getAttribute("href")).toBe(
+      "https://wa.me/5541988881234",
+    );
+    fireEvent.click(screen.getByText("Dados complementares"));
+    fireEvent.change(screen.getByLabelText("CPF do responsável"), {
+      target: { value: "52998224725" },
+    });
+    expect((screen.getByLabelText("CPF do responsável") as HTMLInputElement).value).toBe(
+      "529.982.247-25",
+    );
     fireEvent.click(screen.getByRole("button", { name: /Endereço.*Fechar/ }));
     expect(screen.queryByLabelText("CEP")).toBeNull();
     expect(
@@ -213,7 +228,7 @@ function companyForm() {
       <CustomerForm initial={null} onClose={vi.fn()} onSaved={vi.fn()} />
     </QueryClientProvider>,
   );
-  const input = screen.getByLabelText(/CPF/);
+  const input = screen.getByLabelText(/CPF .*CNPJ/);
   fireEvent.change(input, { target: { value: "52998224725" } });
   expect(screen.queryByText("Consultar CNPJ")).toBeNull();
   fireEvent.change(input, { target: { value: "04252011000110" } });
@@ -236,7 +251,9 @@ it("consulta o CNPJ sob demanda, preserva a razão social e aguarda o salvamento
   vi.stubGlobal("fetch", lookup);
   try {
     companyForm();
-    fireEvent.change(screen.getByLabelText(/Nome \/ razão/), { target: { value: "Nome mantido" } });
+    fireEvent.change(screen.getByLabelText(/Nome completo|Razão social/), {
+      target: { value: "Nome mantido" },
+    });
     expect(lookup).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Consultar CNPJ"));
     await screen.findByText(/Situação cadastral · ATIVA/);
@@ -264,7 +281,7 @@ it("evita mesclar endereços e descarta a consulta ao trocar documento", async (
     expect((screen.getByLabelText("CEP") as HTMLInputElement).value).toBe("");
     fireEvent.click(screen.getByText("Consultar CNPJ"));
     await screen.findByText(/endereço consultado diverge/);
-    fireEvent.change(screen.getByLabelText(/CPF/), { target: { value: "52998224725" } });
+    fireEvent.change(screen.getByLabelText(/CPF .*CNPJ/), { target: { value: "52998224725" } });
     expect(screen.queryByText("Preencher campos vazios")).toBeNull();
   } finally {
     vi.unstubAllGlobals();
