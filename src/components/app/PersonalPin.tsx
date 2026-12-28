@@ -27,8 +27,11 @@ export function PinField({
     <label className="block space-y-1 text-sm font-medium">
       {label}
       <Input
-        type="password"
+        type="text"
         autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-bwignore="true"
         data-1p-ignore
         data-lpignore="true"
         inputMode="numeric"
@@ -36,9 +39,26 @@ export function PinField({
         className="h-11 text-center text-lg tracking-[.6em]"
         placeholder="••••••"
         required
-        pattern="[0-9]{6}"
-        value={value}
-        onChange={(e) => set(e.target.value.replace(/\D/g, ""))}
+        minLength={6}
+        value={"•".repeat(value.length)}
+        onChange={(e) => {
+          // Only the mask stays in the input. Keep untouched digits on both sides of the edit.
+          const input = e.currentTarget;
+          const raw = input.value;
+          const end = input.selectionStart ?? raw.length;
+          const left = raw.slice(0, end);
+          const before = left.match(/^•*/)?.[0].length ?? 0;
+          const digits = left.replace(/\D/g, "");
+          const after = raw.length - end;
+          const next = (value.slice(0, before) + digits + value.slice(value.length - after)).slice(
+            0,
+            6,
+          );
+          const caret = before + digits.length;
+          input.value = "•".repeat(next.length);
+          input.setSelectionRange(caret, caret);
+          set(next);
+        }}
       />
     </label>
   );
@@ -65,10 +85,17 @@ export function CodeCard({ code }: { code: string }) {
       <code className="block select-all break-all rounded-lg border bg-background p-3 font-mono">
         {code}
       </code>
-      <Button type="button" variant="outline" className="w-full whitespace-normal h-auto" onClick={copyCode}>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full whitespace-normal h-auto"
+        onClick={copyCode}
+      >
         Copiar código de recuperação
       </Button>
-      <p role="status" className="empty:hidden">{feedback}</p>
+      <p role="status" className="empty:hidden">
+        {feedback}
+      </p>
     </div>
   );
 }
@@ -210,7 +237,7 @@ function PinDialog({
             <Button onClick={close}>Guardei minha chave</Button>
           </>
         ) : (
-          <form className="space-y-4" onSubmit={submit}>
+          <form autoComplete="off" className="space-y-4" onSubmit={submit}>
             <PinField label="Seu PIN atual" value={pin} set={setPin} />
             {mode === "change" && (
               <>

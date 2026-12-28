@@ -272,6 +272,9 @@ function AuthPage() {
                 <Recovery back={reset} />
               ) : (
                 <form
+                  key={step}
+                  id={step === "password" ? "account-login" : "pin-verification"}
+                  autoComplete={step === "password" ? "on" : "off"}
                   onSubmit={onSubmit}
                   className="mt-6 space-y-4"
                   noValidate
@@ -294,6 +297,7 @@ function AuthPage() {
                           <Input
                             className="h-11 pl-10 bg-secondary/30"
                             id="identifier"
+                            name="username"
                             autoComplete="username"
                             autoCapitalize="none"
                             value={identifier}
@@ -311,6 +315,7 @@ function AuthPage() {
                           />
                           <Input
                             id="password"
+                            name="password"
                             type={show ? "text" : "password"}
                             autoComplete="current-password"
                             value={password}

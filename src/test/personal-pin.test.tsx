@@ -158,3 +158,32 @@ it("pede confirmação do PIN administrativo sem solicitar liberação em navega
   expect(screen.getByText("Confirmar acesso")).toBeInTheDocument();
   expect(mock.session).not.toHaveBeenCalled();
 });
+
+it("mantém a senha no primeiro formulário e só a máscara no campo de PIN", async () => {
+  mock.login.mockResolvedValueOnce({ step: "enter" });
+  render(<Auth />);
+  const pass = screen.getByLabelText(/^Senha$/);
+  expect(pass).toHaveAttribute("autocomplete", "current-password");
+  const first = pass.closest("form");
+  type(/Usuário ou e-mail/i, "teste");
+  type(/^Senha$/, "apenas-teste");
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  const field = await screen.findByLabelText(/PIN pessoal/);
+  expect(first).not.toBeInTheDocument();
+  expect(field.closest("form")).toHaveAttribute("autocomplete", "off");
+  expect(field).toHaveAttribute("type", "text");
+  expect(field).not.toHaveAttribute("name");
+  type(/PIN pessoal/, "047");
+  expect(field).toHaveValue("•••");
+  fireEvent.change(field, { target: { value: "••", selectionStart: 1 } });
+  fireEvent.change(field, { target: { value: "•4•", selectionStart: 2 } });
+  type(/PIN pessoal/, "•••821");
+  expect(field).toHaveValue("••••••");
+  mock.login.mockRejectedValueOnce(new Error("Teste"));
+  fireEvent.click(screen.getByText("Confirmar acesso"));
+  await waitFor(() =>
+    expect(mock.login).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ pin: "047821", password: "apenas-teste" }),
+    }),
+  );
+});
