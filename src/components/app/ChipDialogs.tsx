@@ -215,7 +215,7 @@ export function ChipFormDialog({
               setError("");
               mutation.mutate({ids:[],confirmed:false,advance:false});
             }}
-            className="space-y-4"
+            className="min-w-0 space-y-4"
           >
             {error && (
               <Alert variant="destructive">
