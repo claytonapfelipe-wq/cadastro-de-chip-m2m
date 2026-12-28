@@ -138,7 +138,6 @@ function Editor({
       <CustomerForm
         nextCustomer={nextCustomer}
         focusField={focusField}
-        showAddress
         initial={record.data.row}
         onSaved={refresh}
         onClose={close}

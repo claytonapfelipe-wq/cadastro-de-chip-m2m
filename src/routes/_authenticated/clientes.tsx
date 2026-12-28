@@ -252,7 +252,7 @@ function CustomersPage() {
         </Button>
       </div>
       {form && (
-        <CustomerForm allowLink showAddress={!!form.focus} focusField={form.focus} initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
+        <CustomerForm allowLink focusField={form.focus} initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
       )}
       {details && (
         <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />

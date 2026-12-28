@@ -4,7 +4,6 @@ import { customerIdentityFn } from "@/lib/api/customers.functions";
 import { saveFeedback } from "@/lib/save-feedback";
 import {
   address,
-  details,
   labels,
   profileKeys,
   type ProfileKey,
@@ -21,7 +20,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { saveCustomerFn, customerDetailsFn } from "@/lib/api/customers.functions";
 import { customerSchema, type Customer } from "@/lib/customer-rules";
 import { useEdicao } from "@/lib/use-edicao";
-import { Users, ChevronDown, MapPin, ContactRound } from "lucide-react";
+import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,7 +43,6 @@ import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
   focusField,
   nextCustomer,
-  showAddress = false,
   allowLink = false,
   initial,
   onClose,
@@ -52,7 +50,6 @@ export function CustomerForm({
 }: {
   nextCustomer?: (() => void) | undefined;
   focusField?: ReviewField | undefined;
-  showAddress?: boolean;
   allowLink?: boolean;
   initial: Customer | null;
   onClose: () => void;
@@ -61,7 +58,6 @@ export function CustomerForm({
   const save = useServerFn(saveCustomerFn);
   const [created, setCreated] = useState<CustomerIdentity | null>(null);
   const [cepHint, setCepHint] = useState("");
-  const [open, setOpen] = useState<Record<string, boolean>>({ Endereço: showAddress });
   const lookup = useRef<AbortController | null>(null);
   useEffect(() => () => lookup.current?.abort(), []);
   const [f, setF] = useState({
@@ -124,107 +120,63 @@ export function CustomerForm({
         setCepHint("Consulta indisponível. Preencha o endereço manualmente.");
     }
   }
-  function section(title: string, group: Partial<typeof labels>) {
-    const expanded = !!open[title];
-    const location = group === address;
-    const Icon = location ? MapPin : ContactRound;
-    const fields = (Object.keys(group) as ProfileKey[]).filter((k) => pj || k !== "nome_fantasia");
-    const count = fields.filter((k) => f[k].trim()).length;
-    const city = [f.cidade, f.uf].filter(Boolean).join(" / ");
-    const summary = location
-      ? [f.logradouro, f.numero, f.bairro, city, f.cep].filter(Boolean).join(" · ")
-      : [pj && f.nome_fantasia, f.codigo_externo && "Código " + f.codigo_externo]
-          .filter(Boolean)
-          .join(" · ");
+  const [usePrimary, setUsePrimary] = useState(false);
+  const separateWhatsApp =
+    !usePrimary &&
+    !!original.whatsapp &&
+    localPhone(original.whatsapp) !== localPhone(original.phone);
+  function extraField(k: ProfileKey) {
+    const label =
+      k === "logradouro"
+        ? "Endereço"
+        : k === "rg_ie"
+          ? "Inscrição Estadual"
+          : k === "data_nascimento_fundacao"
+            ? "Data de fundação"
+            : k === "responsavel"
+              ? "Responsável pela empresa"
+              : labels[k];
     return (
-      <div className="overflow-hidden rounded-xl border border-primary/30">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 bg-primary/5 p-3 text-left transition-colors hover:bg-primary/10 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary sm:gap-3"
-          aria-expanded={expanded}
-          onClick={() => setOpen({ ...open, [title]: !expanded })}
-        >
-          <Icon aria-hidden className="hidden size-5 shrink-0 text-primary sm:block" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">{title}</span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {summary ||
-                (count
-                  ? count + " de " + fields.length + " campos preenchidos"
-                  : location
-                    ? "CEP, rua, bairro e cidade"
-                    : "Documentos, contatos e observações")}
-            </span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">
-            {expanded ? "Fechar" : count ? "Ver dados" : "Preencher"}
-            <ChevronDown aria-hidden className={expanded ? "size-4 rotate-180" : "size-4"} />
-          </span>
-        </button>
-        {open[title] && (
-          <div className="grid gap-3 p-3 sm:grid-cols-2">
-            {fields.map((k) => {
-              const label =
-                pj && k === "rg_ie"
-                  ? "Inscrição Estadual"
-                  : pj && k === "data_nascimento_fundacao"
-                    ? "Data de fundação"
-                    : labels[k];
-              return (
-                <div key={k} className={k === "observacoes" ? "sm:col-span-2" : ""}>
-                  <Label htmlFor={"extra-" + k}>{label}</Label>
-                  {k === "observacoes" ? (
-                    <textarea
-                      id={"extra-" + k}
-                      className="w-full rounded-md border bg-background p-2"
-                      maxLength={4000}
-                      value={f[k]}
-                      onChange={(e) => setF({ ...f, [k]: e.target.value })}
-                    />
-                  ) : (
-                    <Input
-                      id={"extra-" + k}
-                      type={
-                        k === "data_nascimento_fundacao"
-                          ? "date"
-                          : k === "email_financeiro"
-                            ? "email"
-                            : "text"
-                      }
-                      maxLength={k === "uf" ? 2 : k === "cep" ? 9 : 254}
-                      value={f[k]}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (k === "cep") void changeCep(v);
-                        else
-                          setF({
-                            ...f,
-                            [k]:
-                              k === "uf"
-                                ? v.toUpperCase()
-                                : k === "cpf_responsavel"
-                                  ? documentMask(v)
-                                  : k === "telefone_secundario"
-                                    ? phoneMask(v)
-                                    : v,
-                          });
-                      }}
-                    />
-                  )}
-                  {k === "cpf_responsavel" &&
-                    f[k] &&
-                    !(normalizeDocument(f[k]).length === 11 && validDocument(f[k])) && (
-                      <p className="text-sm text-destructive">CPF do responsável inválido</p>
-                    )}
-                  {k === "cep" && cepHint && (
-                    <p role="status" className="text-sm">
-                      {cepHint}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+      <div
+        key={k}
+        className={`min-w-0 space-y-1 ${k === "ponto_referencia" || k === "observacoes" ? "sm:col-span-2" : ""}`}
+      >
+        <Label htmlFor={"extra-" + k}>{label}</Label>
+        {k === "observacoes" ? (
+          <textarea
+            id="extra-observacoes"
+            rows={3}
+            className="w-full rounded-md border bg-background p-2 text-sm"
+            maxLength={4000}
+            value={f[k]}
+            onChange={(e) => setF({ ...f, [k]: e.target.value })}
+          />
+        ) : (
+          <Input
+            id={"extra-" + k}
+            type={k === "data_nascimento_fundacao" ? "date" : "text"}
+            maxLength={k === "uf" ? 2 : k === "cep" ? 9 : 254}
+            value={f[k]}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (k === "cep") void changeCep(v);
+              else
+                setF({
+                  ...f,
+                  [k]: k === "uf" ? v.toUpperCase() : k === "cpf_responsavel" ? documentMask(v) : v,
+                });
+            }}
+          />
+        )}
+        {k === "cpf_responsavel" &&
+          f[k] &&
+          !(normalizeDocument(f[k]).length === 11 && validDocument(f[k])) && (
+            <p className="text-sm text-destructive">CPF do responsável inválido</p>
+          )}
+        {k === "cep" && cepHint && (
+          <p role="status" className="text-sm">
+            {cepHint}
+          </p>
         )}
       </div>
     );
@@ -295,7 +247,9 @@ export function CustomerForm({
                 ? "Editar cliente"
                 : "Novo cliente"}
           </DialogTitle>
-          <DialogDescription>Dados do cliente</DialogDescription>
+          <DialogDescription>
+            {initial ? (initial.active ? "Cliente ativo" : "Cliente inativo") : "Dados do cliente"}
+          </DialogDescription>
           {edicao.outroMexendo && (
             <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
               <AlertDescription>
@@ -330,93 +284,120 @@ export function CustomerForm({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            {(
-              [
-                ["name", pj ? "Razão social" : "Nome completo"],
-                ["document", "CPF / CNPJ"],
-                ["phone", "Telefone principal"],
-                ["whatsapp", "WhatsApp"],
-                ["email", "E-mail principal"],
-              ] as const
-            ).map(([k, l]) => (
-              <div key={k} className="space-y-1">
-                <Label htmlFor={"customer-" + k}>
-                  {l}
-                  {k !== "whatsapp" ? " *" : " (opcional)"}
-                </Label>
-                <Input
-                  id={"customer-" + k}
-                  required={k !== "whatsapp"}
-                  type={k === "email" ? "email" : "text"}
-                  value={f[k]}
-                  maxLength={k === "name" ? 160 : k === "email" ? 254 : 30}
-                  onChange={(e) =>
-                    setF({
-                      ...f,
-                      [k]:
-                        k === "phone" || k === "whatsapp"
-                          ? phoneMask(e.target.value)
-                          : k === "document"
-                            ? documentMask(e.target.value)
-                            : e.target.value,
-                    })
-                  }
-                />
-                {k === "document" && doc && (
-                  <p className="text-sm">
-                    {pj ? "Pessoa jurídica" : "Pessoa física"} ·{" "}
-                    {validDocument(doc)
-                      ? "Documento válido"
-                      : pj
-                        ? "CNPJ inválido"
-                        : "CPF inválido"}
-                  </p>
-                )}
-                {k === "document" && pj && validDocument(doc) && (
-                  <CompanyLookup
-                    key={doc}
-                    doc={doc}
-                    current={f}
-                    disabled={m.isPending}
-                    apply={(patch) => {
-                      lookup.current?.abort();
-                      setCepHint("");
-                      setF({ ...f, ...patch });
-                      setOpen({ ...open, "Dados complementares": true, Endereço: true });
-                    }}
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ["name", pj ? "Razão social" : "Nome completo"],
+                  ["document", "CPF / CNPJ"],
+                  ["phone", "Telefone / WhatsApp"],
+                  ["telefone_secundario", "Telefone secundário"],
+                  ["email", "E-mail"],
+                ] as const
+              ).map(([k, l]) => (
+                <div
+                  key={k}
+                  className={`min-w-0 space-y-1 ${k === "email" ? "sm:col-span-2" : ""}`}
+                >
+                  <Label htmlFor={"customer-" + k}>
+                    {l}
+                    {k !== "telefone_secundario" ? " *" : " (opcional)"}
+                  </Label>
+                  <Input
+                    id={"customer-" + k}
+                    required={k !== "telefone_secundario"}
+                    type={
+                      k === "email"
+                        ? "email"
+                        : k === "phone" || k === "telefone_secundario"
+                          ? "tel"
+                          : "text"
+                    }
+                    value={f[k]}
+                    maxLength={k === "name" ? 160 : k === "email" ? 254 : 30}
+                    onChange={(e) =>
+                      setF({
+                        ...f,
+                        ...(k === "phone" && !separateWhatsApp
+                          ? { whatsapp: phoneMask(e.target.value) }
+                          : {}),
+                        [k]:
+                          k === "phone" || k === "telefone_secundario"
+                            ? phoneMask(e.target.value)
+                            : k === "document"
+                              ? documentMask(e.target.value)
+                              : e.target.value,
+                      })
+                    }
                   />
-                )}
-                {k === "whatsapp" && (
-                  <>
-                    {!f.whatsapp && (
-                      <p className="text-xs text-muted-foreground">
-                        Se ficar vazio, o botão usa o telefone principal.
-                      </p>
-                    )}
-                    {validPhone(f.whatsapp || f.phone) ? (
-                      <a
-                        className="text-sm font-medium text-emerald-700"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={"https://wa.me/55" + localPhone(f.whatsapp || f.phone)}
+                  {k === "document" && doc && (
+                    <p className="text-sm">
+                      {pj ? "Pessoa jurídica" : "Pessoa física"} ·{" "}
+                      {validDocument(doc)
+                        ? "Documento válido"
+                        : pj
+                          ? "CNPJ inválido"
+                          : "CPF inválido"}
+                    </p>
+                  )}
+                  {k === "document" && pj && validDocument(doc) && (
+                    <CompanyLookup
+                      key={doc}
+                      doc={doc}
+                      current={f}
+                      disabled={m.isPending}
+                      apply={(patch) => {
+                        lookup.current?.abort();
+                        setCepHint("");
+                        setF({ ...f, ...patch });
+                      }}
+                    />
+                  )}
+                  {k === "phone" && validPhone(f.whatsapp || f.phone) && (
+                    <a
+                      className="block text-sm font-medium text-emerald-700"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={"https://wa.me/55" + localPhone(f.whatsapp || f.phone)}
+                    >
+                      Abrir WhatsApp
+                      {separateWhatsApp && localPhone(f.phone) !== localPhone(f.whatsapp)
+                        ? " · " + f.whatsapp
+                        : ""}
+                    </a>
+                  )}
+                  {k === "phone" &&
+                    separateWhatsApp &&
+                    localPhone(f.phone) !== localPhone(f.whatsapp) &&
+                    validPhone(f.phone) && (
+                      <button
+                        type="button"
+                        className="block text-left text-xs text-primary underline"
+                        onClick={() => {
+                          setUsePrimary(true);
+                          setF({ ...f, whatsapp: f.phone });
+                        }}
                       >
-                        Abrir WhatsApp
-                      </a>
-                    ) : (
-                      f.whatsapp && (
-                        <p className="text-sm text-destructive">WhatsApp ou DDD inválido</p>
-                      )
+                        Usar o telefone principal no WhatsApp
+                      </button>
                     )}
-                  </>
-                )}
-                {k === "phone" && badPhone && f.phone && (
-                  <p className="text-sm text-destructive">Telefone ou DDD inválido</p>
-                )}
-              </div>
-            ))}
-            <p className="text-sm">Situação · {initial?.active === false ? "Inativo" : "Ativo"}</p>
-            {section("Dados complementares", details)}
-            {section("Endereço", address)}
+                  {k === "phone" && badPhone && f.phone && (
+                    <p className="text-sm text-destructive">Telefone ou DDD inválido</p>
+                  )}
+                </div>
+              ))}
+              {pj &&
+                (
+                  [
+                    "nome_fantasia",
+                    "rg_ie",
+                    "data_nascimento_fundacao",
+                    "responsavel",
+                    "cpf_responsavel",
+                  ] as const
+                ).map(extraField)}
+              {(Object.keys(address) as (keyof typeof address)[]).map(extraField)}
+              {extraField("observacoes")}
+            </div>
             {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
             <DialogFooter>
               <Button

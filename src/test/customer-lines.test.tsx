@@ -129,7 +129,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
     [/Nome completo|Razão social/, "Ana"],
     [/CPF/, "52998224725"],
     [/E-mail/, "ana@example.com"],
-    [/Telefone/, "41999991234"],
+    [/Telefone \/ WhatsApp/, "41999991234"],
   ] as const) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
@@ -185,38 +185,36 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
       [/Nome completo|Razão social/, "Ana"],
       [/CPF/, "52998224725"],
       [/E-mail/, "ana@example.com"],
-      [/Telefone/, "41999991234"],
+      [/Telefone \/ WhatsApp/, "41999991234"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    fireEvent.click(screen.getByText("Endereço"));
     fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "83700000" } });
     await screen.findByDisplayValue("Araucária");
     expect(screen.getByDisplayValue("Brasil")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Ponto de referência"), { target: { value: "Praça" } });
-    fireEvent.change(screen.getByLabelText(/WhatsApp \(opcional/), {
+    fireEvent.change(screen.getByLabelText(/Telefone \/ WhatsApp/), {
       target: { value: "41988881234" },
     });
     expect(screen.getByText("Abrir WhatsApp").getAttribute("href")).toBe(
       "https://wa.me/5541988881234",
     );
-    fireEvent.click(screen.getByText("Dados complementares"));
-    fireEvent.change(screen.getByLabelText("CPF do responsável"), {
-      target: { value: "52998224725" },
+    expect(screen.queryByLabelText("E-mail financeiro")).toBeNull();
+    expect(screen.queryByLabelText("RG")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Telefone secundário/), {
+      target: { value: "41999991234" },
     });
-    expect((screen.getByLabelText("CPF do responsável") as HTMLInputElement).value).toBe(
-      "529.982.247-25",
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Endereço.*Fechar/ }));
-    expect(screen.queryByLabelText("CEP")).toBeNull();
-    expect(
-      screen
-        .getByRole("button", { name: /Endereço.*Araucária.*Ver dados/ })
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
+    fireEvent.change(screen.getByLabelText("Observações"), { target: { value: "Portão lateral" } });
     fireEvent.click(screen.getByText("Salvar e vincular chip"));
     await screen.findByText("Veículos e linhas");
     expect(api.saveCustomerFn).toHaveBeenCalledWith({
-      data: expect.objectContaining({ cidade: "Araucária", uf: "PR" }),
+      data: expect.objectContaining({
+        cidade: "Araucária",
+        uf: "PR",
+        phone: "(41) 98888-1234",
+        whatsapp: "(41) 98888-1234",
+        telefone_secundario: "(41) 99999-1234",
+        observacoes: "Portão lateral",
+      }),
     });
   } finally {
     vi.unstubAllGlobals();
@@ -274,7 +272,6 @@ it("evita mesclar endereços e descarta a consulta ao trocar documento", async (
   );
   try {
     companyForm();
-    fireEvent.click(screen.getByText("Endereço"));
     fireEvent.change(screen.getByLabelText("Cidade"), { target: { value: "Curitiba" } });
     fireEvent.click(screen.getByText("Consultar CNPJ"));
     await screen.findByText(/endereço consultado diverge/);
@@ -306,13 +303,7 @@ it("mantém cadastro manual quando o serviço limita consultas", async () => {
 it("abre a correção de endereço no campo solicitado pela revisão", async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CustomerForm
-        showAddress
-        focusField="numero"
-        initial={null}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />
+      <CustomerForm focusField="numero" initial={null} onClose={vi.fn()} onSaved={vi.fn()} />
     </QueryClientProvider>,
   );
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Número")));
@@ -340,7 +331,6 @@ it("pula sem gravar e só avança uma alteração depois de salvar com sucesso",
         onSaved={saved}
         onClose={close}
         nextCustomer={next}
-        showAddress
       />
     </QueryClientProvider>,
   );
@@ -507,6 +497,45 @@ it("exibe a instalação, permite apagar o técnico e preserva os demais dados",
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
       data: expect.objectContaining({ installation: { trackerModel: "J16", date: "2021-02-09" } }),
+    }),
+  );
+});
+
+it("preserva o WhatsApp distinto e os dados antigos ao editar o endereço", async () => {
+  api.linkedLinesFn.mockResolvedValue({ rows: [], total: 0 });
+  api.saveCustomerFn.mockResolvedValue({ id: customer.id });
+  const initial = {
+    ...customer,
+    revision: 1,
+    chip_count: 0,
+    document: "52998224725",
+    phone: "41999991234",
+    whatsapp: "41988881234",
+    email: "ana@example.com",
+    email_financeiro: "f@example.com",
+    codigo_externo: "78",
+    rg_ie: "12345",
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerForm initial={initial} onSaved={vi.fn()} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("link", { name: /Abrir WhatsApp/ }).getAttribute("href")).toBe(
+    "https://wa.me/5541988881234",
+  );
+  fireEvent.change(screen.getByLabelText("Endereço"), { target: { value: "Rua Teste" } });
+  fireEvent.click(screen.getByText("Salvar cliente"));
+  await waitFor(() =>
+    expect(api.saveCustomerFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        logradouro: "Rua Teste",
+        phone: "(41) 99999-1234",
+        whatsapp: "(41) 98888-1234",
+        email_financeiro: "f@example.com",
+        codigo_externo: "78",
+        rg_ie: "12345",
+      }),
     }),
   );
 });
