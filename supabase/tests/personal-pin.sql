@@ -11,6 +11,8 @@ declare
  backup text:=repeat('c',64);
  proof uuid:=gen_random_uuid();
  dev uuid;
+ z uuid:=gen_random_uuid();
+ other jsonb:=jsonb_build_object('uid',a,'sid',z,'device',repeat('6',64));
 begin
  insert into auth.users(id) values(a),(b);
  insert into auth.sessions(id,user_id) values(x,a),(y,b);
@@ -66,6 +68,16 @@ begin
  assert public.carblock_pin(alice||jsonb_build_object('op','reset','current',first_pin,'target',b))->>'status'='ok';
  assert public.carblock_pin(bob||'{"op":"session"}')->>'status'='revoked';
  assert public.carblock_pin(bob||'{"op":"start"}')->>'status'='create';
+ insert into auth.sessions(id,user_id) values(z,a);
+ assert public.carblock_pin(other||'{"op":"start"}')->>'autoAdmin'='true';
+ assert public.carblock_pin(other||jsonb_build_object('op','enter','current',next_pin))->>'status'='invalid';
+ assert not exists(select from carblock_security.sessions where sid=z);
+ assert public.carblock_pin(other||jsonb_build_object('op','enter','current',first_pin))->>'status'='ok';
+ assert public.carblock_pin(other||'{"op":"session"}')->>'status'='ok';
+ delete from carblock_security.sessions where sid=z;
+ update carblock_security.devices set state='pending' where uid=a and token_hash=other->>'device';
+ assert public.carblock_pin(other||jsonb_build_object('op','enter','current',first_pin))->>'status'='ok';
+ assert public.carblock_pin(alice||'{"op":"session"}')->>'status'='ok';
  assert public.carblock_pin(jsonb_build_object('device',repeat('2',64),'op','recover','key',backup,'candidate',next_pin))->>'status'='ok';
  assert public.carblock_pin(alice||'{"op":"session"}')->>'status' in ('invalid','revoked');
  assert public.carblock_pin(alice||jsonb_build_object('device',repeat('2',64),'op','finish','key',backup,'candidate',next_pin))->>'status'='ok';

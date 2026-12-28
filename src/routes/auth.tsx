@@ -44,6 +44,7 @@ function AuthPage() {
   const [device, setDevice] = useState<{
     known: boolean;
     bootstrap: boolean;
+    autoAdmin: boolean;
     agent: string;
   } | null>(null);
   const [pin, setPin] = useState("");
@@ -128,7 +129,12 @@ function AuthPage() {
         return;
       }
       if (result.step !== "done") {
-        setDevice({ known: !!result.known, bootstrap: !!result.bootstrap, agent: result.agent });
+        setDevice({
+          known: !!result.known,
+          bootstrap: !!result.bootstrap,
+          autoAdmin: !!result.autoAdmin,
+          agent: result.agent,
+        });
 
         setStep(result.step);
         setShow(false);
@@ -336,7 +342,9 @@ function AuthPage() {
                               <p className="my-2">
                                 {device.bootstrap
                                   ? "Este será seu primeiro navegador administrativo. Use um perfil privado e guarde sua chave de recuperação."
-                                  : "Após confirmar seu PIN, o administrador precisará autorizar este navegador."}
+                                  : device.autoAdmin
+                                    ? "Confirme seu PIN de administrador para entrar e registrar este navegador."
+                                    : "Após confirmar seu PIN, o administrador precisará autorizar este navegador."}
                               </p>
                               <Label htmlFor="device-label">Nome do dispositivo (opcional)</Label>
                               <Input
@@ -384,7 +392,7 @@ function AuthPage() {
                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {step === "password"
                       ? "Entrar"
-                      : device?.agent && !device.known && !device.bootstrap
+                      : device?.agent && !device.known && !device.bootstrap && !device.autoAdmin
                         ? "Solicitar autorização"
                         : step === "create"
                           ? "Salvar PIN e continuar"

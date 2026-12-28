@@ -140,3 +140,20 @@ it("copia a chave só ao clicar e orienta a cópia manual se o navegador bloquea
     vi.unstubAllGlobals();
   }
 });
+
+it("pede confirmação do PIN administrativo sem solicitar liberação em navegador novo", async () => {
+  mock.login.mockResolvedValueOnce({
+    step: "enter",
+    known: false,
+    autoAdmin: true,
+    agent: "Chrome",
+  });
+  render(<Auth />);
+  type(/Usuário ou e-mail/i, "teste");
+  type(/^Senha$/, "apenas-teste");
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  await screen.findByText(/Confirme seu PIN de administrador/);
+  expect(screen.queryByText("Solicitar autorização")).toBeNull();
+  expect(screen.getByText("Confirmar acesso")).toBeInTheDocument();
+  expect(mock.session).not.toHaveBeenCalled();
+});

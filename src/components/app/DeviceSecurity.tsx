@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   request: "Solicitação de autorização",
   pending: "Entrada pendente",
   login: "Entrada autorizada",
+  admin_browser: "Navegador autorizado com PIN administrativo",
   first_admin: "Primeiro navegador administrativo",
   allow: "Autorizado",
   block: "Bloqueado",

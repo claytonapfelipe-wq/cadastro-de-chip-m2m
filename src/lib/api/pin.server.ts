@@ -73,6 +73,7 @@ async function callPin(payload: Record<string, unknown>, cookie = deviceCookie()
     uid: string;
     known?: boolean;
     bootstrap?: boolean;
+    autoAdmin?: boolean;
   };
 }
 export async function sessionState(c: Actor) {
@@ -107,6 +108,7 @@ export async function pinLogin(input: z.infer<typeof loginInput>, ip: string) {
       return {
         known: r.known,
         bootstrap: r.bootstrap,
+        autoAdmin: r.autoAdmin,
         agent: deviceMeta(getRequest().headers).agent,
         step: r.status === "create" ? ("create" as const) : ("enter" as const),
       };
