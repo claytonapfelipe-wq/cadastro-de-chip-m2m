@@ -99,3 +99,27 @@ it("cancelar a confirmação impede a operação", async () => {
   expect(reject).toHaveBeenCalledOnce();
   expect(resolve).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  "não abre sessão para dispositivo recusado ou pendente (bloqueado=%s)",
+  async (blocked) => {
+    mock.login.mockResolvedValueOnce({
+      step: "enter",
+      known: false,
+      agent: "Computador · Windows · Chrome",
+    });
+    render(<Auth />);
+    type(/Usuário ou e-mail/i, "teste");
+    type(/^Senha$/, "apenas-teste");
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    await screen.findByText("Novo navegador");
+    type(/Nome do dispositivo/, "Notebook de teste");
+    type(/PIN pessoal/, "047821");
+    mock.login.mockResolvedValueOnce({ step: "denied", blocked });
+    fireEvent.click(screen.getByText("Solicitar autorização"));
+    await screen.findByText(blocked ? /navegador está bloqueado/ : /Pedido enviado/);
+    expect(mock.session).not.toHaveBeenCalled();
+    expect(mock.navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Senha$/)).toHaveValue("");
+  },
+);

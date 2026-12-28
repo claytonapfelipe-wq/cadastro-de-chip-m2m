@@ -26,6 +26,7 @@ export function acceptablePin(pin: string) {
 export const loginInput = z.object({
   identifier: z.string().max(254),
   password: z.string().max(200),
+  label: z.string().trim().max(64).optional(),
   step: z.enum(["enter", "create"]).optional(),
   pin: digits.optional(),
 });

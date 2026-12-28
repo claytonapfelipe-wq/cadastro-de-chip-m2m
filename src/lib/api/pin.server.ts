@@ -1,3 +1,5 @@
+import { getCookie, setCookie, getRequest } from "@tanstack/react-start/server";
+import { deviceMeta } from "@/lib/device";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
@@ -10,7 +12,7 @@ import {
   type recoveryInput,
 } from "@/lib/pin";
 import type { z } from "zod";
-import { AppError, login } from "./core.server";
+import { AppError, login, GENERIC_LOGIN_ERROR } from "./core.server";
 import { createAnonServerClient } from "./clients.server";
 
 const hex = (b: ArrayBuffer) =>
@@ -37,28 +39,85 @@ function actor(c: Actor) {
   if (typeof sid !== "string") throw new AppError("Entre novamente.");
   return { uid: c.userId, sid };
 }
-async function processPin(p: Record<string, unknown>) {
+const cookieName = "__Host-carblock-device";
+function deviceCookie(create = false) {
+  const previous = getCookie(cookieName);
+  if (previous && /^[0-9a-f]{64}$/.test(previous)) return previous;
+  if (!create) return "";
+  const value = random();
+  const preview =
+    new URL(getRequest().url).hostname ===
+    "id-preview--15f586e2-c516-4ebc-8d29-a9df6e59be08.lovable.app";
+  setCookie(cookieName, value, {
+    path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: preview ? "none" : "lax",
+    partitioned: preview,
+    maxAge: 365 * 86400,
+  });
+  return value;
+}
+async function callPin(payload: Record<string, unknown>, cookie = deviceCookie()) {
+  const p = {
+    ...payload,
+    device: cookie ? await digest(cookie) : null,
+    meta: deviceMeta(getRequest().headers),
+  };
+
   const { data, error } = await db.rpc("carblock_pin" as never, { p } as never);
   if (error || !data) throw new AppError("Verificação indisponível. Tente novamente.");
-  const r = data as { status: string; issue?: boolean; uid: string };
+  return data as {
+    status: string;
+    issue?: boolean;
+    uid: string;
+    known?: boolean;
+    bootstrap?: boolean;
+  };
+}
+export async function sessionState(c: Actor) {
+  return (await callPin({ ...actor(c), op: "session" })).status === "ok";
+}
+async function processPin(p: Record<string, unknown>, cookie = deviceCookie()) {
+  const r = await callPin(p, cookie);
+  if (r.status === "revoked") throw new AppError("Dispositivo não reconhecido. Entre novamente.");
   if (r.status === "locked") throw new AppError(lockedPin);
   if (!["enter", "create", "ok"].includes(r.status)) throw new AppError(invalidPin);
   return r;
 }
 export async function pinLogin(input: z.infer<typeof loginInput>, ip: string) {
   const client = createAnonServerClient();
-  const tokens = await login(db, client, input, ip, true);
+  const tokens = await login(db, client, input, ip, true).catch(async (err) => {
+    if (err instanceof AppError && err.message === GENERIC_LOGIN_ERROR)
+      await callPin({ op: "denied", identifier: input.identifier.trim().toLowerCase() }).catch(
+        () => undefined,
+      );
+    throw err;
+  });
   let granted = false;
   try {
     const { data } = await client.auth.getClaims(tokens.access_token);
     if (!data?.claims.sub) throw new AppError("Entre novamente.");
     const who = actor({ userId: data.claims.sub, claims: data.claims });
     if (!input.step || !input.pin) {
-      const r = await processPin({ ...who, op: "start" });
-      return { step: r.status === "create" ? ("create" as const) : ("enter" as const) };
+      const token = deviceCookie(true);
+      const r = await callPin({ ...who, op: "start" }, token);
+      if (r.status === "locked") throw new AppError(lockedPin);
+      if (!["create", "enter"].includes(r.status)) throw new AppError(invalidPin);
+      return {
+        known: r.known,
+        bootstrap: r.bootstrap,
+        agent: deviceMeta(getRequest().headers).agent,
+        step: r.status === "create" ? ("create" as const) : ("enter" as const),
+      };
     }
+    if (!deviceCookie())
+      throw new AppError(
+        "Permita cookies e abra o sistema em uma aba própria para identificar este navegador.",
+      );
     const code = random();
-    const r = await processPin({
+    const r = await callPin({
+      label: input.label || deviceMeta(getRequest().headers).agent,
       ...who,
       op: input.step,
       current: input.step === "enter" ? await fingerprint(input.pin) : undefined,
@@ -68,6 +127,10 @@ export async function pinLogin(input: z.infer<typeof loginInput>, ip: string) {
           : undefined,
       rescue: await digest(code),
     });
+    if (r.status === "pending" || r.status === "blocked")
+      return { step: "denied" as const, blocked: r.status === "blocked" };
+    if (r.status === "locked") throw new AppError(lockedPin);
+    if (r.status !== "ok") throw new AppError(invalidPin);
     granted = true;
     return { step: "done" as const, tokens, code: r.issue ? code : null };
   } finally {
@@ -91,14 +154,15 @@ export async function managePin(c: Actor, d: z.infer<typeof manageInput>) {
   return { code: r.issue ? code : null };
 }
 export async function recover(d: z.infer<typeof recoveryInput>) {
+  const browser = deviceCookie(true);
   const key = await digest(d.code.toLowerCase());
   const candidate = acceptablePin(d.pin) ? await fingerprint(d.pin) : undefined;
-  const { uid } = await processPin({ op: "recover", key, candidate });
+  const { uid } = await processPin({ op: "recover", key, candidate }, browser);
   const { error } = await db.auth.admin.updateUserById(uid, { password: d.password });
   if (error) throw new AppError("Tente novamente com o mesmo código e uma nova senha forte.");
   const { data } = await db.from("profiles").select("username").eq("id", uid).single();
   if (!data) throw new AppError("Tente novamente com o mesmo código.");
-  await processPin({ op: "finish", uid, key, candidate });
+  await processPin({ op: "finish", uid, key, candidate }, browser);
   return { username: data.username };
 }
 export async function approve(c: Actor, pin: string, authorization: string) {

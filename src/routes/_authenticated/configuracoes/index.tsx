@@ -1,3 +1,5 @@
+import {DeviceSecurity} from "@/components/app/DeviceSecurity";
+import { ShieldCheck } from "lucide-react";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
@@ -70,6 +72,7 @@ import {
 } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/configuracoes/")({
+  validateSearch: (s: Record<string,unknown>):{seguranca?:boolean} => s["seguranca"]===true || s["seguranca"]==="true"?{seguranca:true}:{},
   beforeLoad: ({ context }) => {
     if (!can(context.me.role, "configuracoes.gerenciar")) throw redirect({ to: "/painel" });
   },
@@ -84,6 +87,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes/")({
 
 /** Abas que moram dentro desta tela. */
 const ABAS = [
+  { id:"seguranca",label:"Segurança",Icon:ShieldCheck },
   { id: "notificacoes", label: "Notificações", Icon: Bell },
   { id: "email", label: "E-mail", Icon: Mail },
   { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
@@ -96,6 +100,7 @@ type AbaId = (typeof ABAS)[number]["id"];
 
 /** O que cada aba resolve — é o texto que aparece no cartão. */
 const DESCRICAO_ABA: Record<AbaId, string> = {
+  seguranca:"Dispositivos autorizados, sessões e histórico de acessos",
   notificacoes: "Quem recebe os avisos e o resumo diário",
   email: "Servidor, remetente, senha e teste de envio",
   pwa: "Instalação no celular e notificação por push",
@@ -172,14 +177,16 @@ function Cartao({
 export function Configuracoes() {
   // null = a grade de cartões. Ao escolher, abre aquele conteúdo aqui mesmo,
   // sem trocar de tela.
-  const [aba, setAba] = useState<AbaId | null>(null);
+  const security = Route.useSearch().seguranca;
+  const [aba, setAba] = useState<AbaId | null>(security?"seguranca":null);
+  useEffect(()=>{if(security)setAba("seguranca")},[security]);
   const getSettings = useServerFn(getSettingsFn);
 
   const q = useQuery({
     queryKey: ["configuracoes"],
     // A grade de cartões não precisa dos dados: só carrega ao abrir uma aba.
     queryFn: () => getSettings({}),
-    enabled: aba !== null,
+    enabled: aba !== null && aba !== "seguranca",
   });
 
   const { me } = Route.useRouteContext();
@@ -262,7 +269,7 @@ export function Configuracoes() {
         ))}
       </div>
 
-      {q.isPending ? (
+      {aba==="seguranca" ? <DeviceSecurity/> : q.isPending ? (
         <Spinner label="Carregando configurações…" />
       ) : q.isError ? (
         <p role="alert" className="text-sm text-destructive">

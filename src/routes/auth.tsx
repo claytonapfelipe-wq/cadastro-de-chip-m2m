@@ -40,6 +40,12 @@ function AuthPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<"create" | "enter" | "recover" | "password">("password");
+  const [label, setLabel] = useState("");
+  const [device, setDevice] = useState<{
+    known: boolean;
+    bootstrap: boolean;
+    agent: string;
+  } | null>(null);
   const [pin, setPin] = useState("");
   const [repeat, setRepeat] = useState("");
   const [backup, setBackup] = useState<{
@@ -47,6 +53,8 @@ function AuthPage() {
     tokens: { access_token: string; refresh_token: string };
   } | null>(null);
   function reset(username?: string) {
+    setDevice(null);
+    setLabel("");
     setPassword("");
     setPin("");
     setRepeat("");
@@ -108,9 +116,20 @@ function AuthPage() {
         return;
       }
       const result = await login({
-        data: { identifier, password, ...(step === "password" ? {} : { step, pin }) },
+        data: { identifier, password, ...(step === "password" ? {} : { step, pin, label }) },
       });
+      if (result.step === "denied") {
+        reset();
+        setError(
+          result.blocked
+            ? "Este navegador está bloqueado para esta conta. Procure o administrador."
+            : "Pedido enviado. Aguarde a aprovação em Segurança e entre novamente neste mesmo navegador. Se você criou o PIN agora, use-o na próxima entrada.",
+        );
+        return;
+      }
       if (result.step !== "done") {
+        setDevice({ known: !!result.known, bootstrap: !!result.bootstrap, agent: result.agent });
+
         setStep(result.step);
         setShow(false);
         return;
@@ -306,6 +325,32 @@ function AuthPage() {
                     </>
                   ) : (
                     <>
+                      {device?.agent && (
+                        <div className="rounded-xl border bg-background/80 p-3 text-sm">
+                          <strong>
+                            {device.known ? "Navegador cadastrado" : "Novo navegador"}
+                          </strong>
+                          <p>{device.agent}</p>
+                          {!device.known && (
+                            <>
+                              <p className="my-2">
+                                {device.bootstrap
+                                  ? "Este será seu primeiro navegador administrativo. Use um perfil privado e guarde sua chave de recuperação."
+                                  : "Após confirmar seu PIN, o administrador precisará autorizar este navegador."}
+                              </p>
+                              <Label htmlFor="device-label">Nome do dispositivo (opcional)</Label>
+                              <Input
+                                id="device-label"
+                                value={label}
+                                onChange={(e) => setLabel(e.target.value)}
+                                maxLength={64}
+                                placeholder="Ex. Notebook do escritório"
+                                autoComplete="off"
+                              />
+                            </>
+                          )}
+                        </div>
+                      )}
                       <PinField
                         label={step === "create" ? "Novo PIN" : "PIN pessoal"}
                         value={pin}
@@ -339,9 +384,11 @@ function AuthPage() {
                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {step === "password"
                       ? "Entrar"
-                      : step === "create"
-                        ? "Salvar PIN e continuar"
-                        : "Confirmar acesso"}
+                      : device?.agent && !device.known && !device.bootstrap
+                        ? "Solicitar autorização"
+                        : step === "create"
+                          ? "Salvar PIN e continuar"
+                          : "Confirmar acesso"}
                   </Button>
                 </form>
               )}

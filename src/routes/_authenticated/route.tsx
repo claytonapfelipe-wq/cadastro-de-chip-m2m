@@ -1,3 +1,4 @@
+import { DevicePresence } from "@/components/app/DeviceSecurity";
 import { PinDialogs } from "@/components/app/PersonalPin";
 import { idleExpired, watchIdle } from "@/lib/session-idle";
 import {
@@ -419,6 +420,7 @@ function AuthenticatedApp() {
           onLogout={() => void logout()}
         />
       </header>
+      <DevicePresence id={me.id} />
       <Abas />
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
