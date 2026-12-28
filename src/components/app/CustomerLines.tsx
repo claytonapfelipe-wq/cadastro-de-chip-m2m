@@ -825,6 +825,12 @@ export function AssignmentDialog({
           onChange={(e) => setPlate(e.target.value)}
         />
         <fieldset className="space-y-2">
+          {chip.status === "aguardando_ativacao" && !editing && (
+            <p className="rounded-lg bg-accent p-3 text-sm">
+              Ao confirmar o vínculo, a linha ficará ativa no sistema com a data de hoje
+              {" "}({formatLocalDate(todayBR())}). Confirme a ativação com a operadora.
+            </p>
+          )}
           <legend className="font-semibold">Modalidade do equipamento</legend>
           {moving && chip.tracker_mode === "locacao" && (
             <p>Confirme o destino do rastreador da Carblock antes da transferência.</p>
