@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   assignmentSearchFn: vi.fn(),
   assignChipFn: vi.fn(),
   changeHolderFn: vi.fn(),
+  cancelCustomerLineFn: vi.fn(),
   customersFn: vi.fn(),
   imeiEmUsoFn: vi.fn(async () => ({ em_uso: 0 })),
 }));
@@ -50,17 +51,14 @@ async function open(holder: string | null = null) {
   if (!linked) fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "89555" } });
   fireEvent.click(
     await screen.findByText(
-      linked
-        ? "Editar mensalidade e veículo"
-        : holder
-          ? "Transferir para este cliente"
-          : "Vincular",
+      linked ? "Gerenciar" : holder ? "Transferir para este cliente" : "Vincular",
     ),
   );
   return screen.getByLabelText(/Mensalidade/);
 }
 it("valida e envia preço, veículo e vínculo juntos", async () => {
   const field = await open();
+  fireEvent.click(screen.getByText("Compra"));
   const save = screen.getByText("Salvar e vincular");
   for (const value of ["", "0", "-1"]) {
     fireEvent.change(field, { target: { value } });
@@ -80,6 +78,7 @@ it("valida e envia preço, veículo e vínculo juntos", async () => {
         plate: "ABC1234",
         imei: chip.imei,
         sale: "29,90",
+        plan: expect.objectContaining({ mode: "compra", months: 1 }),
         currentSale: false,
         confirm: true,
       },
@@ -101,6 +100,7 @@ it("edita a mensalidade do titular e mantém os dados após erro", async () => {
 it("transfere para o cliente aberto sem pedir outro destino", async () => {
   const previous = "92e468ca-13be-4608-9648-ec26052aa35f";
   await open(previous);
+  fireEvent.click(screen.getByText("Compra"));
   fireEvent.click(screen.getByText("Salvar e transferir"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
@@ -123,6 +123,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
     </QueryClientProvider>,
   );
   fireEvent.change(screen.getByLabelText(/Mensalidade/), { target: { value: "31,50" } });
+  fireEvent.click(screen.getByText("Locação"));
   fireEvent.click(screen.getByText("Cadastrar novo cliente"));
   for (const [label, value] of [
     [/Nome completo|Razão social/, "Ana"],
@@ -213,7 +214,7 @@ it("consulta CEP, salva e abre os vínculos do novo cliente", async () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     fireEvent.click(screen.getByText("Salvar e vincular chip"));
-    await screen.findByText("Linhas vinculadas a este cliente");
+    await screen.findByText("Veículos e linhas");
     expect(api.saveCustomerFn).toHaveBeenCalledWith({
       data: expect.objectContaining({ cidade: "Araucária", uf: "PR" }),
     });
@@ -363,7 +364,13 @@ it.each([
   ["Mensalidade", "chip-sale"],
   ["IMEI", "chip-imei"],
 ])("abre a pendência de %s apenas na linha ativa sem alterar o vínculo", async (label, id) => {
-  const row = { ...chip, client_id: customer.id, vehicle_plate: null, imei: null, sale_cents: null };
+  const row = {
+    ...chip,
+    client_id: customer.id,
+    vehicle_plate: null,
+    imei: null,
+    sale_cents: null,
+  };
   api.linkedLinesFn.mockResolvedValue({
     rows: [row, { ...row, id: "outra", status: "cancelado" }],
     total: 2,
@@ -373,7 +380,88 @@ it.each([
       <CustomerLines customer={customer} onSaved={vi.fn()} />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: 'Preencher ' + label + ' da linha ' + chip.msisdn }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Preencher " + label + " da linha " + chip.msisdn }),
+  );
   await waitFor(() => expect(document.activeElement?.id).toBe(id));
   expect(api.assignChipFn).not.toHaveBeenCalled();
+});
+
+it("exige modalidade e envia o valor integral do trimestre com vencimento independente", async () => {
+  api.assignChipFn.mockResolvedValue({ ok: true });
+  fireEvent.change(await open(), { target: { value: "45" } });
+  fireEvent.click(screen.getByText("Salvar e vincular"));
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Locação"));
+  expect(screen.getByText(/Solicitar devolução/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Periodicidade"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText(/Valor do trimestre/), { target: { value: "135" } });
+  fireEvent.change(screen.getByLabelText("Ativação do plano"), { target: { value: "2027-01-20" } });
+  fireEvent.change(screen.getByLabelText("Primeiro vencimento"), {
+    target: { value: "2027-04-20" },
+  });
+  expect(screen.getByText(/45,00/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Salvar e vincular"));
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        sale: "135",
+        plan: { mode: "locacao", months: 3, start: "2027-01-20", due: "2027-04-20" },
+      }),
+    }),
+  );
+});
+
+import { ReviewCustomerLines } from "@/components/app/ReviewCustomerLines";
+it("exige decisão por linha e perde a confirmação quando a revisão muda", async () => {
+  const qc = new QueryClient();
+  const confirm = vi.fn();
+  const row = { ...chip, tracker_mode: "locacao", client_id: customer.id };
+  api.linkedLinesFn.mockResolvedValue({ rows: [row], total: 1 });
+  render(
+    <QueryClientProvider client={qc}>
+      <ReviewCustomerLines
+        customer={customer}
+        refresh={vi.fn()}
+        confirm={confirm}
+        disabled={false}
+      />
+    </QueryClientProvider>,
+  );
+  const save = (await screen.findByText("Confirmar inativação")) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(screen.getByText(/solicite a devolução/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Manter ativa e vinculada"));
+  expect(save.disabled).toBe(false);
+  api.linkedLinesFn.mockResolvedValue({ rows: [{ ...row, revision: 5 }], total: 1 });
+  await qc.invalidateQueries();
+  await waitFor(() => expect(save.disabled).toBe(true));
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it("exige motivo e usa a operação única de cancelamento sem soltar a linha antes", async () => {
+  api.linkedLinesFn.mockResolvedValue({ rows: [{ ...chip, client_id: customer.id }], total: 1 });
+  api.cancelCustomerLineFn.mockRejectedValueOnce(new Error("Pedido recusado"));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReviewCustomerLines
+        customer={customer}
+        refresh={vi.fn()}
+        confirm={vi.fn()}
+        disabled={false}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Enviar para cancelamento"));
+  const button = screen.getByText("Confirmar pedido") as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Motivo obrigatório"), {
+    target: { value: "Veículo vendido" },
+  });
+  fireEvent.click(button);
+  await screen.findByText("Pedido recusado");
+  expect(api.changeHolderFn).not.toHaveBeenCalled();
+  expect(api.cancelCustomerLineFn).toHaveBeenCalledWith({
+    data: { chip: chip.id, customer: customer.id, revision: 4, reason: "Veículo vendido" },
+  });
 });

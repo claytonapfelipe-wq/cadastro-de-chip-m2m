@@ -1,3 +1,4 @@
+import {ReviewCustomerLines} from "@/components/app/ReviewCustomerLines";
 import { QualityReview } from "@/components/app/QualityReview";
 import { CustomerIssues } from "@/components/app/CustomerIssues";
 import type { ReviewField } from "@/lib/quality";
@@ -83,8 +84,8 @@ function CustomersPage() {
     [confirm, setConfirm] = useState<Customer | null>(null);
   const refresh = () => atualizarIndicadoresDeChips(qc);
   const m = useMutation({
-    mutationFn: (c: Customer) =>
-      act({ data: { id: c.id, revision: c.revision, active: !c.active } }),
+    mutationFn: (c: Customer & {reviewed?:Record<string,number>}) =>
+      act({ data: { id: c.id, revision: c.revision, active: !c.active, ...(c.reviewed?{reviewed:c.reviewed}:{}) } }),
     onSuccess: () => {
       setConfirm(null);
       refresh();
@@ -262,11 +263,11 @@ function CustomersPage() {
           if (!o) setConfirm(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className="grid-cols-1 sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{confirm?.active ? "Inativar cliente" : "Reativar cliente"}</DialogTitle>
             <DialogDescription>
-              {confirm?.name}. Os vínculos e o histórico serão preservados.
+              {confirm?.name}. O histórico será preservado.
             </DialogDescription>
           </DialogHeader>
           {m.error && (
@@ -274,18 +275,19 @@ function CustomersPage() {
               <AlertDescription>{m.error.message}</AlertDescription>
             </Alert>
           )}
+          {confirm?.active && <ReviewCustomerLines key={confirm.id} customer={confirm} disabled={m.isPending} refresh={refresh} confirm={reviewed=>m.mutate({...confirm,reviewed})}/>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>
               Voltar
             </Button>
-            <Button
+            {!confirm?.active && <Button
               disabled={m.isPending}
               onClick={() => {
                 if (confirm) m.mutate(confirm);
               }}
             >
               Confirmar
-            </Button>
+            </Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

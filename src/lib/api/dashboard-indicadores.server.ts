@@ -1,5 +1,6 @@
+import {projected,type PlanRow} from "../service-plan";
 import { analyzeMargins, type ActiveLine } from "@/lib/margins";
-import { addDays, format, parseISO } from "date-fns";
+import { addMonths, addDays, format, parseISO } from "date-fns";
 import { requireActiveAdmin } from "./core.server";
 import { financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
 import { chipRowSchema, todayBR, ALERT_DAYS } from "@/lib/chip-rules";
@@ -61,6 +62,10 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     revendedores: { total: revendedores, ativos: revendedoresAtivos, inativos: revendedores - revendedoresAtivos },
     financeiro: null as null | {
       clientes_cents: number;
+      semPlano:number;
+      inativosComLinha:number;
+      custoInativos:number;
+      meses:{month:string;amount:number}[];
       clientes_com_linhas: number;
       clientes_sem_preco: number;
       margins: ReturnType<typeof analyzeMargins>["summary"];
@@ -77,11 +82,11 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
 
   // Receita projetada por cliente = valores de venda das linhas ativas vinculadas.
   // Não são recebimentos, faturas emitidas ou pagamentos conciliados.
-  const linhas: ActiveLine[] = [];
+  const linhas: (ActiveLine & PlanRow)[] = [];
   let lastId: string | undefined;
   for (;;) {
     const query = caller.from("chips")
-      .select("id,client_id,reseller_id,cost_cents,sale_cents,msisdn,iccid")
+      .select("id,client_id,reseller_id,cost_cents,sale_cents,plan_due,plan_months,plan_start,plan_cents,msisdn,iccid")
       .eq("status", "ativo").is("reseller_id", null)
       .order("id").limit(1000);
     if (lastId) query.gt("id", lastId);
@@ -90,13 +95,16 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     linhas.push(...page);
     lastId = page[page.length - 1]!.id;
   }
-  const { customers, summary } = analyzeMargins(linhas);
-  const ids = customers.map((c) => c.id);
+  const ids = [...new Set(linhas.flatMap(l=>l.client_id?[l.client_id]:[]))];
+  const inactive=new Set<string>();
   const nomes = new Map<string, string>();
   for (let inicio = 0; inicio < ids.length; inicio += 200) {
-    const r = verificar(await db.from("customers").select("id,name").in("id", ids.slice(inicio, inicio + 200)));
-    for (const item of r.data ?? []) nomes.set(item.id, item.name);
+    const r = verificar(await db.from("customers").select("id,name,active").in("id", ids.slice(inicio, inicio + 200)));
+    for (const item of r.data ?? []) { nomes.set(item.id, item.name); if(item.active===false) inactive.add(item.id); }
   }
+  const stopped = linhas.filter(l=>l.client_id && inactive.has(l.client_id));
+  const billed=linhas.filter(l=>l.client_id && !inactive.has(l.client_id));
+  const {customers,summary}=analyzeMargins(linhas.map(l=>l.client_id && inactive.has(l.client_id)?{...l,client_id:null}:l));
   const listaClientes = customers
     .map((c) => ({ ...c, nome: nomes.get(c.id) ?? "Cliente sem cadastro acessível" }))
     .sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
@@ -114,9 +122,17 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
       chips: item.chip_count, previsto_cents: item.amount_cents,
     })).sort((a, b) => b.previsto_cents - a.previsto_cents || a.nome.localeCompare(b.nome, "pt-BR"));
 
+  const meses=Array.from({length:12},(_,i)=>{
+    const key=format(addMonths(parseISO(today),i),"yyyy-MM");
+    return {month:key,amount:billed.reduce((sum,l)=>sum+projected(l,key),0)};
+  });
   base.financeiro = {
+    meses,
+    semPlano:billed.filter(l=>!l.plan_months).length,
+    inativosComLinha:stopped.length,
+    custoInativos:stopped.reduce((sum,l)=>sum+(l.cost_cents??0),0),
     margins: summary,
-    clientes_cents: listaClientes.reduce((n, c) => n + c.previsto_cents, 0),
+    clientes_cents: meses[0]!.amount,
     clientes_com_linhas: listaClientes.length,
     clientes_sem_preco: listaClientes.reduce((n, c) => n + c.sem_preco, 0),
     clientes: listaClientes,
@@ -175,7 +191,7 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
   const rows = result.data ?? [];
   const ids = rows.flatMap((r) => (r.client_id ? [r.client_id] : []));
   const customers = ids.length
-    ? verificar(await db.from("customers").select("id,name").in("id", ids)).data
+    ? verificar(await db.from("customers").select("id,name,active").in("id", ids)).data
     : [];
   const names = new Map(customers?.map((c) => [c.id, c.name]));
   return {

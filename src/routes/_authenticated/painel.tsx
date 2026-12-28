@@ -521,6 +521,12 @@ function Painel() {
             <ChipCustomerDetails id={clienteId} onClose={() => setClienteId(null)}
               onSaved={() => atualizarIndicadoresDeChips(qc)} />
           )}
+          {previsao.meses && <details className="rounded-xl border bg-card p-4">
+            <summary className="cursor-pointer font-semibold">Planos de clientes · previsão para 12 meses</summary>
+            <p className="my-2 text-sm">Projeção com os vínculos ativos atuais. {previsao.semPlano} linha(s) sem plano confirmado usam o valor mensal anterior.</p>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{previsao.meses.map(m=><div key={m.month} className="rounded-lg bg-muted p-2 text-sm">{m.month.split("-").reverse().join("/")} · <strong>{reais(m.amount)}</strong></div>)}</div>
+          </details>}
+          {previsao.inativosComLinha>0 && <Alert><AlertDescription>{previsao.inativosComLinha} linha(s) ativa(s) de clientes inativos · custo mensal conhecido {reais(previsao.custoInativos)}. Confira o destino das linhas.</AlertDescription></Alert>}
           {previsao.clientes_sem_preco > 0 && (
             <Alert><AlertTriangle className="h-4 w-4" />
               <AlertDescription>
@@ -532,7 +538,7 @@ function Painel() {
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             <Card><CardContent className="space-y-3 p-4">
-              <h3 className="font-semibold">Previsão por cliente</h3>
+              <h3 className="font-semibold">Equivalente mensal por cliente</h3>
               {previsao.clientes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum cliente com chips ativos vinculados.</p>
               ) : (

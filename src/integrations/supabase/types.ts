@@ -608,6 +608,12 @@ export type Database = {
       }
       chips: {
         Row: {
+          plan_customer: string | null
+          tracker_mode: string | null
+          plan_months: number | null
+          plan_start: string | null
+          plan_due: string | null
+          plan_cents: number | null
           activation_date: string | null
           activation_deadline: string | null
           activation_deadline_override: string | null
@@ -653,6 +659,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          plan_customer?: string | null
+          tracker_mode?: string | null
+          plan_months?: number | null
+          plan_start?: string | null
+          plan_due?: string | null
+          plan_cents?: number | null
           activation_date?: string | null
           activation_deadline?: string | null
           activation_deadline_override?: string | null
@@ -697,6 +709,12 @@ export type Database = {
           vehicle_plate?: string | null
         }
         Update: {
+          plan_customer?: string | null
+          tracker_mode?: string | null
+          plan_months?: number | null
+          plan_start?: string | null
+          plan_due?: string | null
+          plan_cents?: number | null
           activation_date?: string | null
           activation_deadline?: string | null
           activation_deadline_override?: string | null
@@ -2624,6 +2642,32 @@ export type Database = {
       approve_signup: {
         Args: { p_role?: string; p_user: string }
         Returns: Json
+      }
+      cancel_customer_line: {
+        Args: {p_chip:string; p_customer:string; p_revision:number; p_reason:string}
+        Returns: undefined
+      }
+      deactivate_reviewed_customer: {
+        Args: {p_id:string; p_revision:number; p_lines:Json}
+        Returns: undefined
+      }
+      assign_service_plan: {
+        Args: {
+          p_mode:string
+          p_months:number
+          p_start:string
+          p_due:string
+          p_chip: string
+          p_confirm?: boolean
+          p_customer: string
+          p_expected_customer: string
+          p_imei?: string
+          p_model?: string
+          p_plate?: string
+          p_revision: number
+          p_sale_cents?: number
+        }
+        Returns: undefined
       }
       assign_chip: {
         Args: {

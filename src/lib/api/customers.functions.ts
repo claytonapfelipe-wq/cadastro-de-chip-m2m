@@ -35,9 +35,9 @@ export const saveCustomerFn = createServerFn({ method: "POST" })
   );
 export const customerActiveFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string; revision: number; active: boolean }) =>
+  .inputValidator((i: { id: string; revision: number; active: boolean; reviewed?: Record<string,number> }) =>
     z
-      .object({ id: z.string().uuid(), revision: z.number().int().positive(), active: z.boolean() })
+      .object({ id: z.string().uuid(), revision: z.number().int().positive(), active: z.boolean(), reviewed:z.record(z.string().uuid(),z.number().int()).optional() })
       .parse(i),
   )
   .handler(({ data, context }) =>
@@ -233,3 +233,10 @@ export const customerMonthlyTotalFn = createServerFn({ method: "GET" })
       (await import("./customers.server")).customerMonthlyTotal(context.supabase, context.userId, data.id),
     ),
   );
+
+export const cancelCustomerLineFn = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i:{chip:string;customer:string;revision:number;reason:string})=>
+    z.object({chip:z.string().uuid(),customer:z.string().uuid(),revision:z.number().int().positive(),reason:z.string().trim().min(1).max(200)}).parse(i))
+  .handler(({data,context})=>safeOperation(async()=>
+    (await import("./customers.server")).cancelCustomerLine(context.supabase,context.userId,data)));

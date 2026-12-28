@@ -1,3 +1,4 @@
+import { planSchema } from "./service-plan";
 import { profileSchema, profileKeys, type ProfileKey, validPhone } from "./customer-profile";
 import { parseMoney } from "./money";
 import { z } from "zod";
@@ -70,6 +71,7 @@ export const customerFilter = z.object({
 });
 export const assignmentSchema = z
   .object({
+    plan: planSchema.optional(),
     chip: z.string().uuid(),
     revision: z.number().int().positive(),
     expected: z.string().uuid().nullable(),

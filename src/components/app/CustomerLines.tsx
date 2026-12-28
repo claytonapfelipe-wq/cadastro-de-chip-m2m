@@ -1,3 +1,6 @@
+import { nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
+import { todayBR } from "@/lib/chip-rules";
+import { parseMoney } from "@/lib/money";
 import { ChipIssues } from "./ChipIssues";
 import type { ChipField } from "@/lib/quality";
 import { useSearchReady } from "@/lib/use-search-ready";
@@ -167,7 +170,21 @@ export function CustomerLines({
       {/* ---------------- vinculadas ---------------- */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Linhas vinculadas a este cliente</h2>
+          <h2 className="font-semibold">Veículos e linhas</h2>
+          {customer.active && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={(e) =>
+                e.currentTarget
+                  .closest("section")
+                  ?.querySelector<HTMLInputElement>("#holder-search")
+                  ?.focus()
+              }
+            >
+              + Vincular chip
+            </Button>
+          )}
           <span className="text-xs text-muted-foreground">
             {plural(linked.data?.total ?? 0, "linha")}
           </span>
@@ -184,6 +201,28 @@ export function CustomerLines({
         <div className="space-y-2">
           {linked.data?.rows.map((l) => (
             <div key={l.id} className="rounded-lg border p-2 text-sm">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <strong>
+                  {l.vehicle_model || "Veículo não informado"} · {l.vehicle_plate || "Sem placa"}
+                </strong>
+                {l.tracker_mode === "locacao" ? (
+                  <span className="rounded-md bg-blue-50 px-2 py-1 font-medium text-blue-800">
+                    Locação · Carblock · Devolução obrigatória
+                  </span>
+                ) : l.tracker_mode === "compra" ? (
+                  <span className="rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-800">
+                    Compra · Rastreador do cliente
+                  </span>
+                ) : (
+                  <Badge variant="outline">Modalidade a confirmar</Badge>
+                )}
+              </div>
+              {l.plan_months && l.plan_due && (
+                <p className="mb-2 text-sm">
+                  {periods[l.plan_months as Period]} · {formatMoney(l.plan_cents)} · Próximo
+                  vencimento {formatLocalDate(nextDue(l.plan_due, l.plan_months, todayBR()))}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-2">
                   <strong className="tabular-nums">{l.msisdn ?? "Sem linha"}</strong>
@@ -200,7 +239,7 @@ export function CustomerLines({
                     disabled={!customer.active}
                     onClick={() => begin(l, "link")}
                   >
-                    Editar mensalidade e veículo
+                    Gerenciar
                   </Button>
                   <Button
                     type="button"
@@ -234,8 +273,7 @@ export function CustomerLines({
                 />
               )}
               <p className="mt-1 text-xs text-muted-foreground">
-                {l.vehicle_model ?? "Sem veículo"} · {l.vehicle_plate ?? "Sem placa"} · IMEI{" "}
-                {l.imei ?? "—"}
+                IMEI {l.imei ?? "—"}
                 <br />
                 Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
                 {formatLocalDate(l.activation_date)}
@@ -295,11 +333,13 @@ export function CustomerLines({
         {encontrados.error && (
           <p className="text-sm text-destructive">{encontrados.error.message}</p>
         )}
-        {normalized.length >= 2 && encontrados.data?.rows.length === 0 && !encontrados.isPending && (
-          <p className="text-sm text-muted-foreground">
-            Nenhuma linha encontrada para “{q.trim()}”.
-          </p>
-        )}
+        {normalized.length >= 2 &&
+          encontrados.data?.rows.length === 0 &&
+          !encontrados.isPending && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma linha encontrada para “{q.trim()}”.
+            </p>
+          )}
 
         <div className="space-y-2">
           {normalized.length >= 2 &&
@@ -380,8 +420,11 @@ export function CustomerLines({
       {linked.data && linked.data.total > 0 && (
         <section className="space-y-2 rounded-xl bg-muted/40 p-3 text-sm">
           <h3 className="font-semibold">Veículos vinculados</h3>
-          {linked.data.rows.map(line => (
-            <div key={line.id} className="grid gap-1 break-all rounded-lg border bg-background p-3 sm:grid-cols-2">
+          {linked.data.rows.map((line) => (
+            <div
+              key={line.id}
+              className="grid gap-1 break-all rounded-lg border bg-background p-3 sm:grid-cols-2"
+            >
               <strong>Placa · {line.vehicle_plate || "Sem placa"}</strong>
               <span>IMEI · {line.imei || "—"}</span>
               <span>Chip · {line.msisdn || "—"}</span>
@@ -389,7 +432,14 @@ export function CustomerLines({
             </div>
           ))}
           {linked.data.total > 25 && <p>Página {page + 1} · Use a paginação das linhas acima.</p>}
-          <p className="font-medium">Total de linhas · {linked.data.total} · Mensalidades · {monthly == null ? (allPages.isError ? "Indisponível" : "Calculando…") : formatMoney(monthly)}</p>
+          <p className="font-medium">
+            Total de linhas · {linked.data.total} · Mensalidades ·{" "}
+            {monthly == null
+              ? allPages.isError
+                ? "Indisponível"
+                : "Calculando…"
+              : formatMoney(monthly)}
+          </p>
         </section>
       )}
       {/* ---------------- confirmação ---------------- */}
@@ -402,6 +452,9 @@ export function CustomerLines({
             }}
           >
             <DialogContent>
+              {pending.line.tracker_mode === "locacao" && (
+                <p>Locação · Confirme a devolução do rastreador da Carblock.</p>
+              )}
               <DialogHeader>
                 <DialogTitle>Desvincular linha?</DialogTitle>
                 <DialogDescription>
@@ -438,7 +491,7 @@ export function CustomerLines({
     </section>
   );
 }
-export type AssignmentChip = {
+export type AssignmentChip = PlanRow & {
   status: string;
   id: string;
   revision: number;
@@ -494,7 +547,16 @@ export function AssignmentDialog({
   // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
   // e decide. A regra do sistema é não barrar correção.
   const [imei, setImei] = useState(chip.imei ?? "");
-  const [sale, setSale] = useState(moneyToInput(chip.sale_cents));
+  const [sale, setSale] = useState(
+    moneyToInput(editing ? (chip.plan_cents ?? chip.sale_cents) : chip.sale_cents),
+  );
+  const [mode, setMode] = useState(editing ? (chip.tracker_mode ?? "") : "");
+  const [months, setMonths] = useState<Period>(((editing && chip.plan_months) || 1) as Period);
+  const [start, setStart] = useState(editing ? (chip.plan_start ?? "") : todayBR());
+  const [first, setFirst] = useState(editing ? (chip.plan_due ?? "") : "");
+  const due = first || start;
+  const cents = parseMoney(sale);
+  const legacy = editing && !chip.plan_months && !mode && !start && !first && months === 1;
 
   // Avisa se outro colaborador está com este mesmo chip aberto.
   const edicao = useEdicao("chip", chip.id);
@@ -514,6 +576,9 @@ export function AssignmentDialog({
     plate,
     imei,
     sale,
+    ...(!legacy && (mode === "compra" || mode === "locacao")
+      ? { plan: { mode: mode as "compra" | "locacao", months, start, due } }
+      : {}),
     currentSale: Boolean(chip.sale_cents),
     confirm: true as const,
   };
@@ -537,7 +602,7 @@ export function AssignmentDialog({
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto"
+        className="max-h-[94dvh] grid-cols-1 overflow-y-auto sm:max-w-xl lg:left-auto lg:right-0 lg:translate-x-0 lg:rounded-r-none"
         onOpenAutoFocus={(event) => {
           if (!editing || !focusField || !(event.target instanceof HTMLElement)) return;
           const id = focusField === "vehicle_plate" ? "vehicle-plate" : `chip-${focusField}`;
@@ -568,11 +633,6 @@ export function AssignmentDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
         {edicao.outroMexendo && (
           <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
             <AlertDescription>
@@ -626,42 +686,40 @@ export function AssignmentDialog({
               </SelectContent>
             </Select>
             {options.isPending && <p role="status">Buscando clientes…</p>}
-            {options.data && options.data.total <= options.data.pageSize &&
-              options.data.rows.every(c => c.id === chip.client_id) && !(created && !q) &&
-              <p>Nenhum cliente ativo encontrado.</p>}
+            {options.data &&
+              options.data.total <= options.data.pageSize &&
+              options.data.rows.every((c) => c.id === chip.client_id) &&
+              !(created && !q) && <p>Nenhum cliente ativo encontrado.</p>}
             {(page > 0 || (options.data && options.data.total > options.data.pageSize)) && (
               <div className="flex items-center justify-between gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={!page || m.isPending}
-                  onClick={() => changePage(page - 1)}>Anterior</Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!page || m.isPending}
+                  onClick={() => changePage(page - 1)}
+                >
+                  Anterior
+                </Button>
                 <span className="text-sm">Página {page + 1}</span>
-                <Button type="button" variant="outline" size="sm"
-                  disabled={m.isPending || !options.data || (page + 1) * options.data.pageSize >= options.data.total}
-                  onClick={() => changePage(page + 1)}>Próxima</Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    m.isPending ||
+                    !options.data ||
+                    (page + 1) * options.data.pageSize >= options.data.total
+                  }
+                  onClick={() => changePage(page + 1)}
+                >
+                  Próxima
+                </Button>
               </div>
             )}
             {options.error && <p role="alert">{options.error.message}</p>}
           </>
         )}
-        <Label htmlFor="chip-sale">
-          Mensalidade (R$)
-          {!chip.sale_cents && <span className="text-destructive"> *</span>}
-        </Label>
-        <Input
-          id="chip-sale"
-          value={sale}
-          maxLength={20}
-          inputMode="decimal"
-          placeholder="Ex.: 29,90"
-          aria-required="true"
-          onChange={(e) => setSale(e.target.value)}
-          className={!chip.sale_cents && !sale.trim() ? "border-destructive" : undefined}
-        />
-        <p className="text-xs text-muted-foreground">
-          {chip.sale_cents
-            ? `Já cadastrado: ${formatMoney(chip.sale_cents)}. Deixe como está ou corrija.`
-            : "Sem este valor o lucro não fecha no painel. É obrigatório para vincular."}
-        </p>
-
         <Label htmlFor="chip-imei">IMEI do aparelho</Label>
         <Input
           id="chip-imei"
@@ -704,6 +762,119 @@ export function AssignmentDialog({
           maxLength={9}
           onChange={(e) => setPlate(e.target.value)}
         />
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">Modalidade do equipamento</legend>
+          {moving && chip.tracker_mode === "locacao" && (
+            <p>Confirme o destino do rastreador da Carblock antes da transferência.</p>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["compra", "locacao"] as const).map((value) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${mode === value ? "border-blue-600 bg-blue-50 text-blue-950" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="tracker-mode"
+                  checked={mode === value}
+                  onChange={() => setMode(value)}
+                />
+                <span>
+                  <strong>{value === "compra" ? "Compra" : "Locação"}</strong>
+                  <span className="block text-xs">
+                    {value === "compra" ? "Rastreador do cliente" : "Rastreador da Carblock"}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {mode === "locacao" && (
+            <p className="rounded-lg bg-blue-50 p-2 text-sm text-blue-900">
+              Solicitar devolução ao encerrar o serviço.
+            </p>
+          )}
+          {legacy && (
+            <p className="text-sm">
+              Vínculo anterior sem plano confirmado. Confira a modalidade e a data de ativação.
+            </p>
+          )}
+        </fieldset>
+        <h3 className="font-semibold">Plano de pagamento</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="period">Periodicidade</Label>
+            <select
+              id="period"
+              className="h-10 w-full rounded-lg border bg-background px-2"
+              value={months}
+              onChange={(e) => {
+                setMonths(Number(e.target.value) as Period);
+                setSale("");
+              }}
+            >
+              {Object.entries(periods).map(([n, title]) => (
+                <option key={n} value={n}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label htmlFor="chip-sale">
+              {months === 1
+                ? "Mensalidade"
+                : months === 3
+                  ? "Valor do trimestre"
+                  : months === 6
+                    ? "Valor do semestre"
+                    : "Valor anual"}{" "}
+              (R$) *
+            </Label>
+            <Input
+              id="chip-sale"
+              value={sale}
+              inputMode="decimal"
+              maxLength={20}
+              placeholder="Ex.: 35,00"
+              onChange={(e) => setSale(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="plan-start">Ativação do plano</Label>
+            <Input
+              id="plan-start"
+              type="date"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </div>
+          <div>
+            <Label htmlFor="plan-due">Primeiro vencimento</Label>
+            <Input
+              id="plan-due"
+              type="date"
+              min={start}
+              value={due}
+              onChange={(e) => setFirst(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="rounded-lg bg-muted p-3 text-sm" aria-live="polite">
+          Equivalente mensal{" "}
+          <strong>
+            {typeof cents === "number" && cents > 0 ? formatMoney(Math.round(cents / months)) : "—"}
+          </strong>
+          {due && <p>Próximo vencimento {formatLocalDate(nextDue(due, months, todayBR()))}</p>}
+          <p className="text-xs">
+            Previsão interna. Ajuste o primeiro vencimento se o plano começar a pagar depois da
+            ativação.
+          </p>
+        </div>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={m.isPending} onClick={onClose}>
             Voltar
@@ -712,13 +883,19 @@ export function AssignmentDialog({
             type="button"
             disabled={m.isPending || !id}
             onClick={() => {
+              if (!legacy && (!mode || !start || !due || due < start)) {
+                setError(
+                  "Selecione Compra ou Locação e confira as datas de ativação e vencimento.",
+                );
+                return;
+              }
               const r = assignmentSchema.safeParse(data);
               if (!r.success) {
                 setError(r.error.issues[0]?.message ?? "Dados inválidos");
                 return;
               }
               if (!sale.trim()) {
-                setError("Informe a mensalidade.");
+                setError("Informe o valor contratado.");
                 return;
               }
               setError("");
