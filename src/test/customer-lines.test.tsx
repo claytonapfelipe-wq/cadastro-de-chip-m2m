@@ -465,3 +465,48 @@ it("exige motivo e usa a operação única de cancelamento sem soltar a linha an
     data: { chip: chip.id, customer: customer.id, revision: 4, reason: "Veículo vendido" },
   });
 });
+
+it("permite completar apenas o modelo do rastreador em um vínculo antigo", async () => {
+  api.assignChipFn.mockResolvedValue({ ok: true });
+  await open(customer.id);
+  expect((screen.getByLabelText("Data de instalação") as HTMLInputElement).value).toBe("");
+  fireEvent.change(screen.getByLabelText("Modelo do rastreador"), { target: { value: " J16 " } });
+  fireEvent.click(screen.getByText("Salvar alterações"));
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        model: "Uno",
+        sale: "29,90",
+        installation: { trackerModel: "J16" },
+      }),
+    }),
+  );
+});
+
+it("exibe a instalação, permite apagar o técnico e preserva os demais dados", async () => {
+  const row = {
+    ...chip,
+    client_id: customer.id,
+    sale_cents: 3500,
+    tracker_model: "J16",
+    installation_date: "2021-02-09",
+    installation_technician: "Técnico teste",
+  };
+  api.linkedLinesFn.mockResolvedValue({ rows: [row], total: 1 });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerLines customer={customer} onSaved={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/Rastreador J16/);
+  fireEvent.click(screen.getByText("Gerenciar"));
+  const tech = screen.getByLabelText("Técnico responsável pela instalação") as HTMLInputElement;
+  expect(tech.value).toBe("Técnico teste");
+  fireEvent.change(tech, { target: { value: "" } });
+  fireEvent.click(screen.getByText("Salvar alterações"));
+  await waitFor(() =>
+    expect(api.assignChipFn).toHaveBeenCalledWith({
+      data: expect.objectContaining({ installation: { trackerModel: "J16", date: "2021-02-09" } }),
+    }),
+  );
+});

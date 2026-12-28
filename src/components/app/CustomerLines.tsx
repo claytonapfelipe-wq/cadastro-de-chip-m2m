@@ -274,6 +274,13 @@ export function CustomerLines({
               )}
               <p className="mt-1 text-xs text-muted-foreground">
                 IMEI {l.imei ?? "—"}
+                {l.tracker_model && (
+                  <span className="break-words"> · Rastreador {l.tracker_model}</span>
+                )}
+                {l.installation_date && <> · Instalação {formatLocalDate(l.installation_date)}</>}
+                {l.installation_technician && (
+                  <span className="break-words"> · Técnico {l.installation_technician}</span>
+                )}
                 <br />
                 Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
                 {formatLocalDate(l.activation_date)}
@@ -500,6 +507,9 @@ export type AssignmentChip = PlanRow & {
   iccid: string;
   vehicle_model: string | null;
   vehicle_plate: string | null;
+  tracker_model?: string | null;
+  installation_date?: string | null;
+  installation_technician?: string | null;
   imei?: string | null;
   sale_cents?: number | null;
 };
@@ -546,6 +556,14 @@ export function AssignmentDialog({
 
   // Aviso, não trava: se o IMEI já está em outro chip, a pessoa vê quais são
   // e decide. A regra do sistema é não barrar correção.
+  const [trackerModel, setTrackerModel] = useState(editing ? (chip.tracker_model ?? "") : "");
+  const [installed, setInstalled] = useState(editing ? (chip.installation_date ?? "") : "");
+  const [technician, setTechnician] = useState(editing ? (chip.installation_technician ?? "") : "");
+  const hasInstallation =
+    trackerModel.trim() ||
+    installed ||
+    technician.trim() ||
+    (editing && (chip.tracker_model || chip.installation_date || chip.installation_technician));
   const [imei, setImei] = useState(chip.imei ?? "");
   const [sale, setSale] = useState(
     moneyToInput(editing ? (chip.plan_cents ?? chip.sale_cents) : chip.sale_cents),
@@ -575,6 +593,15 @@ export function AssignmentDialog({
     model,
     plate,
     imei,
+    ...(hasInstallation
+      ? {
+          installation: {
+            ...(trackerModel.trim() && { trackerModel: trackerModel.trim() }),
+            ...(installed && { date: installed }),
+            ...(technician.trim() && { technician: technician.trim() }),
+          },
+        }
+      : {}),
     sale,
     ...(!legacy && (mode === "compra" || mode === "locacao")
       ? { plan: { mode: mode as "compra" | "locacao", months, start, due } }
@@ -748,6 +775,37 @@ export function AssignmentDialog({
             </AlertDescription>
           </Alert>
         )}
+        <fieldset className="min-w-0 space-y-2 rounded-xl border p-3">
+          <legend className="px-1 text-sm font-semibold">Instalação · dados opcionais</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="tracker-model">Modelo do rastreador</Label>
+              <Input
+                id="tracker-model"
+                placeholder="Ex.: J16"
+                maxLength={120}
+                value={trackerModel}
+                onChange={(e) => setTrackerModel(e.target.value)}
+              />
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="tracker-installed">Data de instalação</Label>
+              <Input
+                id="tracker-installed"
+                type="date"
+                value={installed}
+                onChange={(e) => setInstalled(e.target.value)}
+              />
+            </div>
+          </div>
+          <Label htmlFor="tracker-technician">Técnico responsável pela instalação</Label>
+          <Input
+            id="tracker-technician"
+            maxLength={120}
+            value={technician}
+            onChange={(e) => setTechnician(e.target.value)}
+          />
+        </fieldset>
         <Label htmlFor="vehicle-model">Modelo do veículo</Label>
         <Input
           id="vehicle-model"

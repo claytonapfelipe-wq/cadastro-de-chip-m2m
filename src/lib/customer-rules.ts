@@ -72,6 +72,11 @@ export const customerFilter = z.object({
 export const assignmentSchema = z
   .object({
     plan: planSchema.optional(),
+    installation: z.object({
+      trackerModel: z.string().trim().max(120).optional(),
+      technician: z.string().trim().max(120).optional(),
+      date: z.string().date("Data de instalação inválida.").optional(),
+    }).optional(),
     chip: z.string().uuid(),
     revision: z.number().int().positive(),
     expected: z.string().uuid().nullable(),

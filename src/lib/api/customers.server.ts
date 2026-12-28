@@ -63,9 +63,16 @@ export async function assignChip(c: DB, u: string, raw: z.input<typeof assignmen
     ...(d.imei != null ? { p_imei: d.imei } : {}),
     ...(typeof sale === "number" ? { p_sale_cents: sale } : {}),
   };
-  const r = d.plan ? await c.rpc("assign_service_plan", {
-    ...args,p_mode:d.plan.mode,p_months:d.plan.months,p_start:d.plan.start,p_due:d.plan.due
-  }) : await c.rpc("assign_chip",args);
+  const plan = d.plan && {
+    p_mode: d.plan.mode, p_months: d.plan.months, p_start: d.plan.start, p_due: d.plan.due,
+  };
+  const info = d.installation;
+  const r = info ? await c.rpc("assign_with_installation", {
+    ...args, ...plan,
+    ...(info.trackerModel && { p_tracker_model: info.trackerModel }),
+    ...(info.technician && { p_technician: info.technician }),
+    ...(info.date && { p_installation_date: info.date }),
+  }) : plan ? await c.rpc("assign_service_plan", { ...args, ...plan }) : await c.rpc("assign_chip",args);
   if (r.error) operationError(r.error);
   return { ok: true };
 }
@@ -98,7 +105,7 @@ export async function assignmentSearch(c: DB, u: string, q: string, page: number
     .parse(r.data);
   const ids = result.rows.filter(l=>l.client_id).map(l=>l.id);
   if(!ids.length) return result;
-  const plans=await c.from("chips").select("id,tracker_mode,plan_months,plan_start,plan_due,plan_cents").in("id",ids);
+  const plans=await c.from("chips").select("id,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_start,plan_due,plan_cents").in("id",ids);
   if(plans.error) operationError(plans.error);
   return {...result,rows:result.rows.map(l=>({...l,...plans.data?.find(p=>p.id===l.id)}))};
 }
@@ -108,7 +115,7 @@ export async function linkedLines(c: DB, u: string, id: string, page: number) {
   await requireActiveUser(c, u);
   // O limite da relação é aplicado por chip, sem uma chamada extra por linha.
   const result = await c.from("chips")
-    .select("id,revision,client_id,reseller_id,msisdn,iccid,status,sale_cents,tracker_mode,plan_months,plan_cents,plan_start,plan_due,cost_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
+    .select("id,revision,client_id,reseller_id,msisdn,iccid,status,sale_cents,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_cents,plan_start,plan_due,cost_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
     .eq("client_id", id)
     .in("chip_history.action", ["chip_vinculado", "chip_transferido"])
     .order("created_at", { referencedTable: "chip_history", ascending: false })
@@ -143,7 +150,7 @@ export async function availableStock(
   let query = c
     .from("chips")
     .select(
-      "id,revision,client_id,msisdn,iccid,status,sale_cents,tracker_mode,plan_months,plan_cents,plan_start,plan_due,vehicle_model,vehicle_plate,imei,cost_cents,activation_deadline,activation_deadline_override",
+      "id,revision,client_id,msisdn,iccid,status,sale_cents,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_cents,plan_start,plan_due,vehicle_model,vehicle_plate,imei,cost_cents,activation_deadline,activation_deadline_override",
       { count: "exact" },
     )
     .eq("supplier_id", supplier)

@@ -608,6 +608,9 @@ export type Database = {
       }
       chips: {
         Row: {
+          tracker_model: string | null
+          installation_date: string | null
+          installation_technician: string | null
           plan_customer: string | null
           tracker_mode: string | null
           plan_months: number | null
@@ -659,6 +662,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          tracker_model?: string | null
+          installation_date?: string | null
+          installation_technician?: string | null
           plan_customer?: string | null
           tracker_mode?: string | null
           plan_months?: number | null
@@ -709,6 +715,9 @@ export type Database = {
           vehicle_plate?: string | null
         }
         Update: {
+          tracker_model?: string | null
+          installation_date?: string | null
+          installation_technician?: string | null
           plan_customer?: string | null
           tracker_mode?: string | null
           plan_months?: number | null
@@ -2649,6 +2658,27 @@ export type Database = {
       }
       deactivate_reviewed_customer: {
         Args: {p_id:string; p_revision:number; p_lines:Json}
+        Returns: undefined
+      }
+      assign_with_installation: {
+        Args: {
+          p_tracker_model?: string
+          p_technician?: string
+          p_installation_date?: string
+          p_mode?:string
+          p_months?:number
+          p_start?:string
+          p_due?:string
+          p_chip: string
+          p_confirm?: boolean
+          p_customer: string
+          p_expected_customer: string
+          p_imei?: string
+          p_model?: string
+          p_plate?: string
+          p_revision: number
+          p_sale_cents?: number
+        }
         Returns: undefined
       }
       assign_service_plan: {
