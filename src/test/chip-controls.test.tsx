@@ -186,3 +186,37 @@ it.each(["vehicle_plate", "imei", "sale"] as const)(
     await waitFor(() => expect(document.activeElement?.id).toBe("chip-" + focusPrice));
   },
 );
+
+it("pula sem gravar e aguarda confirmação e sucesso para avançar", async () => {
+  const next = vi.fn(),
+    saved = vi.fn(),
+    close = vi.fn();
+  mocks.save
+    .mockRejectedValueOnce(new Error("Falha ao salvar dados"))
+    .mockResolvedValueOnce({ ok: false, duplicateIds: ["outro"] })
+    .mockResolvedValueOnce({ ok: true, id: chip.id });
+  mount(
+    <ChipFormDialog
+      initial={chip}
+      options={options}
+      onClose={close}
+      onSaved={saved}
+      nextChip={next}
+    />,
+  );
+  fireEvent.click(screen.getByText("Pular sem salvar"));
+  expect(next).toHaveBeenCalledOnce();
+  expect(mocks.save).not.toHaveBeenCalled();
+  next.mockClear();
+  fireEvent.change(screen.getByLabelText("Placa"), { target: { value: "ABC1234" } });
+  fireEvent.click(screen.getByText("Salvar e avançar"));
+  await screen.findByText("Falha ao salvar dados");
+  expect(next).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Salvar e avançar"));
+  const confirm = await screen.findByText("Confirmar linha repetida");
+  expect(next).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(next).toHaveBeenCalledOnce());
+  expect(saved).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+});

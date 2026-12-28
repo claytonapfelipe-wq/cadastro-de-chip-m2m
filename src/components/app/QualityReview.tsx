@@ -109,7 +109,9 @@ function Editor({
   mode,
   focusField,
   nextCustomer,
+  nextChip,
 }: {
+  nextChip: (() => void) | undefined;
   nextCustomer: (() => void) | undefined;
   focusField: ReviewField | undefined;
   mode: Mode;
@@ -177,6 +179,7 @@ function Editor({
   if (record.data?.type === "chip" && options.data)
     return (
       <ChipFormDialog
+        nextChip={nextChip}
         {...(mode && mode !== "link" ? { focusPrice: mode } : {})}
         initial={record.data.row}
         options={options.data}
@@ -257,6 +260,14 @@ export function QualityReview({
       : -1;
   const following = currentIndex >= 0 ? filtered[currentIndex + 1] : undefined;
   const nextId = following?.customers[0]?.id;
+  const lineIndex =
+    (filter === "mensalidade" || filter === "veiculo") &&
+    item?.type === "chip" &&
+    item.mode !== "link" &&
+    !free
+      ? filtered.findIndex((r) => r.lines[0]?.id === item.id)
+      : -1;
+  const followingLine = lineIndex >= 0 ? filtered[lineIndex + 1]?.lines[0] : undefined;
   function resetFilters() {
     setField("");
     setLinked(false);
@@ -420,6 +431,12 @@ export function QualityReview({
                         ficha sem alterações.
                       </p>
                     )}
+                    {(filter === "mensalidade" || filter === "veiculo") && filtered.length > 1 && (
+                      <p className="text-xs text-muted-foreground">
+                        Abra uma linha para revisar em sequência. Você pode pular linhas sem
+                        alterações.
+                      </p>
+                    )}
                     {!filtered.length && <p>Nenhum alerta neste filtro.</p>}
                     {filtered.slice(0, limit).map((r) => (
                       <article
@@ -534,6 +551,23 @@ export function QualityReview({
             {item && (
               <Editor
                 key={item.id}
+                nextChip={
+                  followingLine
+                    ? () => {
+                        setLimit((n) => Math.max(n, lineIndex + 2));
+                        setItem({
+                          type: "chip",
+                          id: followingLine.id,
+                          mode:
+                            filter === "mensalidade"
+                              ? "sale"
+                              : followingLine.imei?.trim()
+                                ? "vehicle_plate"
+                                : "imei",
+                        });
+                      }
+                    : undefined
+                }
                 nextCustomer={
                   nextId
                     ? () => {

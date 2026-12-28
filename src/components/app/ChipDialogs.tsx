@@ -54,11 +54,13 @@ type Options = Awaited<ReturnType<typeof chipOptionsFn>>;
 export function ChipFormDialog({
   initial,
   focusPrice,
+  nextChip,
   options,
   onClose,
   onSaved,
 }: {
   initial: ChipRow | null;
+  nextChip?: (() => void) | undefined;
   focusPrice?: "cost" | "sale" | "imei" | "vehicle_plate";
   options: Options;
   onClose: () => void;
@@ -96,6 +98,8 @@ export function ChipFormDialog({
     cost_cents: initial?.cost_cents ?? null,
     sale_cents: initial?.sale_cents ?? null,
   });
+  const [original] = useState(f);
+  const dirty = changed || (Object.keys(f) as (keyof typeof f)[]).some(key => original[key] !== f[key]);
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
   const [imeiReview,setImeiReview]=useState<Awaited<ReturnType<typeof checkChipImeiFn>>|null>(null);
@@ -117,7 +121,7 @@ export function ChipFormDialog({
   const showingImeiCheck=imeiToCheck===f.imei.trim() && imeiCheck.isSuccess
     ? imeiCheck.data : null;
   const mutation = useMutation({
-    mutationFn: ({ids,confirmed}:{ids:string[];confirmed:boolean}) => {
+    mutationFn: ({ids,confirmed}:{ids:string[];confirmed:boolean;advance:boolean}) => {
       return save({data:{
         form:{...f,purchase_date:f.purchase_date||null,
           activation_deadline_override:f.activation_deadline_override||null,
@@ -127,7 +131,7 @@ export function ChipFormDialog({
           customer:customer==="none"?null:customer}}:{}),
       }});
     },
-    onSuccess: (r) => {
+    onSuccess: (r, request) => {
       if (!r.ok) {
         saveFeedback.warning("Chip ainda não salvo. Confira a duplicidade e confirme para continuar.");
         if (r.kind==="imei") {
@@ -140,7 +144,8 @@ export function ChipFormDialog({
       }
       saveFeedback.success(initial ? "Chip atualizado." : "Chip cadastrado.");
       onSaved();
-      onClose();
+      if (request.advance && nextChip) nextChip();
+      else onClose();
     },
     onError: (e) => {
       saveFeedback.error(e);
@@ -201,7 +206,7 @@ export function ChipFormDialog({
             onSubmit={(e) => {
               e.preventDefault();
               setError("");
-              mutation.mutate({ids:[],confirmed:false});
+              mutation.mutate({ids:[],confirmed:false,advance:false});
             }}
             className="space-y-4"
           >
@@ -449,6 +454,16 @@ export function ChipFormDialog({
               <Button type="submit" disabled={mutation.isPending}>
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
               </Button>
+              {nextChip && (
+                <Button type="button" disabled={mutation.isPending} onClick={(event) => {
+                  if (!dirty) return nextChip();
+                  if (!event.currentTarget.form?.reportValidity()) return;
+                  setError("");
+                  mutation.mutate({ids:[], confirmed:false, advance:true});
+                }}>
+                  {dirty ? "Salvar e avançar" : "Pular sem salvar"}
+                </Button>
+              )}
             </DialogFooter>
           </form>
         </DialogContent>
@@ -473,7 +488,7 @@ export function ChipFormDialog({
             <Button
               disabled={mutation.isPending}
               onClick={() => {
-                if (duplicateIds) mutation.mutate({ids:duplicateIds,confirmed:imeiApproved});
+                if (duplicateIds) mutation.mutate({ids:duplicateIds,confirmed:imeiApproved,advance:mutation.variables?.advance ?? false});
               }}
             >
               Confirmar linha repetida
@@ -505,7 +520,7 @@ export function ChipFormDialog({
             <Button disabled={mutation.isPending} onClick={()=>{
               setImeiApproved(true);
               setImeiReview(null);
-              mutation.mutate({ids:[],confirmed:true});
+              mutation.mutate({ids:[],confirmed:true,advance:mutation.variables?.advance ?? false});
             }}>Confirmar IMEI repetido e salvar</Button>
           </AlertDialogFooter>
         </AlertDialogContent>

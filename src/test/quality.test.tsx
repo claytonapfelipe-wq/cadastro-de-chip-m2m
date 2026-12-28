@@ -26,7 +26,22 @@ vi.mock("@/components/app/CustomerDialogs", () => ({
   ),
 }));
 vi.mock("@/components/app/LineHistory", () => ({ LineHistory: () => null }));
-vi.mock("@/components/app/ChipDialogs", () => ({ ChipFormDialog: () => null }));
+vi.mock("@/components/app/ChipDialogs", () => ({
+  ChipFormDialog: ({
+    initial,
+    focusPrice,
+    nextChip,
+  }: {
+    initial: { id: string };
+    focusPrice: string;
+    nextChip?: () => void;
+  }) => (
+    <div>
+      {initial.id} · {focusPrice}
+      {nextChip && <button onClick={nextChip}>Próximo chip</button>}
+    </div>
+  ),
+}));
 afterEach(cleanup);
 const ana = {
   id: "a",
@@ -316,4 +331,32 @@ it("na aba Chips mantém só alertas de linhas e o acesso à fila sem vínculo",
   expect(screen.getByText("Completar veículo")).toBeTruthy();
   expect(screen.queryByText(/Clientes incompletos/)).toBeNull();
   expect(screen.getByText("Ativas sem vínculo · 1")).toBeTruthy();
+});
+
+it("avança entre veículos da pesquisa e seleciona a próxima pendência sem reiniciar a fila", async () => {
+  const lines = [
+    { ...line, id: "um", client_id: "a", iccid: "8901" },
+    { ...line, id: "dois", client_id: "a", iccid: "7000" },
+    { ...line, id: "tres", client_id: "a", iccid: "8903", imei: "12345" },
+  ];
+  api.qualityFn.mockResolvedValue({
+    customers: 1,
+    lines: 3,
+    free: 0,
+    results: reviewRecords([ana], lines, []),
+  });
+  api.qualityItemFn.mockImplementation(async ({ data }) => ({ type: "chip", row: data }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview chipsOnly />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar chips"));
+  fireEvent.click(await screen.findByText(/Sem placa ou IMEI · 3/));
+  fireEvent.change(screen.getByLabelText("Pesquisar alertas"), { target: { value: "89" } });
+  fireEvent.click(screen.getAllByText("Completar veículo")[0]!);
+  await screen.findByText("um · imei");
+  fireEvent.click(screen.getByText("Próximo chip"));
+  await screen.findByText("tres · vehicle_plate");
+  expect(screen.queryByText("Próximo chip")).toBeNull();
 });
