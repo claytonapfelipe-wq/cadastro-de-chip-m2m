@@ -1,3 +1,4 @@
+import { chipFields, chipIssues } from "@/lib/quality";
 import { useSearchReady } from "@/lib/use-search-ready";
 import { prazoReativacaoFn } from "@/lib/api/reativacao.functions";
 import { saveFeedback } from "@/lib/save-feedback";
@@ -99,6 +100,12 @@ export function ChipFormDialog({
     sale_cents: initial?.sale_cents ?? null,
   });
   const [original] = useState(f);
+  const missing = initial && customer !== "none"
+    ? chipIssues(
+        { ...initial, client_id: customer, sale_cents: f.sale_cents, vehicle_plate: f.vehicle_plate, imei: f.imei },
+        changed || current.data?.active === true,
+      )
+    : [];
   const dirty = changed || (Object.keys(f) as (keyof typeof f)[]).some(key => original[key] !== f[key]);
   const [error, setError] = useState("");
   const [duplicateIds, setDuplicateIds] = useState<string[] | null>(null);
@@ -442,6 +449,27 @@ export function ChipFormDialog({
                 ? "Ao salvar, o chip ficará sem cliente."
                 : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}
             </section>
+            {missing.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3">
+                <span className="text-sm font-medium">Falta preencher</span>
+                {missing.map((key) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Preencher ${chipFields[key]}`}
+                    onClick={(event) => {
+                      const input = event.currentTarget.form?.querySelector<HTMLInputElement>(`#chip-${key}`);
+                      input?.focus();
+                      input?.scrollIntoView?.({ block: "center" });
+                    }}
+                  >
+                    {chipFields[key]}
+                  </Button>
+                ))}
+              </div>
+            )}
             <DialogFooter>
               <Button
                 type="button"

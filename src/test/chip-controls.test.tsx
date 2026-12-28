@@ -220,3 +220,28 @@ it("pula sem gravar e aguarda confirmação e sucesso para avançar", async () =
   expect(saved).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
 });
+
+it("leva aos campos pendentes do chip ativo e atualiza os atalhos sem gravar", async () => {
+  const { customerIdentityFn } = await import("@/lib/api/customers.functions");
+  vi.mocked(customerIdentityFn).mockResolvedValueOnce({
+    id: chip.id, active: true, name: "Cliente", document: "123",
+  });
+  mount(
+    <ChipFormDialog
+      initial={{ ...chip, status: "ativo", client_id: chip.id, imei: "" }}
+      options={options}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Preencher Placa" }));
+  const plate = screen.getByLabelText("Placa");
+  expect(document.activeElement).toBe(plate);
+  fireEvent.change(plate, { target: { value: "ABC1234" } });
+  expect(screen.queryByRole("button", { name: "Preencher Placa" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Preencher Mensalidade" }));
+  expect(document.activeElement?.id).toBe("chip-sale");
+  fireEvent.click(screen.getByRole("button", { name: "Preencher IMEI" }));
+  expect(document.activeElement?.id).toBe("chip-imei");
+  expect(mocks.save).not.toHaveBeenCalled();
+});
