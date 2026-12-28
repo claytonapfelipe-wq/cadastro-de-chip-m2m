@@ -357,3 +357,23 @@ it("pula sem gravar e só avança uma alteração depois de salvar com sucesso",
   expect(saved).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["Placa", "vehicle-plate"],
+  ["Mensalidade", "chip-sale"],
+  ["IMEI", "chip-imei"],
+])("abre a pendência de %s apenas na linha ativa sem alterar o vínculo", async (label, id) => {
+  const row = { ...chip, client_id: customer.id, vehicle_plate: null, imei: null, sale_cents: null };
+  api.linkedLinesFn.mockResolvedValue({
+    rows: [row, { ...row, id: "outra", status: "cancelado" }],
+    total: 2,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerLines customer={customer} onSaved={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: 'Preencher ' + label + ' da linha ' + chip.msisdn }));
+  await waitFor(() => expect(document.activeElement?.id).toBe(id));
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+});

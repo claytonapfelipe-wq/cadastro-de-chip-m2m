@@ -1,5 +1,4 @@
 import { chipFields, chipIssues, type ChipField } from "@/lib/quality";
-import type { ChipRow } from "@/lib/chip-rules";
 
 export function ChipIssues({
   line,
@@ -7,7 +6,7 @@ export function ChipIssues({
   disabled,
   edit,
 }: {
-  line: ChipRow;
+  line: Parameters<typeof chipIssues>[0] & { msisdn: string | null; iccid: string };
   active: boolean;
   disabled: boolean;
   edit: (field: ChipField) => void;

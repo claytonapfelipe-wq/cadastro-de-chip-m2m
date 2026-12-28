@@ -1,3 +1,5 @@
+import { ChipIssues } from "./ChipIssues";
+import type { ChipField } from "@/lib/quality";
 import { useSearchReady } from "@/lib/use-search-ready";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
@@ -98,6 +100,7 @@ export function CustomerLines({
   const [q, setQ] = useState("");
   const [searchPage, setSearchPage] = useState(0);
   const [pending, setPending] = useState<{
+    field?: ChipField;
     line: AssignmentChip;
     mode: "link" | "unlink" | "transfer";
   } | null>(null);
@@ -219,6 +222,17 @@ export function CustomerLines({
                   </Button>
                 </span>
               </div>
+              {l.status === "ativo" && (
+                <ChipIssues
+                  line={{ ...l, status: l.status }}
+                  active={customer.active}
+                  disabled={m.isPending}
+                  edit={(field) => {
+                    m.reset();
+                    setPending({ line: l, mode: "link", field });
+                  }}
+                />
+              )}
               <p className="mt-1 text-xs text-muted-foreground">
                 {l.vehicle_model ?? "Sem veículo"} · {l.vehicle_plate ?? "Sem placa"} · IMEI{" "}
                 {l.imei ?? "—"}
@@ -414,6 +428,7 @@ export function CustomerLines({
         ) : (
           <AssignmentDialog
             chip={pending.line}
+            focusField={pending.field}
             transfer={pending.mode === "transfer"}
             target={customer}
             onSaved={onSaved}
@@ -436,6 +451,7 @@ export type AssignmentChip = {
   sale_cents?: number | null;
 };
 export function AssignmentDialog({
+  focusField,
   createCustomer,
   chip,
   transfer,
@@ -443,6 +459,7 @@ export function AssignmentDialog({
   onClose,
   onSaved,
 }: {
+  focusField?: ChipField | undefined;
   chip: AssignmentChip;
   transfer: boolean;
   target?: CustomerIdentity;
@@ -519,7 +536,19 @@ export function AssignmentDialog({
         if (!o && !m.isPending) onClose();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto"
+        onOpenAutoFocus={(event) => {
+          if (!editing || !focusField || !(event.target instanceof HTMLElement)) return;
+          const id = focusField === "vehicle_plate" ? "vehicle-plate" : `chip-${focusField}`;
+          const input = event.target.querySelector<HTMLInputElement>(`#${id}`);
+          if (input) {
+            event.preventDefault();
+            input.focus();
+            input.scrollIntoView?.({ block: "center" });
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {editing ? "Editar linha" : moving ? "Transferir chip" : "Vincular chip"}
