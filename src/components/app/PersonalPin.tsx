@@ -45,6 +45,16 @@ export function PinField({
 }
 
 export function CodeCard({ code }: { code: string }) {
+  const [feedback, setFeedback] = useState("");
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setFeedback("Código copiado!");
+    } catch {
+      setFeedback("Selecione o código acima e copie manualmente.");
+    }
+  }
+
   return (
     <div className="space-y-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
       <h3 className="font-bold">Guarde sua chave de recuperação</h3>
@@ -55,6 +65,10 @@ export function CodeCard({ code }: { code: string }) {
       <code className="block select-all break-all rounded-lg border bg-background p-3 font-mono">
         {code}
       </code>
+      <Button type="button" variant="outline" className="w-full whitespace-normal h-auto" onClick={copyCode}>
+        Copiar código de recuperação
+      </Button>
+      <p role="status" className="empty:hidden">{feedback}</p>
     </div>
   );
 }

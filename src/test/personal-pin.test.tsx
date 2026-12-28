@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import { acceptablePin } from "@/lib/pin";
-import { PinDialogs, showPinSettings } from "@/components/app/PersonalPin";
+import { CodeCard, PinDialogs, showPinSettings } from "@/components/app/PersonalPin";
 import { Route } from "@/routes/auth";
 const mock = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -123,3 +123,20 @@ it.each([true, false])(
     expect(screen.getByLabelText(/^Senha$/)).toHaveValue("");
   },
 );
+
+it("copia a chave só ao clicar e orienta a cópia manual se o navegador bloquear", async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  try {
+    render(<CodeCard code="teste-123" />);
+    const button = screen.getByRole("button", { name: "Copiar código de recuperação" });
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await screen.findByText("Código copiado!");
+    expect(writeText).toHaveBeenCalledWith("teste-123");
+    fireEvent.click(button);
+    await screen.findByText(/copie manualmente/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
