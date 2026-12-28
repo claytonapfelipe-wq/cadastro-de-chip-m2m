@@ -1,3 +1,4 @@
+import { ResellerMonth } from "@/components/app/ResellerMonth";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 /**
@@ -9,5 +10,5 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
  * revendedor não tinha onde aparecer — o clique parecia não fazer nada.
  */
 export const Route = createFileRoute("/_authenticated/revendedores")({
-  component: () => <Outlet />,
+  component: () => <ResellerMonth><Outlet /></ResellerMonth>,
 });

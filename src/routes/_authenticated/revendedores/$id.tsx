@@ -20,7 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { BAND_LABELS, DEFAULT_BAND_CENTS, MINIMUM_CENTS, formatBRL } from "@/lib/reseller-calculator";
 import { Switch } from "@/components/ui/switch";
-import { currentCompetence } from "@/lib/reseller-contracts";
+import { useResellerMonth } from "@/components/app/ResellerMonth";
 import type { ResellerRow } from "@/lib/reseller-contracts";
 
 export const Route = createFileRoute("/_authenticated/revendedores/$id")({
@@ -30,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/revendedores/$id")({
       { name: "description", content: "Cadastro, contagem e cobrança de um revendedor." },
     ],
   }),
+  remountDeps: ({ params }) => params.id,
   component: RevendedorPage,
 });
 
@@ -124,7 +125,10 @@ function RevendedorPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [original, setOriginal] = useState<Form | null>(null);
   const [erro, setErro] = useState("");
-  const [competence] = useState(currentCompetence());
+  const [competence,setCompetence] = useResellerMonth();
+  const tabs = ["Resumo e fechamento","Veículos","Chips","Serviços","Histórico e pagamentos","Cadastro e preços"] as const;
+  const [tab,setTab]=useState<typeof tabs[number]>(tabs[0]);
+  const cadastro=ehNovo||tab===tabs[5];
 
   // carrega o formulário quando a lista chega
   useEffect(() => {
@@ -285,10 +289,10 @@ function RevendedorPage() {
                 <Trash2 className="mr-1 size-4" /> Descartar alterações
               </Button>
             )}
-            <Button onClick={() => form && m.mutate(form)} disabled={m.isPending || !podeAtivar}>
+            {cadastro && <Button onClick={() => form && m.mutate(form)} disabled={m.isPending || !podeAtivar}>
               <Save className="mr-1 size-4" />
               {m.isPending ? "Salvando…" : "Salvar"}
-            </Button>
+            </Button>}
           </div>
         }
       />
@@ -306,7 +310,11 @@ function RevendedorPage() {
         </Alert>
       )}
 
-      {/* Identificação */}
+      {!ehNovo && <nav aria-label="Seções do revendedor" className="flex flex-wrap gap-2">
+        {tabs.map(t=><Button size="sm" type="button" key={t} aria-pressed={tab===t} variant={tab===t?"default":"outline"}
+          disabled={sujo && t!==tabs[5]} onClick={()=>setTab(t)}>{t}</Button>)}
+      </nav>}
+      {cadastro && <>
       <Card>
         <CardContent className="space-y-3 p-5">
           <div className="flex items-center justify-between">
@@ -633,23 +641,20 @@ function RevendedorPage() {
         </CardContent>
       </Card>
 
-      {/* Painéis deste revendedor: contagem, chips, serviços, faturas */}
-      {!ehNovo && (
-      <ResellerPanels
+      </>}
+      {!ehNovo && !cadastro && <ResellerPanels
         resellerId={form.id}
+        section={tab}
         onChanged={() => {
           void qc.invalidateQueries({ queryKey: ["resellers"] });
+          void qc.invalidateQueries({ queryKey: ["reseller-dashboard"] });
         }}
         competence={competence}
-        competenceOnChange={() => {
-          /* a competência do painel é a do mês corrente */
-        }}
-      />
-      )}
-
-      {!ehNovo && <ResellerManualCharges resellerId={form.id} competence={competence} />}
-      {!ehNovo && <ResellerInstallmentsPanel resellerId={form.id} ownerName={nome} ownerDocument={form.document} />}
-      {!ehNovo && <ResellerServiceOrders resellerId={form.id} company={{
+        competenceOnChange={setCompetence}
+      />}
+      {!ehNovo && tab===tabs[4] && <ResellerManualCharges key={competence} resellerId={form.id} competence={competence} />}
+      {!ehNovo && tab===tabs[4] && <ResellerInstallmentsPanel resellerId={form.id} ownerName={nome} ownerDocument={form.document} />}
+      {!ehNovo && tab===tabs[3] && <ResellerServiceOrders resellerId={form.id} company={{
         nome: form.trade_name || form.legal_name,
         razao: form.legal_name,
         documento: form.document,
@@ -657,7 +662,7 @@ function RevendedorPage() {
         email: form.email,
         contato: form.contact_name,
       }} />}
-      {!ehNovo && <RelatorioMensal resellerId={form.id} nome={nome} competence={competence} />}
+      {!ehNovo && tab===tabs[0] && <RelatorioMensal key={form.id+competence} resellerId={form.id} nome={nome} competence={competence} />}
 
       {sujo && (
         <p className="text-sm text-muted-foreground">

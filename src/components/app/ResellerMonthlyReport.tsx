@@ -1,3 +1,5 @@
+import { useMonthInvoices } from "./ResellerMonth";
+import { reportWarning } from "@/lib/reseller-report";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -149,11 +151,17 @@ export function RelatorioMensal({
   competence: string;
 }) {
   const relatorioFn = useServerFn(resellerMonthlyReportFn);
-  const [pronto, setPronto] = useState<MonthlyReport | null>(null);
+  const [report, setPronto] = useState<MonthlyReport | null>(null);
+  const invoices = useMonthInvoices(competence);
+  const invoice = invoices.data?.find(i=>i.reseller_id===resellerId);
+  const warning = report && (invoices.isError ? "Falha ao verificar a fatura. Tente novamente." :
+    invoices.isPending ? "Conferindo fatura…" : reportWarning(report,competence,invoice));
+  const pronto = warning ? null : report;
   const [enviando, setEnviando] = useState(false);
   const enviarFn = useServerFn(enviarRelatorioFn);
 
   const gerar = useMutation({
+    onMutate: () => { setPronto(null); },
     mutationFn: () => relatorioFn({ data: { resellerId, competence } }),
     onSuccess: (r) => setPronto(r as unknown as MonthlyReport),
     onError: (e: Error) => toast.error(e.message),
@@ -252,27 +260,28 @@ export function RelatorioMensal({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <FileText className="h-4 w-4" /> Relatório mensal
+          <FileText className="h-4 w-4" /> Demonstrativo mensal de serviços
         </CardTitle>
         <CardDescription>
-          Ordem de serviço do mês com veículos, chips por situação, cancelamentos e o detalhe de
-          cada linha (ICCID, IMEI, placa).
+          Confira os valores e baixe o resumo, o PDF detalhado ou o Excel. Os vínculos de linhas refletem o cadastro atual.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => gerar.mutate()} disabled={gerar.isPending}>
             <Download className="mr-1.5 h-4 w-4" />
-            {gerar.isPending ? "Montando…" : `Montar relatório de ${competence}`}
+            {gerar.isPending ? "Montando…" : `Conferir demonstrativo de ${competence}`}
           </Button>
           <span className="text-sm text-muted-foreground">{nome}</span>
         </div>
 
+        {warning && <p role="alert" className="rounded-lg border p-3 text-sm text-destructive">{warning}</p>}
         {pronto && (
           <>
             <div className="rounded-lg border bg-accent/30 p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
+                  <p className="font-semibold">{invoice ? "Total conferido com a fatura" : "Prévia · sem fatura registrada"}</p>
                   <strong>{plural(pronto.linhas.length, "linha", "linhas")}</strong> ·{" "}
                   {pronto.resumo_linhas.ativas ?? 0} ativas ·{" "}
                   {pronto.resumo_linhas.aguardando ?? 0} aguardando ·{" "}

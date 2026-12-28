@@ -167,7 +167,7 @@ function gradeRelatorio(r: MonthlyReport): (string | number)[][] {
 
   // --- detalhe das linhas
   g.push(["LINHAS VINCULADAS"]);
-  g.push(["ICCID", "Linha", "IMEI", "Placa", "Veículo", "Operadora", "Situação", "Custo", "Venda"]);
+  g.push(["ICCID", "Linha", "IMEI", "Placa", "Veículo", "Operadora", "Situação"]);
   for (const l of r.linhas) {
     g.push([
       l.iccid,
@@ -177,8 +177,6 @@ function gradeRelatorio(r: MonthlyReport): (string | number)[][] {
       l.modelo ?? "",
       l.operadora ?? "",
       situacao(l.situacao),
-      l.custo_cents ? formatBRL(l.custo_cents) : "",
-      l.venda_cents ? formatBRL(l.venda_cents) : "",
     ]);
   }
 
@@ -201,11 +199,11 @@ export async function gerarRelatorioXlsx(r: MonthlyReport): Promise<Blob> {
       cell.z = "@";
     }
   }
-  ws["!cols"] = [{ wch: 34 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 20 }, { wch: 14 }, { wch: 14 }];
+  ws["!cols"] = [{ wch: 34 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 20 }];
   X.utils.book_append_sheet(wb, ws, "Relatório");
 
   // aba só das linhas, para quem quiser filtrar
-  const cab = ["ICCID", "Linha", "IMEI", "Placa", "Veículo", "Operadora", "Situação", "Custo", "Venda"];
+  const cab = ["ICCID", "Linha", "IMEI", "Placa", "Veículo", "Operadora", "Situação"];
   const corpo = r.linhas.map((l) => [
     l.iccid,
     l.msisdn ?? "",
@@ -214,8 +212,6 @@ export async function gerarRelatorioXlsx(r: MonthlyReport): Promise<Blob> {
     l.modelo ?? "",
     l.operadora ?? "",
     situacao(l.situacao),
-    l.custo_cents ? formatBRL(l.custo_cents) : "",
-    l.venda_cents ? formatBRL(l.venda_cents) : "",
   ]);
   const ws2 = X.utils.aoa_to_sheet([cab, ...corpo]);
   for (const [addr, cell] of Object.entries(ws2)) {
@@ -940,4 +936,17 @@ export async function gerarResumoPdf(r: MonthlyReport): Promise<Blob> {
 
 export function nomeDoResumo(r: MonthlyReport, ext = "pdf"): string {
   return nomeArquivo(r, ext).replace("Relatorio-", "Fechamento-");
+}
+
+export function reportWarning(
+  report: Pick<MonthlyReport,"competencia"|"ordem_servico">,
+  month: string,
+  invoice?: {status:string; total_cents:number; competence:string}
+) {
+  if (report.competencia !== month || (invoice && invoice.competence !== month))
+    return "Competência divergente. Gere novamente o demonstrativo.";
+  if (invoice?.status==="cancelada") return "Fatura cancelada. Confira o histórico antes de emitir o demonstrativo.";
+  if (invoice && invoice.total_cents !== report.ordem_servico.total_cents)
+    return `O demonstrativo soma ${formatBRL(report.ordem_servico.total_cents)} e a fatura registra ${formatBRL(invoice.total_cents)}. Confira os lançamentos antes de exportar ou enviar.`;
+  return "";
 }

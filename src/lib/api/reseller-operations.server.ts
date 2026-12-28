@@ -3,6 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import {
   chipBindingOverview,
+  freeChipSchema,
   resellerDashboardSchema,
   resellerDetailSchema,
   movementSchema,
@@ -33,10 +34,13 @@ export async function resellerDashboard(c: DB, u: string) {
 export async function resellerDetail(c: DB, u: string, raw: z.input<typeof detailSchema>) {
   await requireActiveUser(c, u);
   const d = detailSchema.parse(raw);
-  const r = await c.rpc("reseller_detail" as never, {
-    p_reseller: d.reseller,
-    p_competence: d.competence ?? null,
-  } as never);
+  const r = await c.rpc(
+    "reseller_detail" as never,
+    {
+      p_reseller: d.reseller,
+      p_competence: d.competence ?? null,
+    } as never,
+  );
   if (r.error) fail(r.error);
   return resellerDetailSchema.parse(r.data);
 }
@@ -44,14 +48,17 @@ export async function resellerDetail(c: DB, u: string, raw: z.input<typeof detai
 export async function addResellerMovement(c: DB, u: string, raw: z.input<typeof movementSchema>) {
   await requireActiveUser(c, u);
   const d = movementSchema.parse(raw);
-  const r = await c.rpc("add_reseller_movement" as never, {
-    p_reseller: d.reseller,
-    p_competence: d.competence,
-    p_kind: d.kind,
-    p_quantity: d.quantity,
-    p_reason: d.reason,
-    p_notes: d.notes,
-  } as never);
+  const r = await c.rpc(
+    "add_reseller_movement" as never,
+    {
+      p_reseller: d.reseller,
+      p_competence: d.competence,
+      p_kind: d.kind,
+      p_quantity: d.quantity,
+      p_reason: d.reason,
+      p_notes: d.notes,
+    } as never,
+  );
   if (r.error) fail(r.error);
   return { ok: true as const, vehicles: r.data as number };
 }
@@ -59,22 +66,32 @@ export async function addResellerMovement(c: DB, u: string, raw: z.input<typeof 
 export async function setResellerChips(c: DB, u: string, raw: z.input<typeof setChipsSchema>) {
   await requireActiveUser(c, u);
   const d = setChipsSchema.parse(raw);
-  const r = await c.rpc("set_reseller_chips" as never, {
-    p_reseller: d.reseller,
-    p_chips: d.chips,
-    p_vinculo: d.vinculo,
-  } as never);
+  const r = await c.rpc(
+    "set_reseller_chips" as never,
+    {
+      p_reseller: d.reseller,
+      p_chips: d.chips,
+      p_vinculo: d.vinculo,
+    } as never,
+  );
   if (r.error) fail(r.error);
   return { ok: true as const, updated: r.data as number };
 }
 
-export async function saveResellerCharges(c: DB, u: string, raw: z.input<typeof saveChargesSchema>) {
+export async function saveResellerCharges(
+  c: DB,
+  u: string,
+  raw: z.input<typeof saveChargesSchema>,
+) {
   await requireActiveUser(c, u);
   const d = saveChargesSchema.parse(raw);
-  const r = await c.rpc("save_reseller_charges" as never, {
-    p_reseller: d.reseller,
-    p_items: d.items,
-  } as never);
+  const r = await c.rpc(
+    "save_reseller_charges" as never,
+    {
+      p_reseller: d.reseller,
+      p_items: d.items,
+    } as never,
+  );
   if (r.error) fail(r.error);
   return { ok: true as const, saved: r.data as number };
 }
@@ -113,12 +130,13 @@ export async function resellerCharges(c: DB, u: string, reseller: string) {
 }
 
 /** Movimentações recentes de um revendedor. */
-export async function resellerMovements(c: DB, u: string, reseller: string) {
+export async function resellerMovements(c: DB, u: string, reseller: string, competence: string) {
   await requireActiveUser(c, u);
   const db = c as unknown as UntypedDB;
   const r = await db
     .from("reseller_vehicle_movements")
     .select("id,competence,kind,quantity,reason,notes,created_at")
+    .eq("competence", competence)
     .eq("reseller_id", reseller)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -132,4 +150,21 @@ export async function resellerMovements(c: DB, u: string, reseller: string) {
     notes: string | null;
     created_at: string;
   }>;
+}
+
+export async function linkedResellerChips(c: DB, u: string, reseller: string) {
+  await requireActiveUser(c, u);
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const result = await (c as unknown as UntypedDB)
+      .from("chips")
+      .select("id,iccid,msisdn,status")
+      .eq("reseller_id", reseller)
+      .order("id")
+      .range(offset, offset + 499);
+    if (result.error) fail(result.error);
+    const page = freeChipSchema.array().parse(result.data);
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
 }

@@ -100,10 +100,24 @@ export const resellerChargesFn = createServerFn({ method: "GET" })
 
 export const resellerMovementsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: z.input<typeof resellerOnly>) => resellerOnly.parse(i))
+  .inputValidator((i: z.input<typeof detailSchema>) => detailSchema.required().parse(i))
   .handler(({ data, context }) =>
     safeOperation(async () =>
       (await import("./reseller-operations.server")).resellerMovements(
+        context.supabase,
+        context.userId,
+        data.reseller,
+        data.competence,
+      ),
+    ),
+  );
+
+export const linkedResellerChipsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof resellerOnly>) => resellerOnly.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./reseller-operations.server")).linkedResellerChips(
         context.supabase,
         context.userId,
         data.reseller,

@@ -1,0 +1,45 @@
+import { it, expect } from "vitest";
+import * as X from "@e965/xlsx";
+import { gerarRelatorioXlsx, reportWarning } from "@/lib/reseller-report";
+import type { MonthlyReport } from "@/lib/reseller-report-types";
+const report = {
+  competencia: "2026-12",
+  revendedor: { nome: "Revenda" },
+  periodo: { de: "2026-12-01", ate: "2026-12-31" },
+  emissao: { data: "2026-12-15" },
+  resumo_linhas: { total: 1 },
+  ordem_servico: { itens: [], total_cents: 274760 },
+  movimento_veiculos: [],
+  cancelamentos: [],
+  linhas: [
+    { iccid: "00001111222233334444", situacao: "ativo", custo_cents: 12345, venda_cents: 98765 },
+  ],
+} as unknown as MonthlyReport;
+it("confere competência, situação e valor em centavos", () => {
+  const invoice = { status: "aberta", competence: "2026-12", total_cents: 274760 };
+  expect(reportWarning(report, "2026-12", invoice)).toBe("");
+  expect(reportWarning(report, "2026-12")).toBe("");
+  expect(reportWarning(report, "2026-11", invoice)).toMatch(/Competência/);
+  expect(reportWarning(report, "2026-12", { ...invoice, status: "cancelada" })).toMatch(
+    /cancelada/,
+  );
+  expect(reportWarning(report, "2026-12", { ...invoice, total_cents: 274761 })).toMatch(
+    /fatura registra/,
+  );
+});
+it("protege custos e valores internos nas duas abas do Excel e mantém ICCID como texto", async () => {
+  const file = await gerarRelatorioXlsx(report);
+  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+  const book = X.read(buffer, { type: "array" });
+  expect(book.SheetNames).toEqual(["Relatório", "Linhas"]);
+  for (const sheet of book.SheetNames) {
+    const csv = X.utils.sheet_to_csv(book.Sheets[sheet]!);
+    expect(csv).toContain("00001111222233334444");
+    expect(csv).not.toMatch(/\bCusto\b|\bVenda\b|123,45|987,65/i);
+  }
+});

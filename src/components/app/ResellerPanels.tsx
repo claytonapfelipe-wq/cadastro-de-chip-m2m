@@ -17,6 +17,7 @@ import {
   setResellerChipsFn,
   saveResellerChargesFn,
   availableChipsFn,
+  linkedResellerChipsFn,
   resellerChargesFn,
   resellerMovementsFn,
 } from "@/lib/api/reseller-operations.functions";
@@ -35,7 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ResellerInvoiceHistory } from "@/components/app/ResellerInvoices";
-import { resellerInvoicesFn } from "@/lib/api/reseller-invoices.functions";
+import { useMonthInvoices } from "./ResellerMonth";
 import {
   Table,
   TableHeader,
@@ -53,11 +54,13 @@ export function ResellerPanels({
   resellerId,
   onChanged,
   competence,
+  section,
   competenceOnChange,
 }: {
   resellerId: string;
   onChanged: () => void;
   competence: string;
+  section: string;
   competenceOnChange: (c: string) => void;
 }) {
   const detalhe = useServerFn(resellerDetailFn);
@@ -72,8 +75,8 @@ export function ResellerPanels({
   return (
     <div className="space-y-4 border-t pt-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h3 className="text-base font-semibold">Painel do revendedor</h3>
-        <div className="space-y-1">
+        <h3 className="text-base font-semibold">{section}</h3>
+        {section!=="Chips" && section!=="Serviços" && <div className="space-y-1">
           <Label htmlFor="p-comp" className="text-xs">
             Competência
           </Label>
@@ -84,7 +87,7 @@ export function ResellerPanels({
             onChange={(e) => competenceOnChange(e.target.value)}
             className="h-9 w-40"
           />
-        </div>
+        </div>}
       </div>
 
       {q.isPending ? (
@@ -98,7 +101,7 @@ export function ResellerPanels({
         </Alert>
       ) : d ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(section==="Resumo e fechamento"||section==="Veículos") && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <MiniStat label="Veículos ativos" value={String(d.vehicles)} hint={`base ${d.base_vehicles}`} />
             <MiniStat
               label="Entraram no mês"
@@ -112,16 +115,17 @@ export function ResellerPanels({
               hint="veículos"
               tone="negativo"
             />
-            <MiniStat label="Total do mês" value={formatBRL(d.total_cents)} hint="a cobrar" />
-          </div>
+            <MiniStat label="Saldo anterior" value={String(d.vehicles-d.entered_month+d.left_month)} hint="veículos" />
+          </div>}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(section==="Resumo e fechamento"||section==="Chips") && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <MiniStat label="Chips do revendedor" value={String(d.chips.total)} hint="vinculados" />
             <MiniStat label="Chips ativos" value={String(d.chips.ativos)} hint="em operação" />
             <MiniStat label="Cancelados" value={String(d.chips.cancelados)} hint="encerrados" />
             <MiniStat label="Sem uso" value={String(d.chips.sem_uso)} hint="aguardando ou inativos" />
-          </div>
+          </div>}
 
+          {section==="Resumo e fechamento" && <>
           <div className="rounded-md bg-muted p-3 text-sm">
             <div className="flex justify-between">
               <span>
@@ -143,27 +147,27 @@ export function ResellerPanels({
               <span>{formatBRL(d.services_cents)}</span>
             </div>
             <div className="flex justify-between">
-              <span>Chips M2M ({d.chips.ativos})</span>
+              <span>Chips M2M faturáveis</span>
               <span>{formatBRL(d.chips_cents)}</span>
             </div>
             <div className="mt-1 flex justify-between border-t pt-1 font-semibold">
-              <span>Total do mês</span>
+              <span>Previsão sem taxas de movimentação</span>
               <span>{formatBRL(d.total_cents)}</span>
             </div>
           </div>
 
-          <FecharContagem resellerId={resellerId} competence={competence} onDone={onChanged} />
+          <FecharContagem key={competence} resellerId={resellerId} competence={competence} onDone={onChanged} /></>}
 
-          <MovementPanel
+          {section==="Veículos" && <MovementPanel key={competence}
             resellerId={resellerId}
             competence={competence}
             vehicles={d.vehicles}
             onChanged={onChanged}
-          />
-          <ChipsPanel resellerId={resellerId} onChanged={onChanged} />
-          <ServicesPanel resellerId={resellerId} onChanged={onChanged} />
-          <ResellerInvoiceHistory resellerId={resellerId} />
-          <LatePanel detail={d} />
+          />}
+          {section==="Chips" && <ChipsPanel resellerId={resellerId} onChanged={onChanged} />}
+          {section==="Serviços" && <ServicesPanel resellerId={resellerId} onChanged={onChanged} />}
+          {section==="Histórico e pagamentos" && <><ResellerInvoiceHistory resellerId={resellerId} />
+          <LatePanel detail={d} /></>}
         </>
       ) : null}
     </div>
@@ -216,8 +220,8 @@ function MovementPanel({
   const [erro, setErro] = useState("");
 
   const hist = useQuery({
-    queryKey: ["reseller-movements", resellerId],
-    queryFn: () => historico({ data: { reseller: resellerId } }),
+    queryKey: ["reseller-movements", resellerId, competence],
+    queryFn: () => historico({ data: { reseller: resellerId, competence } }),
   });
 
   const m = useMutation({
@@ -252,7 +256,7 @@ function MovementPanel({
       <div>
         <h4 className="font-semibold">Adicionar e retirar veículos</h4>
         <p className="text-sm text-muted-foreground">
-          A calculadora soma as entradas e subtrai as saídas. Hoje o revendedor tem{" "}
+          A calculadora soma as entradas e subtrai as saídas. Saldo na competência selecionada:{" "}
           <strong>{vehicles}</strong> {vehicles === 1 ? "veículo" : "veículos"}.
         </p>
       </div>
@@ -323,7 +327,8 @@ function MovementPanel({
         </Button>
       </div>
 
-      {(hist.data?.length ?? 0) > 0 && (
+      {hist.isError && <p role="alert">Falha ao consultar as movimentações.</p>}
+      {(hist.data?.filter(mv=>mv.competence===competence).length ?? 0) > 0 && (
         <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-md border">
           <Table>
             <TableHeader>
@@ -334,7 +339,7 @@ function MovementPanel({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(hist.data ?? []).map((mv) => (
+              {(hist.data ?? []).filter(mv=>mv.competence===competence).map((mv) => (
                 <TableRow key={mv.id}>
                   <TableCell className="text-xs">{mv.competence}</TableCell>
                   <TableCell className="text-xs">
@@ -366,18 +371,26 @@ function ChipsPanel({
 }) {
   const qc = useQueryClient();
   const listar = useServerFn(availableChipsFn);
+  const linked = useServerFn(linkedResellerChipsFn);
+  const owned = useQuery({queryKey:["reseller-owned",resellerId],queryFn:()=>linked({data:{reseller:resellerId}})});
+  const [linkedSearch,filterLinked]=useState("");
+  const [remove,setRemove]=useState<string|null>(null);
+  const visible=owned.data?.filter(c=>[c.iccid,c.msisdn].some(v=>v?.includes(linkedSearch.trim())))??[];
   const vincular = useServerFn(setResellerChipsFn);
   const [busca, setBusca] = useState("");
   const [sel, setSel] = useState<string[]>([]);
   const [erro, setErro] = useState("");
 
-  const q = useQuery({ queryKey: ["chips-binding"], queryFn: () => listar() });
+  const q = useQuery({ queryKey: ["chips-binding"], enabled: !!busca.trim(), queryFn: () => listar() });
 
   const m = useMutation({
-    mutationFn: (vinculo: boolean) =>
-      vincular({ data: { reseller: resellerId, chips: sel, vinculo } }),
+    mutationFn: (unlinkId: string|null) =>
+      vincular({ data: { reseller: resellerId, chips: unlinkId ? [unlinkId] : sel, vinculo: !unlinkId } }),
     onSuccess: () => {
       saveFeedback.success("Vínculos atualizados.");
+      setRemove(null);
+      void qc.invalidateQueries({queryKey:["reseller-owned",resellerId]});
+      void qc.invalidateQueries({queryKey:["reseller-lines"]});
       setSel([]);
       setErro("");
       void qc.invalidateQueries({ queryKey: ["chips-binding"] });
@@ -392,7 +405,7 @@ function ChipsPanel({
 
   const disponiveis = (q.data?.available ?? []).filter((c) => {
     const t = busca.trim().toLowerCase();
-    if (!t) return true;
+    if (!t) return false;
     return c.iccid.toLowerCase().includes(t) || (c.msisdn ?? "").toLowerCase().includes(t);
   });
 
@@ -423,6 +436,17 @@ function ChipsPanel({
       )}
 
       <div className="space-y-2">
+        <h4 className="font-semibold">Vinculados agora ({owned.data?.length??"…"})</h4>
+        <Input aria-label="Filtrar linhas vinculadas" placeholder="Filtrar por linha ou ICCID" value={linkedSearch} onChange={e=>{filterLinked(e.target.value);setRemove(null)}}/>
+        {owned.isError?<Button variant="outline" onClick={()=>owned.refetch()}>Falha na consulta · Tentar de novo</Button>:owned.isPending?"Carregando…":!visible.length?"Nenhuma linha encontrada.":<ul className="max-h-64 overflow-auto divide-y">
+          {visible.map(c=><li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          <div><strong>{c.msisdn??"Sem número"}</strong> · {c.status.replaceAll("_"," ")}<div className="font-mono text-xs"><LineHistory line={c}/></div></div>
+          {remove===c.id?<div className="flex flex-wrap items-center gap-1">Retirar o vínculo?
+            <Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setRemove(null)}>Voltar</Button>
+            <Button size="sm" variant="destructive" disabled={m.isPending} onClick={()=>m.mutate(c.id)}>Confirmar desvínculo</Button>
+          </div>:<Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setRemove(c.id)}>Desvincular</Button>}
+          </li>)}
+        </ul>}
         <Label htmlFor="chip-busca" className="text-xs">
           Buscar chip livre
         </Label>
@@ -437,7 +461,7 @@ function ChipsPanel({
         <div className="max-h-40 overflow-y-auto rounded-md border p-2">
           {disponiveis.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Nenhum chip livre para vincular.
+              {!termo ? "Digite a linha ou o ICCID para buscar." : q.isPending ? "Buscando…" : "Nenhum chip livre para vincular."}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -484,26 +508,13 @@ function ChipsPanel({
           disabled={m.isPending || sel.length === 0}
           onClick={() => {
             setErro("");
-            m.mutate(true);
+            m.mutate(null);
           }}
         >
-          {m.isPending ? "Vinculando…" : `Vincular ${sel.length || ""}`.trim()}
+          {m.isPending ? "Atualizando…" : `Vincular ${sel.length || ""}`.trim()}
         </Button>
       </div>
 
-      {sel.length > 0 && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={m.isPending}
-          onClick={() => {
-            setErro("");
-            m.mutate(false);
-          }}
-        >
-          Desvincular selecionados
-        </Button>
-      )}
     </section>
   );
 }
@@ -835,14 +846,9 @@ function FecharContagem({
 }) {
   const qc = useQueryClient();
   const fechar = useServerFn(fecharContagemFn);
-  const listarFaturas = useServerFn(resellerInvoicesFn);
   const [aberto, setAberto] = useState(false);
-  const faturas = useQuery({
-    queryKey: ["reseller-invoices", resellerId],
-    queryFn: () => listarFaturas({ data: { reseller: resellerId } }),
-    refetchInterval: 30000,
-  });
-  const faturamento = faturas.data?.find(i => i.competence === competence);
+  const faturas = useMonthInvoices(competence);
+  const faturamento = faturas.data?.find(i => i.reseller_id === resellerId);
 
   const m = useMutation({
     mutationFn: () => fechar({ data: { resellerId, competence } }),
@@ -889,7 +895,7 @@ function FecharContagem({
         <p>Valor gerado: <strong>{formatBRL(faturamento.total_cents)}</strong></p>
         <p>Status: <strong>{faturamento.status === "paga" ? "Paga" : faturamento.status === "aberta" ? "Em aberto" : "Cancelada"}</strong></p>
         <p className="text-xs text-muted-foreground">
-          Para registrar o recebimento, use “Marcar como paga” no histórico de faturas logo abaixo.
+          Para registrar o recebimento, use “Marcar como paga” em Histórico e pagamentos.
           Essa cobrança não será gerada novamente.
         </p>
       </div>}

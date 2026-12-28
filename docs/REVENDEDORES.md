@@ -6,7 +6,7 @@ Próxima entrega: persistência com RLS, vínculo de chips, edição de faixas, 
 
 ## Ponto de retomada após 283b316
 
-A reorganização de Revendedores foi aprovada como prioridade antes do Financeiro geral. Foram revisados os prints e o código. A implementação desta reorganização ainda não começou. O texto da primeira etapa acima é histórico. Já existem funções de faturamento, PDF, Excel e e-mail.
+A reorganização de Revendedores foi aprovada como prioridade antes do Financeiro geral. Foram revisados os prints e o código. A primeira revisão de navegação e conferência foi implementada. O texto da primeira etapa acima é histórico. Já existem funções de faturamento, PDF, Excel e e-mail.
 
 ### Clientes e Chips
 
@@ -31,4 +31,12 @@ Na última auditoria em leitura, 844 dos 854 documentos da planilha correspondia
 - Mensalidade mínima — vale também para zero veículos?
 - Calendário — manter contagem de 8 a 15 e vencimento em 25 ou configurar por revendedor?
 
-Os valores dos exemplos não definem regras gerais. Retomar pela etapa 1 via GitHub, sem usar créditos do Lovable.
+Os valores dos exemplos não definem regras gerais. Continuar pelo GitHub sem usar créditos do Lovable.
+
+### Ponto de retomada após a primeira revisão
+
+- A competência permanece selecionada entre lista, ficha e financeiro durante a navegação no módulo. A previsão geral aparece no mês corrente. Para meses anteriores use as faturas registradas.
+- A ficha separa resumo, veículos, chips, serviços, histórico e cadastro. A previsão na ficha usa o contrato e os chips atuais. O fechamento existente pode incluir taxas e contagem salva. Os movimentos exibem até 100 registros do mês selecionado.
+- A planilha externa omite custo e venda internos nas duas abas. O demonstrativo compara mês e total com a fatura antes de liberar os botões. A comparação não garante que cada linha histórica seja a mesma.
+- Na consulta de dezembro de 2026, 13 dos 14 revendedores ativos tinham zero veículos com mínimo positivo. Não houve alteração contratual. Confirmar a regra de mínimo antes de gerar faturas em lote.
+- Próxima etapa técnica prevista para cancelamentos e reativações por competência, revisão de serviços avulsos e preservação dos itens históricos no fechamento. Manter as decisões comerciais acima em aberto.
