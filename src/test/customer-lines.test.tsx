@@ -539,3 +539,13 @@ it("preserva o WhatsApp distinto e os dados antigos ao editar o endereço", asyn
     }),
   );
 });
+
+it("exclui linhas canceladas do equivalente mensal ativo", async () => {
+  const line = {...chip,client_id:customer.id,sale_cents:3500};
+  api.linkedLinesFn.mockResolvedValue({rows:[line,{...line,id:"2",status:"cancelado"}],total:2});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <CustomerLines customer={customer} onSaved={vi.fn()} />
+  </QueryClientProvider>);
+  expect(await screen.findByText(/Sem cobrança recorrente/)).toBeTruthy();
+  expect(screen.getByText(/Equivalente mensal ativo/).textContent).toContain("35,00");
+});

@@ -245,3 +245,16 @@ it("leva aos campos pendentes do chip ativo e atualiza os atalhos sem gravar", a
   expect(document.activeElement?.id).toBe("chip-imei");
   expect(mocks.save).not.toHaveBeenCalled();
 });
+
+it("distingue a observação de cancelamento da confirmação", () => {
+  mount(<ChipFormDialog initial={{...chip,status:"inativo",cancellation_effective_at:null,notes:"Cancelado na operadora"}} options={options} onClose={vi.fn()} onSaved={vi.fn()}/>);
+  expect(screen.getByText(/falta a confirmação/)).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Corrigir para cancelada"})).toBeTruthy();
+  expect(screen.queryByText("Solicitar reativação")).toBeNull();
+});
+
+it("oferece reativação para cancelada", () => {
+  mount(<ChipFormDialog initial={{...chip,status:"cancelado"}} options={options} onClose={vi.fn()} onSaved={vi.fn()}/>);
+  expect(screen.getByRole("button",{name:"Solicitar reativação"})).toBeTruthy();
+  expect(screen.queryByText("Ativar linha")).toBeNull();
+});

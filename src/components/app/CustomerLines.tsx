@@ -1,3 +1,4 @@
+import { LineStatus, billable } from "./LineStatus";
 import { nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
 import { todayBR } from "@/lib/chip-rules";
 import { parseMoney } from "@/lib/money";
@@ -121,9 +122,14 @@ export function CustomerLines({
     enabled: paginated,
     staleTime: 60_000,
   });
-  const monthly = paginated
-    ? allPages.data
-    : linked.data?.rows.reduce((sum, line) => sum + (line.sale_cents ?? 0), 0);
+  const monthly = !customer.active
+    ? 0
+    : paginated
+      ? allPages.data
+      : linked.data?.rows.reduce(
+          (sum, line) => sum + (billable(line, customer.active) ? (line.sale_cents ?? 0) : 0),
+          0,
+        );
 
   // A busca só roda quando há algo digitado: assim a tela não abre com a
   // base inteira listada, que era justamente o incômodo.
@@ -201,7 +207,8 @@ export function CustomerLines({
         <div className="space-y-2">
           {linked.data?.rows.map((l) => (
             <div key={l.id} className="rounded-lg border p-2 text-sm">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
+              <LineStatus line={l} active={customer.active} />
+              <div className="my-2 flex flex-wrap items-center gap-2">
                 <strong>
                   {l.vehicle_model || "Veículo não informado"} · {l.vehicle_plate || "Sem placa"}
                 </strong>
@@ -217,20 +224,13 @@ export function CustomerLines({
                   <Badge variant="outline">Modalidade a confirmar</Badge>
                 )}
               </div>
-              {l.plan_months && l.plan_due && (
+              {billable(l, customer.active) && l.plan_months && l.plan_due && (
                 <p className="mb-2 text-sm">
-                  {periods[l.plan_months as Period]} · {formatMoney(l.plan_cents)} · Próximo
-                  vencimento {formatLocalDate(nextDue(l.plan_due, l.plan_months, todayBR()))}
+                  {periods[l.plan_months as Period]} · {formatMoney(l.plan_cents)} · Equivalente
+                  mensal {formatMoney(l.sale_cents)}
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex flex-wrap items-center gap-2">
-                  <strong className="tabular-nums">{l.msisdn ?? "Sem linha"}</strong>
-                  <SeloStatus status={l.status} />
-                  <Badge variant="outline">
-                    {l.sale_cents ? formatMoney(l.sale_cents) + "/mês" : "Sem mensalidade"}
-                  </Badge>
-                </span>
                 <span className="flex flex-wrap gap-1.5">
                   <Button
                     type="button"
@@ -245,7 +245,12 @@ export function CustomerLines({
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={m.isPending}
+                    disabled={m.isPending || !["ativo", "aguardando_ativacao"].includes(l.status)}
+                    title={
+                      ["ativo", "aguardando_ativacao"].includes(l.status)
+                        ? undefined
+                        : "A transferência exige uma linha ativa ou aguardando ativação."
+                    }
                     onClick={() => begin(l, "transfer")}
                   >
                     Transferir
@@ -285,8 +290,7 @@ export function CustomerLines({
                 Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
                 {formatLocalDate(l.activation_date)}
                 <br />
-                ICCID {l.iccid} · vinculada em{" "}
-                {l.linked_at ? formatDateTimeBR(l.linked_at) : "data não registrada"}
+                Vinculada em {l.linked_at ? formatDateTimeBR(l.linked_at) : "data não registrada"}
               </p>
             </div>
           ))}
@@ -440,7 +444,7 @@ export function CustomerLines({
           ))}
           {linked.data.total > 25 && <p>Página {page + 1} · Use a paginação das linhas acima.</p>}
           <p className="font-medium">
-            Total de linhas · {linked.data.total} · Mensalidades ·{" "}
+            Total de linhas · {linked.data.total} · Equivalente mensal ativo ·{" "}
             {monthly == null
               ? allPages.isError
                 ? "Indisponível"

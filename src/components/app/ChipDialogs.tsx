@@ -1,3 +1,6 @@
+import { LineStatus } from "./LineStatus";
+import { cancelCustomerLineFn } from "@/lib/api/customers.functions";
+import { allowedActions, canExecuteChipAction } from "@/lib/chip-rules";
 import { chipFields, chipIssues } from "@/lib/quality";
 import { useSearchReady } from "@/lib/use-search-ready";
 import { prazoReativacaoFn } from "@/lib/api/reativacao.functions";
@@ -209,6 +212,10 @@ export function ChipFormDialog({
               {initial ? `ICCID ${initial.iccid}` : "Cadastro de linha M2M"}
             </DialogDescription>
           </DialogHeader>
+          {initial && <>
+            <LineStatus line={initial} active={current.data?.active} name={current.data?.name}/>
+            <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
+          </>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -335,12 +342,6 @@ export function ChipFormDialog({
                 <p className="text-xs text-muted-foreground">{f.activation_deadline_override?"Data manual":f.purchase_date?"Cálculo automático (compra + 90 dias)":"Informe a compra ou uma data manual"}</p>
               </div>
               <div>
-                <span className="text-muted-foreground">Situação</span>
-                <div className="font-semibold">
-                  {initial ? CHIP_LABELS[initial.status] : "Aguardando ativação"}
-                </div>
-              </div>
-              <div>
                 <Label htmlFor="chip-effective">Data efetiva de ativação</Label>
                 <div className="flex items-center gap-2">
                   <Input id="chip-effective" type="date" max={todayBR()} value={f.activation_date} disabled={initial?.status === "inativo" || initial?.status === "descartado"} onChange={e=>setF({...f,activation_date:e.target.value})}/>
@@ -357,7 +358,7 @@ export function ChipFormDialog({
                     </Button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">{initial?.status === "inativo" ? "Para ativar este chip, use o botão Ativar linha e confirme a data real junto à operadora." : "Informe uma data antiga se a linha já estiver ativa."}</p>
+                <p className="text-xs text-muted-foreground">{initial?.status === "inativo" && initial.cancellation_effective_at ? "Solicite a reativação antes de confirmar a nova data." : initial?.status === "inativo" ? "Para ativar este chip, use o botão Ativar linha e confirme a data real junto à operadora." : "Informe uma data antiga se a linha já estiver ativa."}</p>
               </div>
               {initial && (
                 <>
@@ -420,6 +421,7 @@ export function ChipFormDialog({
                 onChange={(e) => setF({ ...f, notes: e.target.value })}
               />
             </div>
+            {!initial?.reseller_id && (!initial || ["ativo","aguardando_ativacao"].includes(initial.status)) && (
             <section className="space-y-3 border-t pt-3">
               <h2 className="font-semibold">Vincular cliente (opcional)</h2>
               <p className="text-sm text-muted-foreground">
@@ -449,6 +451,7 @@ export function ChipFormDialog({
                 ? "Ao salvar, o chip ficará sem cliente."
                 : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}
             </section>
+            )}
             {missing.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3">
                 <span className="text-sm font-medium">Falta preencher</span>
@@ -1027,6 +1030,194 @@ export function ChipRevertDialog({
           <Button variant="outline" onClick={onClose} disabled={m.isPending}>Voltar</Button>
           <Button onClick={() => m.mutate()} disabled={m.isPending || !effective || cpf.replace(/[^0-9]/g, "").length !== 11}>
             {m.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+function ChipOperations({
+  chip,
+  disabled,
+  onSaved,
+}: {
+  chip: ChipRow;
+  disabled: boolean;
+  onSaved: () => void;
+}) {
+  const [op, setOp] = useState<ChipAction | "history" | "correct" | null>(null);
+  const props = { chip, onClose: () => setOp(null), onSaved };
+  const titles: Partial<Record<ChipAction, string>> = {
+    chip_ativado: "Ativar linha",
+    chip_cancelado: "Confirmar cancelamento",
+    chip_reativado: "Confirmar reativação",
+  };
+  const actions = allowedActions(chip.status).filter((a) =>
+    canExecuteChipAction(chip, a),
+  );
+  const canCancel = actions.includes("chip_cancelamento_enviado");
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {actions
+          .filter(
+            (a) => a !== "chip_descartado" && a !== "chip_cancelamento_enviado",
+          )
+          .map((a) => (
+            <Button
+              key={a}
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => setOp(a)}
+            >
+              {titles[a] ?? ACTION_LABELS[a]}
+            </Button>
+          ))}
+        {chip.status === "inativo" && (
+          <Button
+            size="sm"
+            disabled={disabled}
+            onClick={() => setOp("correct")}
+          >
+            Corrigir para cancelada
+          </Button>
+        )}
+        {!chip.reseller_id &&
+          ["ativo", "aguardando_ativacao"].includes(chip.status) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                document.getElementById("chip-customer-search")?.focus()
+              }
+            >
+              {chip.client_id
+                ? "Transferir para outro cliente"
+                : "Vincular a cliente"}
+            </Button>
+          )}
+        {canCancel && !chip.reseller_id && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() =>
+              chip.client_id
+                ? setOp("chip_cancelamento_enviado")
+                : window.location.assign(
+                    "/cancelamentos?iccid=" + encodeURIComponent(chip.iccid),
+                  )
+            }
+          >
+            Enviar para cancelamento
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={() => setOp("history")}>
+          Histórico
+        </Button>
+        {!chip.client_id &&
+          !chip.reseller_id &&
+          chip.status !== "descartado" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              disabled={disabled}
+              onClick={() => setOp("chip_descartado")}
+            >
+              Descartar linha
+            </Button>
+          )}
+      </div>
+      {disabled && (
+        <p className="text-xs text-muted-foreground">
+          Salve as alterações antes de mudar a situação da linha.
+        </p>
+      )}
+      {canCancel && chip.reseller_id && (
+        <p>Desvincule a linha em Revendedores antes de cancelar.</p>
+      )}
+      {op === "history" ? (
+        <ChipHistoryDialog {...props} />
+      ) : op === "correct" ? (
+        <ChipRevertDialog {...props} />
+      ) : op === "chip_descartado" ? (
+        <ChipDiscardDialog {...props} />
+      ) : op === "chip_cancelamento_enviado" ? (
+        <CancelLinked {...props} />
+      ) : (
+        op && <ChipActionDialog {...props} action={op} />
+      )}
+    </>
+  );
+}
+
+function CancelLinked({
+  chip,
+  onSaved,
+  onClose,
+}: {
+  chip: ChipRow;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const request = useServerFn(cancelCustomerLineFn);
+  const [reason, setReason] = useState("");
+  const cancel = useMutation({
+    mutationFn: () =>
+      request({
+        data: {
+          chip: chip.id,
+          revision: chip.revision,
+          customer: chip.client_id!,
+          reason,
+        },
+      }),
+    onSuccess: () => {
+      toast.success("Linha desvinculada e em processo de cancelamento.");
+      onSaved();
+    },
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !cancel.isPending) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Desvincular e solicitar cancelamento?</DialogTitle>
+          <DialogDescription>
+            A linha {chip.msisdn || chip.iccid} será retirada do cliente e
+            ficará em processo de cancelamento. Confira a devolução do
+            rastreador em caso de locação. A baixa definitiva depende da
+            confirmação da operadora.
+          </DialogDescription>
+        </DialogHeader>
+        <Label htmlFor="cancel-reason">Motivo obrigatório</Label>
+        <Input
+          id="cancel-reason"
+          value={reason}
+          maxLength={200}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        {cancel.error && <p role="alert">{cancel.error.message}</p>}
+        <DialogFooter>
+          <Button
+            disabled={cancel.isPending}
+            variant="outline"
+            onClick={onClose}
+          >
+            Voltar
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!reason.trim() || cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            Desvincular e solicitar cancelamento
           </Button>
         </DialogFooter>
       </DialogContent>
