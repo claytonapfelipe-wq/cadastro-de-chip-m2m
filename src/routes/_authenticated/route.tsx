@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ClipboardList,
   Cpu,
+  Tag,
   FileSpreadsheet,
   LayoutDashboard,
   Menu,
@@ -83,7 +84,7 @@ type NavItem = {
   label: string;
   group: string;
   icon: LucideIcon;
-  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/estoque" | "/cancelamentos" | "/reativacao" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
+  to?: "/painel" | "/usuarios" | "/auditoria" | "/fornecedores" | "/chips" | "/airtags" | "/estoque" | "/cancelamentos" | "/reativacao" | "/clientes" | "/conferencias" | "/feriados" | "/importacao" | "/revendedores" | "/tarefas" | "/agenda" | "/configuracoes" | "/configuracoes/email";
   perm?: Permission;
   comingSoon?: boolean;
   /** Dentro de Configurações: some do menu para o administrador, mas o
@@ -94,6 +95,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { label: "Dashboard", group: "Operação", icon: LayoutDashboard, to: "/painel" },
   { label: "Chips M2M", group: "Cadastros", icon: Cpu, to: "/chips", perm: "chips.editar" },
+  { label: "AirTags", group: "Cadastros", icon: Tag, to: "/airtags", perm: "chips.editar" },
   { label: "Estoque", group: "Operação", icon: Warehouse, to: "/estoque", perm: "chips.editar" },
   { label: "Cancelamentos", group: "Operação", icon: Ban, to: "/cancelamentos", perm: "chips.editar" },
   { label: "Reativação", group: "Operação", icon: RotateCcw, to: "/reativacao", perm: "chips.editar" },
@@ -178,6 +180,7 @@ function NavList({ onNavigate, recolhido = false }: { onNavigate?: () => void; r
 const ABAS: { to: NavItem["to"]; label: string }[] = [
   { to: "/painel", label: "Visão geral" },
   { to: "/chips", label: "Chips" },
+  { to: "/airtags", label: "AirTags" },
   { to: "/clientes", label: "Clientes" },
   { to: "/estoque", label: "Estoque" },
   { to: "/fornecedores", label: "Fornecedores" },

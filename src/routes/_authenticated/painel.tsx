@@ -1,3 +1,5 @@
+import { summary as tagSummary } from "@/lib/airtags";
+import { TagDashboard, useTags } from "@/components/app/AirTags";
 import { Produtividade } from "@/components/app/Produtividade";
 import { Disputes } from "@/components/app/Disputes";
 import { InvoiceReview } from "@/components/app/InvoiceReview";
@@ -297,6 +299,9 @@ function Painel() {
   const f = d?.financeiro;
   const extra = indicadores.data;
   const previsao = extra?.financeiro;
+  const tags = useTags();
+  const tagAmount = (month: string) => tagSummary(tags.data ?? [], month).forecast;
+  const tagNote = tags.data ? "Chips + AirTags + revendedores" : "Parcial · sem dados de AirTags";
 
   if (dash.isPending && !d) {
     return (
@@ -367,6 +372,7 @@ function Painel() {
       </div>
 
 
+      <TagDashboard q={tags} />
       {creating === "customer" && <CustomerForm initial={null} onClose={() => setCreating(null)} onSaved={refresh} />}
       {creating === "chip" && options.data && (
         <ChipFormDialog initial={null} options={options.data} onClose={() => setCreating(null)} onSaved={refresh} />
@@ -504,9 +510,9 @@ function Painel() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { grupo: "clientes" as const, titulo: "Previsto de clientes", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
+              { grupo: "clientes" as const, titulo: "Previsto de clientes · chips", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
               { titulo: "Previsto de revendedores", valor: previsao.revendedores_cents, detalhe: `Competência ${previsao.competencia} · revendedores ativos` },
-              { titulo: "Total projetado", valor: previsao.clientes_cents + previsao.revendedores_cents, detalhe: "Clientes + revendedores · sem conciliação" },
+              { titulo: "Total projetado", valor: previsao.clientes_cents + previsao.revendedores_cents + tagAmount(previsao.meses?.[0]?.month ?? previsao.competencia), detalhe: tagNote },
               { grupo: "cancelamento" as const, titulo: "Gastos com cancelamentos", valor: f?.taxa_cancelamento_cents ?? 0, detalhe: "Taxas registradas nas linhas · acumulado, não mensal" },
             ].map((item) => (
               <div key={item.titulo} className="cartao-numero p-4">
@@ -523,8 +529,8 @@ function Painel() {
           )}
           {previsao.meses && <details className="rounded-xl border bg-card p-4">
             <summary className="cursor-pointer font-semibold">Planos de clientes · previsão para 12 meses</summary>
-            <p className="my-2 text-sm">Projeção com os vínculos ativos atuais. {previsao.semPlano} linha(s) sem plano confirmado usam o valor mensal anterior.</p>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{previsao.meses.map(m=><div key={m.month} className="rounded-lg bg-muted p-2 text-sm">{m.month.split("-").reverse().join("/")} · <strong>{reais(m.amount)}</strong></div>)}</div>
+            <p className="my-2 text-sm">{tags.data ? "Projeção com chips e AirTags ativos." : "Projeção parcial sem AirTags."} {previsao.semPlano} linha(s) sem plano confirmado usam o valor mensal anterior.</p>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{previsao.meses.map(m=><div key={m.month} className="rounded-lg bg-muted p-2 text-sm">{m.month.split("-").reverse().join("/")} · <strong>{reais(m.amount + tagAmount(m.month))}</strong></div>)}</div>
           </details>}
           {previsao.inativosComLinha>0 && <Alert><AlertDescription>{previsao.inativosComLinha} linha(s) ativa(s) de clientes inativos · custo mensal conhecido {reais(previsao.custoInativos)}. Confira o destino das linhas.</AlertDescription></Alert>}
           {previsao.clientes_sem_preco > 0 && (
@@ -538,7 +544,7 @@ function Painel() {
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             <Card><CardContent className="space-y-3 p-4">
-              <h3 className="font-semibold">Equivalente mensal por cliente</h3>
+              <h3 className="font-semibold">Equivalente mensal por cliente · chips</h3>
               {previsao.clientes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum cliente com chips ativos vinculados.</p>
               ) : (

@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated/agenda'
+import { Route as AuthenticatedAirtagsRouteImport } from './routes/_authenticated/airtags'
 import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authenticated/auditoria'
 import { Route as AuthenticatedCancelamentosRouteImport } from './routes/_authenticated/cancelamentos'
 import { Route as AuthenticatedChipsRouteImport } from './routes/_authenticated/chips'
@@ -56,6 +57,11 @@ const CadastroRoute = CadastroRouteImport.update({
 const AuthenticatedAgendaRoute = AuthenticatedAgendaRouteImport.update({
   id: '/agenda',
   path: '/agenda',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAirtagsRoute = AuthenticatedAirtagsRouteImport.update({
+  id: '/airtags',
+  path: '/airtags',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAuditoriaRoute = AuthenticatedAuditoriaRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
+  '/airtags': typeof AuthenticatedAirtagsRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/chips': typeof AuthenticatedChipsRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/cadastro': typeof CadastroRoute
   '/agenda': typeof AuthenticatedAgendaRoute
+  '/airtags': typeof AuthenticatedAirtagsRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/chips': typeof AuthenticatedChipsRoute
@@ -218,6 +226,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/cadastro': typeof CadastroRoute
   '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
+  '/_authenticated/airtags': typeof AuthenticatedAirtagsRoute
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
   '/_authenticated/cancelamentos': typeof AuthenticatedCancelamentosRoute
   '/_authenticated/chips': typeof AuthenticatedChipsRoute
@@ -245,6 +254,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cadastro'
     | '/agenda'
+    | '/airtags'
     | '/auditoria'
     | '/cancelamentos'
     | '/chips'
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cadastro'
     | '/agenda'
+    | '/airtags'
     | '/auditoria'
     | '/cancelamentos'
     | '/chips'
@@ -294,6 +305,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cadastro'
     | '/_authenticated/agenda'
+    | '/_authenticated/airtags'
     | '/_authenticated/auditoria'
     | '/_authenticated/cancelamentos'
     | '/_authenticated/chips'
@@ -357,6 +369,13 @@ declare module '@tanstack/react-router' {
       path: '/agenda'
       fullPath: '/agenda'
       preLoaderRoute: typeof AuthenticatedAgendaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/airtags': {
+      id: '/_authenticated/airtags'
+      path: '/airtags'
+      fullPath: '/airtags'
+      preLoaderRoute: typeof AuthenticatedAirtagsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/auditoria': {
@@ -529,6 +548,7 @@ const AuthenticatedRevendedoresRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
+  AuthenticatedAirtagsRoute: typeof AuthenticatedAirtagsRoute
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
   AuthenticatedCancelamentosRoute: typeof AuthenticatedCancelamentosRoute
   AuthenticatedChipsRoute: typeof AuthenticatedChipsRoute
@@ -548,6 +568,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAgendaRoute: AuthenticatedAgendaRoute,
+  AuthenticatedAirtagsRoute: AuthenticatedAirtagsRoute,
   AuthenticatedAuditoriaRoute: AuthenticatedAuditoriaRoute,
   AuthenticatedCancelamentosRoute: AuthenticatedCancelamentosRoute,
   AuthenticatedChipsRoute: AuthenticatedChipsRoute,

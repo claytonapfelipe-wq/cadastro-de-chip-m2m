@@ -1,3 +1,4 @@
+import { AirTags } from "@/components/app/AirTags";
 import {ReviewCustomerLines} from "@/components/app/ReviewCustomerLines";
 import { QualityReview } from "@/components/app/QualityReview";
 import { CustomerIssues } from "@/components/app/CustomerIssues";
@@ -275,6 +276,7 @@ function CustomersPage() {
               <AlertDescription>{m.error.message}</AlertDescription>
             </Alert>
           )}
+          {confirm?.active && <AirTags client={confirm} review />}
           {confirm?.active && <ReviewCustomerLines key={confirm.id} customer={confirm} disabled={m.isPending} refresh={refresh} confirm={reviewed=>m.mutate({...confirm,reviewed})}/>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>

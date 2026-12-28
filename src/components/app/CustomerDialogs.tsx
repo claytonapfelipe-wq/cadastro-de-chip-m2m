@@ -1,3 +1,4 @@
+import { AirTags } from "@/components/app/AirTags";
 import type { ReviewField } from "@/lib/quality";
 import { CompanyLookup } from "./CompanyLookup";
 import { customerIdentityFn } from "@/lib/api/customers.functions";
@@ -267,6 +268,7 @@ export function CustomerForm({
         {created ? (
           <>
             <CustomerLines customer={created} onSaved={() => onSaved(created)} />
+            <AirTags client={created} />
             <Button type="button" onClick={onClose}>
               Concluir
             </Button>
@@ -399,6 +401,7 @@ export function CustomerForm({
               {extraField("observacoes")}
             </div>
             {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
+            {initial && <AirTags client={initial} />}
             <DialogFooter>
               <Button
                 type="button"
@@ -466,6 +469,7 @@ export function CustomerDetails({
             </Alert>
           )}
           <CustomerLines customer={customer} onSaved={onSaved} />
+          <AirTags client={customer} />
           <h2 className="font-semibold">Histórico do cliente</h2>
           <OperationalTimeline entries={d.data?.history ?? []} />
           <div className="flex justify-between">

@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   imeiEmUsoFn: vi.fn(async () => ({ em_uso: 0 })),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
+vi.mock("@/lib/api/airtags.functions", () => ({ tagsFn: async () => [], saveTagFn: vi.fn() }));
 vi.mock("@/lib/api/customers.functions", () => api);
 vi.mock("@/lib/use-edicao", () => ({ useEdicao: () => ({}) }));
 vi.mock("@/lib/save-feedback", () => ({ saveFeedback: { success: vi.fn(), error: vi.fn() } }));
