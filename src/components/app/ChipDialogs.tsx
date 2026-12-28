@@ -59,7 +59,7 @@ export function ChipFormDialog({
   onSaved,
 }: {
   initial: ChipRow | null;
-  focusPrice?: "cost" | "sale" | "imei";
+  focusPrice?: "cost" | "sale" | "imei" | "vehicle_plate";
   options: Options;
   onClose: () => void;
   onSaved: () => void;

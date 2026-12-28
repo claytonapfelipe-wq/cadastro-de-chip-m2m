@@ -42,14 +42,15 @@ export async function listChips(caller: DB, userId: string, raw: z.input<typeof 
   if (r.error) fail(r.error);
   const result = chipListSchema.parse(r.data);
   const ids = [...new Set(result.rows.flatMap(row => row.client_id ? [row.client_id] : []))];
-  const names = new Map<string, string>();
+  const names = new Map<string, {name:string; active:boolean}>();
   if (ids.length) {
-    const customers = await caller.from("customers").select("id,name").in("id", ids);
+    const customers = await caller.from("customers").select("id,name,active").in("id", ids);
     if (customers.error) fail(customers.error);
-    for (const customer of customers.data ?? []) names.set(customer.id, customer.name);
+    for (const customer of customers.data ?? []) names.set(customer.id, customer);
   }
   return { ...result, rows: result.rows.map(row => ({
-    ...row, client_name: row.client_id ? names.get(row.client_id) ?? null : null,
+    ...row, client_name: row.client_id ? names.get(row.client_id)?.name ?? null : null,
+    client_active: row.client_id ? names.get(row.client_id)?.active ?? false : false,
   })) };
 }
 export async function chipOptions(caller: DB, userId: string) {

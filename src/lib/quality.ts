@@ -25,6 +25,22 @@ export const fieldLabels = {
   pais: "país",
 } as const;
 export type ReviewField = keyof typeof fieldLabels;
+export const chipFields = { sale: "Mensalidade", vehicle_plate: "Placa", imei: "IMEI" } as const;
+export type ChipField = keyof typeof chipFields;
+export function chipIssues(
+  line: Pick<
+    ChipRow,
+    "status" | "client_id" | "reseller_id" | "sale_cents" | "vehicle_plate" | "imei"
+  >,
+  active: boolean,
+): ChipField[] {
+  if (line.status !== "ativo" || !line.client_id || line.reseller_id || !active) return [];
+  const fields: ChipField[] = [];
+  if ((line.sale_cents ?? 0) <= 0) fields.push("sale");
+  if (!line.vehicle_plate?.trim()) fields.push("vehicle_plate");
+  if (!line.imei?.trim()) fields.push("imei");
+  return fields;
+}
 export const categories = {
   cadastro: "Clientes incompletos",
   mensalidade: "Sem mensalidade",
@@ -173,17 +189,22 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
         customers: [],
         lines: [describe(l)],
       });
-    if (l.status === "ativo" && l.client_id && !l.reseller_id && clients.get(l.client_id)?.active) {
-      if (!(l.sale_cents && l.sale_cents > 0))
+    const fields = chipIssues(
+      { ...l, sale_cents: l.sale_cents ?? null },
+      !!l.client_id && !!clients.get(l.client_id)?.active,
+    );
+    if (fields.length) {
+      if (fields.includes("sale"))
         results.push({
           category: "mensalidade",
           reason: "Linha ativa vinculada sem valor mensal de venda",
           customers: [],
           lines: [describe(l)],
         });
-      const missing = [!l.vehicle_plate?.trim() && "placa", !l.imei?.trim() && "IMEI"].filter(
-        Boolean,
-      );
+      const missing = [
+        fields.includes("vehicle_plate") && "placa",
+        fields.includes("imei") && "IMEI",
+      ].filter(Boolean);
       if (missing.length)
         results.push({
           category: "veiculo",

@@ -101,7 +101,7 @@ function FreeLines({ choose }: { choose: (id: string) => void }) {
     </section>
   );
 }
-type Mode = "link" | "sale" | "imei" | undefined;
+type Mode = "link" | "sale" | "imei" | "vehicle_plate" | undefined;
 function Editor({
   item,
   close,
@@ -203,7 +203,13 @@ function Editor({
   );
 }
 
-export function QualityReview({ customerEntry = false }: { customerEntry?: boolean }) {
+export function QualityReview({
+  customerEntry = false,
+  chipsOnly = false,
+}: {
+  customerEntry?: boolean;
+  chipsOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Category | "all">("all");
   const [q, setQ] = useState("");
@@ -222,7 +228,8 @@ export function QualityReview({ customerEntry = false }: { customerEntry?: boole
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
-  const rows = open && !report.isError ? (report.data?.results ?? []) : [];
+  const allRows = open && !report.isError ? (report.data?.results ?? []) : [];
+  const rows = chipsOnly ? allRows.filter((r) => r.lines.length > 0) : allRows;
   const [field, setField] = useState<ReviewField | "">("");
   const [linked, setLinked] = useState(false);
   const term = normalizeText(q);
@@ -269,13 +276,19 @@ export function QualityReview({ customerEntry = false }: { customerEntry?: boole
           setOpen(true);
         }}
       >
-        {customerEntry ? "Revisar clientes incompletos" : "Revisar cadastros"}
+        {chipsOnly
+          ? "Revisar chips"
+          : customerEntry
+            ? "Revisar clientes incompletos"
+            : "Revisar cadastros"}
       </Button>
       {open && (
         <Dialog open onOpenChange={setOpen}>
           <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
             <DialogHeader>
-              <DialogTitle>Qualidade dos cadastros</DialogTitle>
+              <DialogTitle>
+                {chipsOnly ? "Revisão de chips" : "Qualidade dos cadastros"}
+              </DialogTitle>
               <DialogDescription>
                 Confira os grupos antes de editar. Um veículo pode ter vários rastreadores. Um
                 vínculo após cancelamento pode ser intencional. Endereço incompleto é um aviso e não
@@ -307,24 +320,26 @@ export function QualityReview({ customerEntry = false }: { customerEntry?: boole
             {!report.isError && report.data && (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {(["all", ...Object.keys(categories)] as (Category | "all")[]).map((key) => (
-                    <Button
-                      key={key}
-                      size="sm"
-                      variant={!free && key === filter ? "default" : "outline"}
-                      aria-pressed={!free && key === filter}
-                      onClick={() => {
-                        setFree(false);
-                        if (key !== filter) resetFilters();
-                        setFilter(key);
-                        setLimit(15);
-                      }}
-                    >
-                      {key === "all"
-                        ? "Todos os alertas"
-                        : categories[key] + " · " + rows.filter((r) => r.category === key).length}
-                    </Button>
-                  ))}
+                  {(["all", ...Object.keys(categories)] as (Category | "all")[])
+                    .filter((k) => !chipsOnly || (k !== "cadastro" && k !== "clientes"))
+                    .map((key) => (
+                      <Button
+                        key={key}
+                        size="sm"
+                        variant={!free && key === filter ? "default" : "outline"}
+                        aria-pressed={!free && key === filter}
+                        onClick={() => {
+                          setFree(false);
+                          if (key !== filter) resetFilters();
+                          setFilter(key);
+                          setLimit(15);
+                        }}
+                      >
+                        {key === "all"
+                          ? "Todos os alertas"
+                          : categories[key] + " · " + rows.filter((r) => r.category === key).length}
+                      </Button>
+                    ))}
                   <Button
                     size="sm"
                     aria-pressed={free}
@@ -344,7 +359,11 @@ export function QualityReview({ customerEntry = false }: { customerEntry?: boole
                   <>
                     <Input
                       aria-label="Pesquisar alertas"
-                      placeholder="Nome, CPF/CNPJ, linha, ICCID, IMEI ou placa"
+                      placeholder={
+                        chipsOnly
+                          ? "Nome, linha, ICCID, IMEI ou placa"
+                          : "Nome, CPF/CNPJ, linha, ICCID, IMEI ou placa"
+                      }
                       value={q}
                       onChange={(e) => {
                         setQ(e.target.value);
@@ -484,8 +503,10 @@ export function QualityReview({ customerEntry = false }: { customerEntry?: boole
                                     mode:
                                       r.category === "mensalidade"
                                         ? "sale"
-                                        : r.category === "veiculo" && !l.imei
-                                          ? "imei"
+                                        : r.category === "veiculo"
+                                          ? l.imei?.trim()
+                                            ? "vehicle_plate"
+                                            : "imei"
                                           : undefined,
                                   })
                                 }

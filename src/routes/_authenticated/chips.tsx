@@ -1,3 +1,6 @@
+import { QualityReview } from "@/components/app/QualityReview";
+import { ChipIssues } from "@/components/app/ChipIssues";
+import type { ChipField } from "@/lib/quality";
 import { ChipCustomerDetails, StockAssignment } from "@/components/app/CustomerDialogs";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { ImportedChipList } from "@/components/app/ImportedChipList";
@@ -114,6 +117,7 @@ function ChipsRoutePage(){
  return importId?<ImportedChipList key={importId} id={importId}/>:<ChipsPage/>;
 }
 function ChipsPage() {
+  const admin = Route.useRouteContext().me.role === "administrador";
   const filter = Route.useSearch();
   const navigate = Route.useNavigate();
   const [linkChip, setLinkChip] = useState<ChipRow | null>(null);
@@ -122,7 +126,7 @@ function ChipsPage() {
   const q = useSuspenseQuery(chipsQuery(filter));
   const getOptions = useServerFn(chipOptionsFn);
   const options = useQuery({ queryKey: ["chip-options"], queryFn: () => getOptions() });
-  const [form, setForm] = useState<{ initial: ChipRow | null } | null>(null);
+  const [form, setForm] = useState<{ initial: ChipRow | null; focus?: ChipField } | null>(null);
   const [action, setAction] = useState<{ chip: ChipRow; action: ChipAction } | null>(null);
   const [history, setHistory] = useState<ChipRow | null>(null);
   const [discard, setDiscard] = useState<ChipRow | null>(null);
@@ -150,6 +154,10 @@ function ChipsPage() {
         {CHIP_LABELS[chip.status]}
       </Badge>
     );
+  }
+  function issues(chip: ChipRow & { client_active?: boolean }) {
+    return admin && <ChipIssues line={chip} active={!!chip.client_active} disabled={!options.data}
+      edit={(focus) => setForm({initial:chip,focus})} />;
   }
   function clientName(chip: ChipRow & { client_name?: string | null }) {
     if (chip.reseller_id) return <Link className="block text-xs font-medium text-primary underline underline-offset-2" to="/revendedores/$id" params={{id:chip.reseller_id}}>Ver revendedor</Link>;
@@ -300,6 +308,7 @@ function ChipsPage() {
             <Button variant="outline" asChild>
               <Link to="/importacao">Importar</Link>
             </Button>
+            {admin && <QualityReview chipsOnly />}
             <ExportDialog module="chips" filter={filter} xlsxOnly />
             <Button
               variant="outline"
@@ -520,7 +529,7 @@ function ChipsPage() {
                         {c.supplier_name}
                       </div>
                     </TableCell>
-                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.reseller_id?"Com revendedor":c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}</TableCell>
+                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.reseller_id?"Com revendedor":c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}{issues(c)}</TableCell>
                     <TableCell>{grace(c)}</TableCell>
                     <TableCell>
                       <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
@@ -545,7 +554,7 @@ function ChipsPage() {
                     </div>
                     {status(c)}
                   </div>
-                  {clientName(c)}
+                  {clientName(c)}{issues(c)}
                   <div className="text-sm">
                     {c.carrier_name} · {c.supplier_name}
                   </div>
@@ -590,6 +599,7 @@ function ChipsPage() {
       {customerId && <ChipCustomerDetails id={customerId} onClose={() => setCustomerId(null)} onSaved={refresh} />}
       {form && options.data && (
         <ChipFormDialog
+          {...(form.focus ? {focusPrice:form.focus} : {})}
           initial={form.initial}
           options={options.data}
           onClose={() => setForm(null)}

@@ -151,3 +151,38 @@ describe("controles de chips — confirmações e payload operacional", () => {
   });
 
 });
+
+import { ChipIssues } from "@/components/app/ChipIssues";
+it("mostra apenas os atalhos pendentes de linhas de clientes ativos", () => {
+  const edit = vi.fn();
+  const line = { ...chip, status: "ativo" as const, client_id: "cliente", imei: null };
+  const view = (row: ChipRow, active = true) => (
+    <ChipIssues line={row} active={active} edit={edit} disabled={false} />
+  );
+  const { rerender } = render(view(line));
+  for (const label of ["Mensalidade", "Placa", "IMEI"]) fireEvent.click(screen.getByText(label));
+  expect(edit.mock.calls).toEqual([["sale"], ["vehicle_plate"], ["imei"]]);
+  rerender(view({ ...line, imei: "123", sale_cents: 1590, vehicle_plate: "ABC1234" }));
+  expect(screen.queryByText("Preencher")).toBeNull();
+  for (const other of [{ ...line, client_id: null }, { ...line, reseller_id: "loja" }, chip]) {
+    rerender(view(other));
+    expect(screen.queryByText("Preencher")).toBeNull();
+  }
+  rerender(view(line, false));
+  expect(screen.queryByText("Preencher")).toBeNull();
+});
+it.each(["vehicle_plate", "imei", "sale"] as const)(
+  "abre a edição no campo %s",
+  async (focusPrice) => {
+    mount(
+      <ChipFormDialog
+        initial={{ ...chip, status: "ativo" }}
+        focusPrice={focusPrice}
+        options={options}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(document.activeElement?.id).toBe("chip-" + focusPrice));
+  },
+);

@@ -298,3 +298,22 @@ it("abre a central pela aba Clientes já filtrada por fichas incompletas", async
   ).toBe("true");
   expect(screen.queryByText("Informar mensalidade")).toBeNull();
 });
+
+it("na aba Chips mantém só alertas de linhas e o acesso à fila sem vínculo", async () => {
+  api.qualityFn.mockResolvedValue({
+    customers: 1,
+    lines: 2,
+    free: 1,
+    results: reviewRecords([ana], [{ ...line, client_id: "a" }], []),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview chipsOnly />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar chips"));
+  await screen.findByText("Informar mensalidade");
+  expect(screen.getByText("Completar veículo")).toBeTruthy();
+  expect(screen.queryByText(/Clientes incompletos/)).toBeNull();
+  expect(screen.getByText("Ativas sem vínculo · 1")).toBeTruthy();
+});
