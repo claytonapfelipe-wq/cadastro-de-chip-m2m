@@ -1,3 +1,4 @@
+import { recordInteraction } from "@/lib/session-idle";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -44,12 +45,15 @@ function AuthPage() {
     setHydrated(true);
   }, []);
   const [error, setError] = useState<string | null>(
-    motivo === "inativo"
-      ? "Sua conta não tem acesso liberado ou foi desativada. Procure um administrador."
-      : null,
+    motivo === "inatividade"
+      ? "Sessão encerrada após duas horas sem atividade. Entre novamente."
+      : motivo === "inativo"
+        ? "Sua conta não tem acesso liberado ou foi desativada. Procure um administrador."
+        : null,
   );
 
   useEffect(() => {
+    if (motivo === "inatividade") return;
     supabase.auth.getUser().then(({ data }) => {
       if (data.user && motivo !== "inativo") navigate({ to: "/painel" });
     });
@@ -66,6 +70,7 @@ function AuthPage() {
     setLoading(true);
     try {
       const tokens = await login({ data: { identifier, password } });
+      recordInteraction();
       const { error: se } = await supabase.auth.setSession(tokens);
       if (se) throw new Error("Não foi possível iniciar a sessão.");
       setPassword("");

@@ -1,3 +1,4 @@
+import { idleExpired, watchIdle } from "@/lib/session-idle";
 import {
   createFileRoute,
   Link,
@@ -59,6 +60,10 @@ export const Route = createFileRoute("/_authenticated")({
         replace: true,
         state: { from: location.href } as never,
       });
+    if (idleExpired()) {
+      void supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+      throw redirect({ to: "/auth", search: { motivo: "inatividade" }, replace: true });
+    }
     try {
       const me = await getMeFn();
       return { me };
@@ -212,6 +217,18 @@ function Abas() {
 function Shell() {
   const { me } = Route.useRouteContext();
   const navigate = useNavigate();
+  const [locked, lock] = useState(false);
+  useEffect(() => watchIdle(() => {
+    lock(true);
+    const login = () => window.location.replace("/auth?motivo=inatividade");
+    // A stalled network request must not leave the dashboard visible.
+    const timeout = window.setTimeout(login, 3000);
+    void supabase.auth.signOut({ scope: "local" }).catch(() => undefined).finally(() => {
+      window.clearTimeout(timeout);
+      login();
+    });
+  }), []);
+  if (locked) return <Spinner label="Sessão expirada…" />;
   return (
     <AvisoAtivarNotificacoes key={me.id} userId={me.id} onExit={async () => {
       await supabase.auth.signOut({ scope: "local" });
