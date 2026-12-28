@@ -19,6 +19,7 @@ export const metricas = {
   abertas: "Em aberto",
   atrasadas: "Em atraso",
   hoje: "Vencem hoje",
+  proximas: "Próximos 3 dias",
   concluidas: "Concluídas",
   noPrazo: "Concluídas no prazo",
 };
@@ -33,6 +34,7 @@ export function conclusao(t: Tarefa) {
 export function filtroEquipe(recorte: Recorte, hoje: string) {
   const { id, metrica, dias } = recorte;
   const inicio = format(addDays(new Date(hoje + "T12:00:00"), 1 - dias), "yyyy-MM-dd");
+  const limite = prazoProximo(hoje);
   return (t: Tarefa) => {
     if (t.personal) return false;
     if (metrica === "concluidas" || metrica === "noPrazo") {
@@ -50,6 +52,7 @@ export function filtroEquipe(recorte: Recorte, hoje: string) {
       (id !== "total" && id !== (t.claimed_by ?? t.assigned_to ?? "livres"))
     )
       return false;
+    if (metrica === "proximas") return t.due_date > hoje && t.due_date <= limite;
     return metrica === "abertas" || (metrica === "hoje" ? t.due_date === hoje : t.due_date < hoje);
   };
 }
@@ -84,12 +87,14 @@ export function ordenarDestinos<T extends { id: string; nome: string }>(
 
 export function produtividade(tarefas: Tarefa[], hoje: string, dias: number) {
   const inicio = format(addDays(new Date(hoje + "T12:00:00"), 1 - dias), "yyyy-MM-dd");
+  const limite = prazoProximo(hoje);
   const linha = (id: string, nome: string) => ({
     id,
     nome,
     abertas: 0,
     atrasadas: 0,
     hoje: 0,
+    proximas: 0,
     noPrazo: 0,
     concluidas: 0,
     tempo: 0,
@@ -111,6 +116,7 @@ export function produtividade(tarefas: Tarefa[], hoje: string, dias: number) {
         : pessoa("livres", "Sem responsável");
       for (const item of [p, total]) {
         item.abertas++;
+        if (t.due_date > hoje && t.due_date <= limite) item.proximas++;
         if (t.due_date === hoje) item.hoje++;
         if (t.due_date < hoje) item.atrasadas++;
       }
@@ -140,4 +146,21 @@ export function mediaResolucao({ tempo, amostras }: { tempo: number; amostras: n
   const min = Math.round(tempo / amostras / 60000);
   if (!min) return "< 1 min";
   return min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
+}
+
+function prazoProximo(hoje: string) {
+  return format(addDays(new Date(hoje + "T12:00:00"), 3), "yyyy-MM-dd");
+}
+
+export function gargalos(rows: (Tarefa & { kind: string })[], hoje: string) {
+  const groups = new Map<string, { kind: string; late: number; free: number; first: string }>();
+  for (const t of rows) {
+    if (t.personal || t.status !== "pendente" || !t.due_date || t.due_date >= hoje) continue;
+    const g = groups.get(t.kind) ?? { kind: t.kind, late: 0, free: 0, first: t.due_date };
+    g.late++;
+    if (!t.claimed_by && !t.assigned_to) g.free++;
+    if (t.due_date < g.first) g.first = t.due_date;
+    groups.set(t.kind, g);
+  }
+  return [...groups.values()].sort((a, b) => b.late - a.late || a.first.localeCompare(b.first));
 }

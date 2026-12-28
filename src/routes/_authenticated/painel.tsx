@@ -1,3 +1,4 @@
+import { Produtividade } from "@/components/app/Produtividade";
 import { Disputes } from "@/components/app/Disputes";
 import { InvoiceReview } from "@/components/app/InvoiceReview";
 import { chipOptionsFn } from "@/lib/api/chips.functions";
@@ -396,6 +397,8 @@ function Painel() {
           onFinance={setGroup}
         />
       )}
+
+      {d?.is_admin && <Produtividade />}
 
       {/* 3. dois cartões como no modelo: situação dos chips e valores do mês */}
       {d && (

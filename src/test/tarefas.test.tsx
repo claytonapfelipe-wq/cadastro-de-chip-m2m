@@ -190,3 +190,30 @@ it("abre as pendências de uma pessoa pela tabela da equipe",async()=>{
  fireEvent.click(screen.getByText("Limpar seleção"));
  expect(screen.getByText("Outra tarefa")).toBeTruthy();
 });
+
+import { Produtividade } from "@/components/app/Produtividade";
+it("abre a fila do painel e permite atribuição sem expor lembretes privados", async () => {
+  mocks.myTasks.mockResolvedValue({
+    is_admin: true,
+    rows: [
+      tarefa({ title: "Conferir fornecedor", due_date: "2020-01-01", personal: false }),
+      tarefa({
+        id: "outra",
+        title: "Reposição",
+        kind: "estoque_baixo",
+        due_date: "2020-01-02",
+        personal: false,
+      }),
+      tarefa({ id: "privada", title: "Agenda pessoal", personal: true, due_date: "2020-01-01" }),
+    ],
+  });
+  montar(<Produtividade />);
+  fireEvent.click(screen.getByText("Gestão e produtividade da equipe"));
+  await screen.findByText("Conferir fornecedor");
+  expect(screen.queryByText("Agenda pessoal")).toBeNull();
+  fireEvent.click(screen.getByText("Cancelamento · 1"));
+  expect(screen.queryByText("Reposição")).toBeNull();
+  fireEvent.click(screen.getByText("Atribuir"));
+  await screen.findByText("Atribuir tarefa");
+  expect(screen.getByText("Confirmar atribuição")).toBeTruthy();
+});
