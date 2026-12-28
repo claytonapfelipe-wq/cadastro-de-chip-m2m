@@ -185,3 +185,34 @@ it("pagina as linhas livres e bloqueia o vínculo quando o titular mudou", async
   await screen.findByText("Linha indisponível");
   expect(api.qualityItemFn).toHaveBeenCalledWith({ data: { id: "item1", type: "chip" } });
 });
+
+it("prioriza clientes com linha ativa e combina pendência, vínculo e pesquisa", async () => {
+  const results = reviewRecords(
+    [ana, { ...second, name: "Zilda", numero: "10" }],
+    [
+      { ...line, client_id: "b" },
+      { ...line, id: "cancelada", status: "cancelado", client_id: "a" },
+    ],
+    [],
+  );
+  const clients = results.filter((r) => r.category === "cadastro");
+  expect(clients.map((r) => r.activeLines)).toEqual([1, 0]);
+  api.qualityFn.mockResolvedValue({ customers: 2, lines: 2, results, free: 0 });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QualityReview />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Revisar cadastros"));
+  fireEvent.click(await screen.findByText(/Clientes incompletos · 2/));
+  fireEvent.change(screen.getByRole("combobox", { name: /Campo a revisar/ }), {
+    target: { value: "numero" },
+  });
+  expect(screen.getAllByText("Editar cliente")).toHaveLength(1);
+  fireEvent.click(screen.getByLabelText("Somente com linha ativa"));
+  expect(screen.getByText("Nenhum alerta neste filtro.")).toBeTruthy();
+  fireEvent.click(screen.getByText("Limpar filtros"));
+  expect(screen.getAllByText("Editar cliente")).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText("Pesquisar alertas"), { target: { value: "Zilda" } });
+  expect(screen.getByText("1 linha ativa")).toBeTruthy();
+});

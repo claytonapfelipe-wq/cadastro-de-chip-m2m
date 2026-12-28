@@ -1,3 +1,4 @@
+import type { ReviewField } from "@/lib/quality";
 import { CompanyLookup } from "./CompanyLookup";
 import { customerIdentityFn } from "@/lib/api/customers.functions";
 import { saveFeedback } from "@/lib/save-feedback";
@@ -41,12 +42,14 @@ import {
 } from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
+  focusField,
   showAddress = false,
   allowLink = false,
   initial,
   onClose,
   onSaved,
 }: {
+  focusField?: ReviewField | undefined;
   showAddress?: boolean;
   allowLink?: boolean;
   initial: Customer | null;
@@ -264,7 +267,19 @@ export function CustomerForm({
         if (!o && !m.isPending) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"
+        onOpenAutoFocus={(e) => {
+          if (!focusField) return;
+          const id = (focusField in address ? "extra-" : "customer-") + focusField;
+          const input = (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("#" + id);
+          if (input) {
+            e.preventDefault();
+            input.focus();
+            input.scrollIntoView?.({ block: "center" });
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {created

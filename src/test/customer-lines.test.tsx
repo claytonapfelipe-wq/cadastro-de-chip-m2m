@@ -301,3 +301,18 @@ it("mantém cadastro manual quando o serviço limita consultas", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("abre a correção de endereço no campo solicitado pela revisão", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CustomerForm
+        showAddress
+        focusField="numero"
+        initial={null}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Número")));
+});

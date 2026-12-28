@@ -11,6 +11,20 @@ type Line = Pick<ChipRow, "id" | "msisdn" | "iccid" | "status" | "imei"> & {
   reseller_id: string | null;
   vehicle_plate: string | null;
 };
+export const fieldLabels = {
+  name: "nome",
+  document: "CPF/CNPJ",
+  phone: "telefone",
+  email: "e-mail",
+  cep: "CEP",
+  logradouro: "logradouro",
+  numero: "número",
+  bairro: "bairro",
+  cidade: "cidade",
+  uf: "UF",
+  pais: "país",
+} as const;
+export type ReviewField = keyof typeof fieldLabels;
 export const categories = {
   cadastro: "Clientes incompletos",
   mensalidade: "Sem mensalidade",
@@ -56,6 +70,8 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
   }
   const results: {
     category: Category;
+    missing?: ReviewField[];
+    activeLines?: number;
     reason: string;
     customers: Pick<Client, "id" | "name" | "document" | "active">[];
     lines: ReturnType<typeof describe>[];
@@ -92,31 +108,38 @@ export function reviewRecords(customers: Client[], lines: Line[], resellers: Per
       e = c.email.trim().toLowerCase();
     return n && e.includes("@") ? n + ":" + e : "";
   });
+  const activeLines = new Map<string, number>();
+  for (const l of lines)
+    if (l.status === "ativo" && l.client_id)
+      activeLines.set(l.client_id, (activeLines.get(l.client_id) ?? 0) + 1);
+  const incomplete: typeof results = [];
   for (const c of customers) {
     if (!c.active) continue;
-    const missing: string[] = [];
-    if (!c.name.trim()) missing.push("nome");
-    if (!validDocument(c.document)) missing.push("CPF/CNPJ");
-    if (!validPhone(c.phone)) missing.push("telefone");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) missing.push("e-mail");
-    if (!/^\d{8}$/.test(c.cep ?? "")) missing.push("CEP");
-    for (const [field, label] of [
-      ["logradouro", "logradouro"],
-      ["numero", "número"],
-      ["bairro", "bairro"],
-      ["cidade", "cidade"],
-      ["uf", "UF"],
-      ["pais", "país"],
-    ] as const)
-      if (!c[field]?.trim()) missing.push(label);
+    const missing: ReviewField[] = [];
+    if (!c.name.trim()) missing.push("name");
+    if (!validDocument(c.document)) missing.push("document");
+    if (!validPhone(c.phone)) missing.push("phone");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) missing.push("email");
+    if (!/^\d{8}$/.test(c.cep ?? "")) missing.push("cep");
+    for (const field of ["logradouro", "numero", "bairro", "cidade", "uf", "pais"] as const)
+      if (!c[field]?.trim()) missing.push(field);
     if (missing.length)
-      results.push({
+      incomplete.push({
         category: "cadastro",
-        reason: "Conferir " + missing.join(", "),
+        missing,
+        activeLines: activeLines.get(c.id) ?? 0,
+        reason: "Conferir " + missing.map((k) => fieldLabels[k]).join(", "),
         customers: [{ id: c.id, name: c.name, document: c.document, active: c.active }],
         lines: [],
       });
   }
+  results.push(
+    ...incomplete.sort(
+      (a, b) =>
+        (b.activeLines ?? 0) - (a.activeLines ?? 0) ||
+        a.customers[0]!.name.localeCompare(b.customers[0]!.name, "pt-BR"),
+    ),
+  );
   const current = lines.filter((l) => l.status !== "descartado");
   for (const category of ["imei", "placa"] as const) {
     for (const group of groups(current, (l) =>

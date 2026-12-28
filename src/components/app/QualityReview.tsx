@@ -1,3 +1,4 @@
+import { fieldLabels, type ReviewField } from "@/lib/quality";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -106,7 +107,9 @@ function Editor({
   close,
   refresh,
   mode,
+  focusField,
 }: {
+  focusField: ReviewField | undefined;
   mode: Mode;
   item: Item;
   close: () => void;
@@ -127,7 +130,15 @@ function Editor({
     enabled: item.type === "chip" && mode !== "link",
   });
   if (record.data?.type === "customer")
-    return <CustomerForm showAddress initial={record.data.row} onSaved={refresh} onClose={close} />;
+    return (
+      <CustomerForm
+        focusField={focusField}
+        showAddress
+        initial={record.data.row}
+        onSaved={refresh}
+        onClose={close}
+      />
+    );
   if (record.data?.type === "chip" && mode === "link") {
     const row = record.data.row;
     if (row.status !== "ativo" || row.client_id || row.reseller_id)
@@ -194,7 +205,9 @@ export function QualityReview() {
   const [filter, setFilter] = useState<Category | "all">("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(15);
-  const [item, setItem] = useState<(Item & { mode?: Mode }) | null>(null);
+  const [item, setItem] = useState<
+    (Item & { mode?: Mode; focusField?: ReviewField | undefined }) | null
+  >(null);
   const [free, setFree] = useState(false);
   const load = useServerFn(qualityFn);
   const qc = useQueryClient();
@@ -207,8 +220,10 @@ export function QualityReview() {
     refetchOnWindowFocus: false,
   });
   const rows = open && !report.isError ? (report.data?.results ?? []) : [];
+  const [field, setField] = useState<ReviewField | "">("");
+  const [linked, setLinked] = useState(false);
   const term = normalizeText(q);
-  const filtered = rows.filter(
+  const matches = rows.filter(
     (r) =>
       (filter === "all" || r.category === filter) &&
       (!term ||
@@ -221,6 +236,16 @@ export function QualityReview() {
           ),
         )),
   );
+  const filtered =
+    filter === "cadastro"
+      ? matches.filter((r) => (!field || r.missing?.includes(field)) && (!linked || r.activeLines))
+      : matches;
+  function resetFilters() {
+    setField("");
+    setLinked(false);
+    setLimit(15);
+    setQ("");
+  }
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -270,6 +295,7 @@ export function QualityReview() {
                       aria-pressed={!free && key === filter}
                       onClick={() => {
                         setFree(false);
+                        if (key !== filter) resetFilters();
                         setFilter(key);
                         setLimit(15);
                       }}
@@ -284,6 +310,7 @@ export function QualityReview() {
                     aria-pressed={free}
                     variant={free ? "default" : "outline"}
                     onClick={() => {
+                      resetFilters();
                       setFree(true);
                       setQ("");
                     }}
@@ -304,6 +331,47 @@ export function QualityReview() {
                         setLimit(15);
                       }}
                     />
+                    {filter === "cadastro" && (
+                      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted/50 p-3 text-sm">
+                        <label className="flex flex-wrap items-center gap-2">
+                          Campo a revisar
+                          <select
+                            className="rounded-md border bg-background p-2"
+                            value={field}
+                            onChange={(e) => {
+                              setField(e.target.value as ReviewField | "");
+                              setLimit(15);
+                            }}
+                          >
+                            <option value="">Todos os campos</option>
+                            {(Object.keys(fieldLabels) as ReviewField[]).map((k) => {
+                              const n = matches.filter(
+                                (r) => (!linked || r.activeLines) && r.missing?.includes(k),
+                              ).length;
+                              return (
+                                <option key={k} value={k}>
+                                  {fieldLabels[k]} · {n}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={linked}
+                            onChange={(e) => {
+                              setLinked(e.target.checked);
+                              setLimit(15);
+                            }}
+                          />
+                          Somente com linha ativa
+                        </label>
+                        <Button variant="outline" size="sm" onClick={resetFilters}>
+                          Limpar filtros
+                        </Button>
+                      </div>
+                    )}
                     <p role="status" className="text-xs text-muted-foreground">
                       {plural(filtered.length, "alerta")} neste filtro
                     </p>
@@ -319,6 +387,13 @@ export function QualityReview() {
                       >
                         <h3 className="font-semibold">{categories[r.category]}</h3>
                         <p className="text-xs text-muted-foreground">{r.reason}</p>
+                        {!!r.activeLines && (
+                          <p className="text-xs font-semibold text-primary">
+                            {r.activeLines === 1
+                              ? "1 linha ativa"
+                              : r.activeLines + " linhas ativas"}
+                          </p>
+                        )}
                         {r.customers.map((c) => (
                           <div
                             key={c.id}
@@ -330,7 +405,13 @@ export function QualityReview() {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => setItem({ type: "customer", id: c.id })}
+                              onClick={() =>
+                                setItem({
+                                  type: "customer",
+                                  id: c.id,
+                                  focusField: field || r.missing?.[0],
+                                })
+                              }
                             >
                               Editar cliente
                             </Button>
@@ -406,6 +487,7 @@ export function QualityReview() {
             {item && (
               <Editor
                 item={{ type: item.type, id: item.id }}
+                focusField={item.focusField}
                 mode={item.mode}
                 close={() => setItem(null)}
                 refresh={() => atualizarIndicadoresDeChips(qc)}
