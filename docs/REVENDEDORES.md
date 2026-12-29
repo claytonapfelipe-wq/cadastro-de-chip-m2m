@@ -70,3 +70,9 @@ Margem das linhas considera apenas o repasse dos chips faturáveis menos seus cu
 - Busca dos vinculados por linha, ICCID, IMEI, placa e modelo. O ICCID abre o histórico. Os atalhos para cancelamentos e reativações passam o ICCID para a busca da tela responsável.
 - Transferência direta de linha ativa entre revendedores, com validação de vínculo, revisão e preço atual do destino. Repasse zero recebe aviso e pode ser confirmado. O contrato do destino determina o próximo fechamento.
 - Vínculo em lote disponível para linhas ativas e novas aguardando ativação. Desvincular mantém a situação da linha. Cancelamentos e reativações em andamento impedem o desvínculo na ficha.
+
+## Movimentação de veículos
+
+A ficha compara o saldo com a quantidade faturada no mês anterior. Sem fatura anterior, usa o saldo inicial calculado. Divergências na abertura são sinalizadas para conferência. O campo de quantidade aceita de 1 a 10.000 veículos por operação.
+
+A confirmação compara o saldo revisado com o saldo atual sob bloqueio do revendedor. Movimentações que afetariam meses faturados ou deixariam um saldo mensal futuro negativo são recusadas. Em meses posteriores ainda abertos, contagens automáticas existentes são ajustadas apenas no componente de veículos com os preços já salvos. Contagens manuais sem dados de cálculo exigem revisão. O histórico exibe os 100 registros mais recentes com data e hora de São Paulo.

@@ -6,7 +6,7 @@ import {
   resellerLineSchema,
   resellerDashboardSchema,
   resellerDetailSchema,
-  movementSchema,
+  confirmedMovementSchema,
   setChipsSchema,
   transferLineSchema,
   saveChargesSchema,
@@ -46,16 +46,17 @@ export async function resellerDetail(c: DB, u: string, raw: z.input<typeof detai
   return resellerDetailSchema.parse(r.data);
 }
 
-export async function addResellerMovement(c: DB, u: string, raw: z.input<typeof movementSchema>) {
+export async function addResellerMovement(c: DB, u: string, raw: z.input<typeof confirmedMovementSchema>) {
   await requireActiveUser(c, u);
-  const d = movementSchema.parse(raw);
+  const d = confirmedMovementSchema.parse(raw);
   const r = await c.rpc(
-    "add_reseller_movement" as never,
+    "confirm_reseller_movement" as never,
     {
       p_reseller: d.reseller,
       p_competence: d.competence,
       p_kind: d.kind,
       p_quantity: d.quantity,
+      p_expected: d.expected,
       p_reason: d.reason,
       p_notes: d.notes,
     } as never,

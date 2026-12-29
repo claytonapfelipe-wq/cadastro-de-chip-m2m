@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "./pin-middleware";
 import { safeOperation } from "./customers.functions";
 import {
-  movementSchema,
+  confirmedMovementSchema,
   setChipsSchema,
   transferLineSchema,
   saveChargesSchema,
@@ -36,7 +36,7 @@ export const resellerDetailFn = createServerFn({ method: "GET" })
 
 export const addResellerMovementFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: z.input<typeof movementSchema>) => i)
+  .inputValidator((i: z.input<typeof confirmedMovementSchema>) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>
       (await import("./reseller-operations.server")).addResellerMovement(

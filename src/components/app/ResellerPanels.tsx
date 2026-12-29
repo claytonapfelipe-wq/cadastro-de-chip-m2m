@@ -1,3 +1,5 @@
+import { fleetComparison } from "@/lib/reseller-contracts";
+import { formatDateTimeBR } from "@/lib/datetime";
 import { Link } from "@tanstack/react-router";
 import { resellersFn } from "@/lib/api/resellers.functions";
 import { transferLineFn } from "@/lib/api/reseller-operations.functions";
@@ -78,6 +80,7 @@ export function ResellerPanels({
   });
 
   const d = q.data;
+  const fleet = d && fleetComparison(d.vehicles,d.entered_month,d.left_month,d.previous_invoiced);
 
   return (
     <div className="space-y-4 border-t pt-4">
@@ -109,7 +112,7 @@ export function ResellerPanels({
       ) : d ? (
         <>
           {(section==="Resumo e fechamento"||section==="Veículos") && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <MiniStat label="Veículos ativos" value={String(d.vehicles)} hint={`base ${d.base_vehicles}`} />
+            <MiniStat label="Saldo do mês" value={String(d.vehicles)} hint={`base ${d.base_vehicles}`} />
             <MiniStat
               label="Entraram no mês"
               value={`+${d.entered_month}`}
@@ -122,9 +125,17 @@ export function ResellerPanels({
               hint="veículos"
               tone="negativo"
             />
-            <MiniStat label="Saldo anterior" value={String(d.vehicles-d.entered_month+d.left_month)} hint="veículos" />
+            <MiniStat label="Saldo inicial" value={String(fleet?.opening)} hint="antes dos lançamentos" />
           </div>}
 
+          {fleet && (section==="Resumo e fechamento"||section==="Veículos") && (
+            <div className="rounded-lg border p-3 text-sm">
+              <strong>{d.previous_invoiced===null?"Mês anterior · saldo calculado":"Mês anterior · quantidade faturada"} {fleet.previous}</strong>
+              <span> · Variação {fleet.change>0?"+":""}{fleet.change} · Previsão contratual dos veículos em {competence} {formatBRL(d.vehicles_cents)} {d.minimum_applied?"(mínimo aplicado)":""}</span>
+              {fleet.mismatch&&<p role="alert" className="font-medium text-destructive">O saldo inicial difere da fatura anterior. Confira a base contratada antes de fechar.</p>}
+              {d.invoiced_vehicles!==null&&<p>Quantidade registrada na fatura deste mês · {d.invoiced_vehicles}</p>}
+            </div>
+          )}
           {(section==="Resumo e fechamento"||section==="Chips") && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <MiniStat label="Chips do revendedor" value={String(d.chips.total)} hint="vinculados" />
             <MiniStat label="Chips ativos" value={String(d.chips.ativos)} hint="em operação" />
@@ -165,7 +176,7 @@ export function ResellerPanels({
 
           <FecharContagem key={competence} resellerId={resellerId} competence={competence} onDone={onChanged} /></>}
 
-          {section==="Veículos" && <MovementPanel key={competence}
+          {section==="Veículos" && <MovementPanel key={resellerId+competence} lockedThrough={d.locked_through}
             resellerId={resellerId}
             competence={competence}
             vehicles={d.vehicles}
@@ -211,11 +222,13 @@ function MovementPanel({
   resellerId,
   competence,
   vehicles,
+  lockedThrough,
   onChanged,
 }: {
   resellerId: string;
   competence: string;
   vehicles: number;
+  lockedThrough: string | null;
   onChanged: () => void;
 }) {
   const qc = useQueryClient();
@@ -226,6 +239,10 @@ function MovementPanel({
   const [reason, setReason] = useState("");
   const [erro, setErro] = useState("");
 
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const valid =
+    Number.isInteger(qty) && qty > 0 && qty <= 10000 && (kind === "entrada" || qty <= vehicles);
+  const after = vehicles + (kind === "entrada" ? qty : -qty);
   const hist = useQuery({
     queryKey: ["reseller-movements", resellerId, competence],
     queryFn: () => historico({ data: { reseller: resellerId, competence } }),
@@ -239,13 +256,22 @@ function MovementPanel({
           competence,
           kind,
           quantity: qty,
+          expected: confirmed ?? vehicles,
           reason,
           notes: "",
         },
       }),
     onSuccess: () => {
       saveFeedback.success("Movimentação registrada.");
+      setConfirmed(null);
       setQty(0);
+      for (const key of [
+        "reseller-review",
+        "resellers",
+        "reseller-dashboard",
+        "reseller-finance-summary",
+      ])
+        void qc.invalidateQueries({ queryKey: [key] });
       setReason("");
       setErro("");
       void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
@@ -253,6 +279,8 @@ function MovementPanel({
       onChanged();
     },
     onError: (e) => {
+      setConfirmed(null);
+      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
       saveFeedback.error(e);
       setErro(e.message);
     },
@@ -274,93 +302,161 @@ function MovementPanel({
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="flex gap-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={kind === "entrada" ? "default" : "outline"}
-            onClick={() => setKind("entrada")}
-          >
-            <ArrowUpRight className="mr-1 size-4" />
-            Entrada
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={kind === "saida" ? "default" : "outline"}
-            onClick={() => setKind("saida")}
-          >
-            <ArrowDownRight className="mr-1 size-4" />
-            Saída
-          </Button>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="mv-qty" className="text-xs">
-            Quantidade
-          </Label>
-          <Input
-            id="mv-qty"
-            type="number"
-            min={1}
-            value={qty || ""}
-            className="h-9 w-28"
-            placeholder="ex.: 20"
-            onChange={(e) => setQty(Math.max(0, Math.trunc(Number(e.target.value))))}
-          />
-        </div>
-        <div className="min-w-40 flex-1 space-y-1">
-          <Label htmlFor="mv-reason" className="text-xs">
-            Motivo (opcional)
-          </Label>
-          <Input
-            id="mv-reason"
-            value={reason}
-            maxLength={160}
-            className="h-9"
-            placeholder={kind === "entrada" ? "Novos clientes" : "Cancelamentos"}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </div>
-        <Button
-          size="sm"
-          disabled={m.isPending || qty < 1}
-          onClick={() => {
-            setErro("");
-            m.mutate();
-          }}
-        >
-          {m.isPending ? "Lançando…" : kind === "entrada" ? "Adicionar" : "Retirar"}
-        </Button>
-      </div>
-
+      {lockedThrough ? (
+        <p className="rounded-md bg-muted p-3 text-sm">
+          Movimentações em modo de consulta. Há fatura até {lockedThrough}. Selecione uma
+          competência posterior para lançar alterações.
+        </p>
+      ) : (
+        <>
+          <fieldset disabled={m.isPending} className="flex flex-wrap items-end gap-2">
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={kind === "entrada" ? "default" : "outline"}
+                onClick={() => {
+                  setKind("entrada");
+                  setConfirmed(null);
+                }}
+              >
+                <ArrowUpRight className="mr-1 size-4" />
+                Entrada
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={kind === "saida" ? "default" : "outline"}
+                onClick={() => {
+                  setKind("saida");
+                  setConfirmed(null);
+                }}
+              >
+                <ArrowDownRight className="mr-1 size-4" />
+                Saída
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="mv-qty" className="text-xs">
+                Quantidade
+              </Label>
+              <Input
+                id="mv-qty"
+                type="number"
+                min={1}
+                value={qty || ""}
+                className="h-9 w-28"
+                placeholder="ex.: 20"
+                onChange={(e) => {
+                  setConfirmed(null);
+                  setQty(Number(e.target.value));
+                }}
+              />
+            </div>
+            <div className="min-w-40 flex-1 space-y-1">
+              <Label htmlFor="mv-reason" className="text-xs">
+                Motivo (opcional)
+              </Label>
+              <Input
+                id="mv-reason"
+                value={reason}
+                maxLength={160}
+                className="h-9"
+                placeholder={kind === "entrada" ? "Novos clientes" : "Cancelamentos"}
+                onChange={(e) => {
+                  setConfirmed(null);
+                  setReason(e.target.value);
+                }}
+              />
+            </div>
+          </fieldset>
+          {qty !== 0 && !valid && (
+            <p role="alert" className="text-sm text-destructive">
+              {kind === "saida" && qty > vehicles
+                ? "A saída excede o saldo disponível."
+                : "Informe uma quantidade inteira entre 1 e 10.000."}
+            </p>
+          )}
+          {valid && (
+            <div className="flex flex-wrap items-center gap-3 rounded-md bg-muted p-3 text-sm">
+              <span>
+                {competence} · {kind === "entrada" ? "Entrada" : "Saída"} de {qty} · Saldo{" "}
+                <strong>
+                  {vehicles} → {after}
+                </strong>
+              </span>
+              {confirmed !== null && confirmed !== vehicles && (
+                <span role="alert">Saldo alterado. Revise novamente.</span>
+              )}
+              {confirmed === vehicles ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={m.isPending}
+                    onClick={() => setConfirmed(null)}
+                  >
+                    Voltar
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={m.isPending}
+                    onClick={() => {
+                      setErro("");
+                      m.mutate();
+                    }}
+                  >
+                    {m.isPending
+                      ? "Registrando…"
+                      : kind === "entrada"
+                        ? "Confirmar entrada"
+                        : "Confirmar saída"}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" onClick={() => setConfirmed(vehicles)}>
+                  Revisar lançamento
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <h4 className="text-sm font-semibold">Histórico de {competence}</h4>
+      {hist.isPending && <p>Consultando lançamentos…</p>}
+      {hist.data?.length === 0 && <p className="text-sm">Nenhum lançamento nesta competência.</p>}
+      {hist.data?.length === 100 && (
+        <p className="text-xs">Exibindo os 100 lançamentos mais recentes.</p>
+      )}
       {hist.isError && <p role="alert">Falha ao consultar as movimentações.</p>}
-      {(hist.data?.filter(mv=>mv.competence===competence).length ?? 0) > 0 && (
+      {(hist.data?.filter((mv) => mv.competence === competence).length ?? 0) > 0 && (
         <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Competência</TableHead>
+                <TableHead>Registrado em</TableHead>
                 <TableHead>Movimento</TableHead>
                 <TableHead>Motivo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(hist.data ?? []).filter(mv=>mv.competence===competence).map((mv) => (
-                <TableRow key={mv.id}>
-                  <TableCell className="text-xs">{mv.competence}</TableCell>
-                  <TableCell className="text-xs">
-                    {mv.kind === "entrada" ? (
-                      <span className="text-emerald-600">+{mv.quantity}</span>
-                    ) : (
-                      <span className="text-destructive">-{mv.quantity}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {mv.reason ?? "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {(hist.data ?? [])
+                .filter((mv) => mv.competence === competence)
+                .map((mv) => (
+                  <TableRow key={mv.id}>
+                    <TableCell className="text-xs">{formatDateTimeBR(mv.created_at)}</TableCell>
+                    <TableCell className="text-xs">
+                      {mv.kind === "entrada" ? (
+                        <span className="text-emerald-600">+{mv.quantity}</span>
+                      ) : (
+                        <span className="text-destructive">-{mv.quantity}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {mv.reason ?? "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
             </TableBody>
           </Table>
         </div>

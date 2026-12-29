@@ -196,6 +196,9 @@ export const resellerChipSummary = z.object({
 export type ResellerChipSummary = z.infer<typeof resellerChipSummary>;
 
 export const resellerDetailSchema = z.object({
+  previous_invoiced: z.number().nullable(),
+  locked_through: z.string().nullable(),
+  invoiced_vehicles: z.number().nullable(),
   id: z.string().uuid(),
   name: z.string(),
   legal_name: z.string().nullable(),
@@ -438,4 +441,14 @@ export function matchesLine(c:FreeChip & Partial<z.infer<typeof resellerLineSche
   const term=clean(text);
   return !text.trim() || !!term && [c.msisdn,c.iccid,c.imei,c.vehicle_plate,c.vehicle_model]
     .some(v=>v && clean(v).includes(term));
+}
+
+export const confirmedMovementSchema = movementSchema.extend({
+  expected: z.number().int().nonnegative(),
+});
+
+export function fleetComparison(current: number, entered: number, left: number, priorInvoice: number | null) {
+  const opening = current - entered + left;
+  const previous = priorInvoice ?? opening;
+  return {opening, previous, change: current - previous, mismatch: opening !== previous};
 }
