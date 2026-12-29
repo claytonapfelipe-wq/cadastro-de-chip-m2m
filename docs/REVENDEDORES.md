@@ -82,3 +82,11 @@ A confirmação compara o saldo revisado com o saldo atual sob bloqueio do reven
 A aba Serviços reúne recorrentes, avulsos, parcelamentos e ordens de serviço. Histórico e pagamentos mantém consultas e baixas. Apenas os recorrentes compõem a fatura mensal. Ao salvar o contrato, o subtotal de serviços é atualizado nas contagens automáticas sem fatura.
 
 A conferência compara revendedor, competência, descrição normalizada e valor total. Carnês usam o mês do primeiro vencimento e o total do pedido. Para distinguir serviços do mesmo valor, informe placa ou OS na descrição. Textos ou valores diferentes podem escapar da comparação. Faturas antigas sem itens arquivados não permitem a mesma conferência.
+
+## Auditoria do fechamento em lote
+
+Na simulação de dezembro de 2026, repetir o fechamento preservava as faturas, mas as contava novamente como novas. Erros de validação apareciam como pagamentos. O lote agora compara o valor revisado para cada revendedor, soma apenas as novas emissões e lista separadamente faturas preservadas e pendências de validação. Uma previsão desatualizada reverte o lote. Uma pendência de validação individual permite concluir os demais fechamentos. A baixa integral exige confirmação também na lista geral.
+
+Na conferência da base havia 14 revendedores ativos. A fatura de R$ 2.747,60 e a previsão de R$ 2.750,00 para os demais somavam R$ 5.497,60. Treze contratos com zero veículos tinham mínimo positivo. Conferir os mínimos antes de emitir. Não houve mudança de contrato. A fatura original anterior ao arquivo continua sem garantia de reconstrução dos detalhes históricos.
+
+Para repetir as verificações transacionais, executar separadamente os testes SQL reseller_archive, reseller_batch, reseller_fee_events, reseller_movements, reseller_services e reseller_transfer em ambiente de teste com os dados necessários. Todos terminam com rollback. A validação dos PDFs cobre geração e paginação. A revisão visual em celular e computador continua pendente.

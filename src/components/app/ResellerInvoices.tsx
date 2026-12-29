@@ -1,3 +1,5 @@
+import { resellerFinanceSummaryFn } from "@/lib/api/reseller-finance.functions";
+import { invoiceBalances } from "@/lib/reseller-contracts";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -52,15 +54,31 @@ export function InvoiceCyclePanel({ competence }: { competence: string }) {
   });
 
   const fase = cyclePhase(competence);
+  const finance=useServerFn(resellerFinanceSummaryFn);
+  const summary=useQuery({
+    queryKey:["reseller-finance-summary",competence],
+    queryFn:()=>finance({data:{competence}}),
+    refetchInterval:30000,
+  });
+  const candidates=summary.data?.rows.filter(row=>row.active && row.source==="estimate")??[];
+  const [draft,setDraft]=useState<typeof candidates|null>(null);
+  const [pending,setPending]=useState<{name:string;reason:string}[]>([]);
 
   const m = useMutation({
-    mutationFn: () => fechar({ data: { competence } }),
+    mutationFn: () => fechar({ data: { competence, expected:Object.fromEntries((draft??[]).map(r=>[r.id,r.forecast])) } }),
+    onSettled:()=>{
+      setDraft(null);
+      void qc.invalidateQueries({queryKey:["reseller-review"]});
+      void qc.invalidateQueries({queryKey:["reseller-detail"]});
+      void qc.invalidateQueries({queryKey:["reseller-finance-summary"]});
+    },
     onSuccess: (r) => {
       setErro("");
+      setPending(r.pending);
       setAviso(
         `${plural(r.generated, "fatura gerada", "faturas geradas")} para ${competence}. ` +
           `Vencimento em ${formatarData(r.due_date)}. Total ${formatBRL(r.total_cents)}.` +
-          (r.skipped_paid > 0 ? ` ${r.skipped_paid} já estavam pagas e foram preservadas.` : ""),
+          ` Faturas existentes preservadas · ${r.preserved}.`,
       );
       void qc.invalidateQueries({ queryKey: ["invoice-list", competence] });
       void qc.invalidateQueries({ queryKey: ["reseller-invoices"] });
@@ -111,15 +129,24 @@ export function InvoiceCyclePanel({ competence }: { competence: string }) {
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>
-          <Lock className="mr-1 size-4" />
-          {m.isPending ? "Gerando faturas…" : "Gerar faturas da competência"}
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Congela os valores de todos os revendedores ativos. Faturas já pagas não são refeitas.
-        </p>
-      </div>
+      {pending.length>0&&<Alert variant="destructive"><AlertDescription>
+        <strong>Fechamentos pendentes de revisão</strong>
+        {pending.map((item,i)=><p key={i}>{item.name} · {item.reason}</p>)}
+      </AlertDescription></Alert>}
+      {draft ? <div className="space-y-3 rounded-lg border bg-card p-3 text-sm">
+        <strong>Revisar {plural(draft.length,"fatura")} de {competence} · {formatBRL(draft.reduce((sum,r)=>sum+r.forecast,0))}</strong>
+        <p>Confira os mínimos contratuais. Revendedores sem veículos podem ter valores a pagar.</p>
+        <ul className="max-h-60 divide-y overflow-auto">{draft.map(r=><li key={r.id} className="flex justify-between gap-2 py-2">
+          <span>{r.nome}</span><span className="tabular-nums">{formatBRL(r.forecast)}</span>
+        </li>)}</ul>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setDraft(null)}>Voltar</Button>
+          <Button size="sm" disabled={m.isPending} onClick={()=>m.mutate()}><Lock className="mr-1 size-4"/>Confirmar emissão interna</Button>
+        </div>
+      </div>:<Button size="sm" disabled={!summary.isSuccess||!candidates.length||m.isPending}
+         onClick={()=>{setDraft(candidates);setErro("");setAviso("");setPending([])}}>
+        {summary.isError?"Previsão indisponível":summary.isPending?"Conferindo…":candidates.length?"Revisar faturas antes de emitir":"Nenhuma fatura nova para emitir"}
+      </Button>}
     </section>
   );
 }
@@ -153,10 +180,8 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
     onError: (e) => setErro(e.message),
   });
 
-  const total = (q.data ?? []).reduce((s, i) => s + i.total_cents, 0);
-  const aberto = (q.data ?? [])
-    .filter((i) => i.status === "aberta")
-    .reduce((s, i) => s + i.total_cents, 0);
+  const {total,aberto}=invoiceBalances(q.data??[]);
+  const [confirmPayment,setConfirmPayment]=useState<string|null>(null);
 
   return (
     <section className="space-y-3 rounded-md border p-4">
@@ -189,7 +214,7 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
         </p>
       ) : (q.data?.length ?? 0) === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nenhuma fatura gerada para esta competência. Use o botão acima para gerar.
+          Nenhuma fatura registrada nesta competência.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
@@ -215,15 +240,15 @@ export function InvoiceListPanel({ competence }: { competence: string }) {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {i.status === "aberta" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={m.isPending}
-                        onClick={() => m.mutate(i.id)}
-                      >
-                        <CheckCircle2 className="mr-1 size-4" />
-                        Marcar paga
+                    {i.status === "aberta" && (confirmPayment===i.id ?
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setConfirmPayment(null)}>Voltar</Button>
+                        <Button size="sm" disabled={m.isPending} onClick={()=>{setConfirmPayment(null);m.mutate(i.id)}}>
+                          Confirmar recebimento de {formatBRL(i.total_cents)}
+                        </Button>
+                      </div>
+                      : <Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setConfirmPayment(i.id)}>
+                        <CheckCircle2 className="mr-1 size-4" />Marcar paga
                       </Button>
                     )}
                   </TableCell>

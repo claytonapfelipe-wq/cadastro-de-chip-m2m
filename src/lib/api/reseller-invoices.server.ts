@@ -43,7 +43,8 @@ export async function generateInvoice(c: DB, u: string, raw: z.input<typeof gene
 export async function closeCompetence(c: DB, u: string, raw: z.input<typeof closeCompetenceSchema>) {
   await requireActiveUser(c, u);
   const d = closeCompetenceSchema.parse(raw);
-  const r = await c.rpc("close_reseller_competence" as never, {
+  const r = await c.rpc("confirm_reseller_batch" as never, {
+    p_expected: d.expected,
     p_competence: d.competence,
   } as never);
   if (r.error) fail(r.error);
@@ -51,6 +52,8 @@ export async function closeCompetence(c: DB, u: string, raw: z.input<typeof clos
     competence: string;
     generated: number;
     skipped_paid: number;
+    preserved: number;
+    pending: { name:string; reason:string }[];
     total_cents: number;
     due_date: string;
   };

@@ -339,7 +339,7 @@ export const generateInvoiceSchema = z
   .strict();
 
 export const closeCompetenceSchema = z
-  .object({ competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Competência inválida.") })
+  .object({ expected:z.record(z.string().uuid(),z.number().int().nonnegative()), competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Competência inválida.") })
   .strict();
 
 export const markPaidSchema = z
@@ -451,4 +451,14 @@ export function fleetComparison(current: number, entered: number, left: number, 
   const opening = current - entered + left;
   const previous = priorInvoice ?? opening;
   return {opening, previous, change: current - previous, mismatch: opening !== previous};
+}
+
+export function invoiceBalances(invoices: Pick<InvoiceRow,"status"|"total_cents"|"paid_cents">[]) {
+  let total=0, aberto=0;
+  for(const i of invoices) {
+    if (i.status==="cancelada") continue;
+    total+=i.total_cents;
+    if (i.status==="aberta") aberto+=Math.max(0,i.total_cents-(i.paid_cents??0));
+  }
+  return {total,aberto};
 }

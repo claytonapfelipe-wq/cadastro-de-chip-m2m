@@ -51,3 +51,21 @@ it("exige nova consulta ao fechar uma prévia e identifica a origem", async () =
   expect(reportOrigin({ ...report, origem: "fechado", vencimento: "2026-12-25" }))
     .toBe("Fechamento arquivado · Vencimento 25/12/2026");
 });
+
+it("gera resumo e PDF detalhado de uma revenda com 134 linhas", async()=>{
+  const {gerarResumoPdf,gerarRelatorioPdf}=await import("@/lib/reseller-report");
+  const {PDFDocument}=await import("pdf-lib");
+  const sample={...report,linhas:Array.from({length:134},()=>report.linhas[0]!),origem:"fechado" as const,vencimento:"2026-12-25"};
+  for(const make of [gerarResumoPdf,gerarRelatorioPdf]){
+    const blob=await make(sample);
+    const bytes=await new Promise<ArrayBuffer>((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result as ArrayBuffer);
+      reader.onerror=reject;
+      reader.readAsArrayBuffer(blob);
+    });
+    const doc=await PDFDocument.load(new Uint8Array(bytes));
+    if(make===gerarResumoPdf) expect(doc.getPageCount()).toBe(1);
+    else expect(doc.getPageCount()).toBeGreaterThan(1);
+  }
+});
