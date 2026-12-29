@@ -44,7 +44,7 @@ const line = {
   sale_cents: null,
   fee: null,
 };
-function show(group: "mensalidades" | "uso" | "custo") {
+function show(group: "mensalidades" | "uso" | "custo" | "vinculadasSemImei") {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <FinancialLines group={group} onClose={vi.fn()} />
@@ -86,4 +86,13 @@ it("prioriza o campo de custo quando ambos os valores estão ausentes", async ()
   show("mensalidades");
   fireEvent.click(await screen.findByText("Editar valores"));
   await screen.findByText("cost");
+});
+it("localiza placa formatada e abre a correção de IMEI",async()=>{
+  load.mockResolvedValue({rows:[{...line,imei:null,vehicle_plate:"ABC1D23"}],total:1});
+  show("vinculadasSemImei");
+  fireEvent.change(screen.getByLabelText("Localizar linha"),{target:{value:"abc-1d23"}});
+  await waitFor(()=>expect(load).toHaveBeenCalledWith({data:{group:"vinculadasSemImei",page:0,q:"ABC1D23"}}));
+  await screen.findByText(/Placa ABC1D23/);
+  fireEvent.click(screen.getByText("Informar IMEI"));
+  await screen.findByText("imei");
 });

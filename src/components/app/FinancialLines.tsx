@@ -5,7 +5,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { financialLinesFn } from "@/lib/api/dashboard-indicadores.functions";
 import { chipOptionsFn } from "@/lib/api/chips.functions";
-import { financialTitles, pageSize, type FinancialFilter } from "@/lib/financial-lines";
+import {
+  financialSearch,
+  financialTitles,
+  pageSize,
+  type FinancialFilter,
+} from "@/lib/financial-lines";
 import { CHIP_LABELS, type ChipRow } from "@/lib/chip-rules";
 import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import { formatMoney } from "@/lib/money";
@@ -55,6 +60,7 @@ export function FinancialLines({
     if (total !== undefined && page > 0 && page * pageSize >= total)
       setPage(Math.max(0, Math.ceil(total / pageSize) - 1));
   }, [page, total]);
+  const identify = group === "vinculadasSemImei" || group === "livresSemImei";
   const sale = !!lineId || group === "venda" || group === "mensalidades" || group === "clientes";
   return (
     <Dialog
@@ -74,12 +80,11 @@ export function FinancialLines({
         {!lineId && (
           <Input
             aria-label="Localizar linha"
-            inputMode="numeric"
-            placeholder="Número, ICCID ou IMEI"
+            placeholder="Número, ICCID, IMEI ou placa"
             value={q}
             onChange={(e) => {
               setPage(0);
-              setQ(e.target.value.replace(/\D/g, "").slice(0, 32));
+              setQ(financialSearch(e.target.value));
             }}
           />
         )}
@@ -104,7 +109,11 @@ export function FinancialLines({
         {lines.data?.rows.map((l) => {
           const used = l.status === "ativo" && !!(l.client_id || l.reseller_id);
           const balance =
-            used && l.cost_cents !== null && l.sale_cents !== null && l.sale_cents > 0
+            used &&
+            !l.reseller_id &&
+            l.cost_cents !== null &&
+            l.sale_cents !== null &&
+            l.sale_cents > 0
               ? l.sale_cents - l.cost_cents
               : null;
           return (
@@ -115,6 +124,10 @@ export function FinancialLines({
                   <p className="text-xs text-muted-foreground">
                     ICCID {l.iccid} · {l.carrier_name} · {l.supplier_name}
                   </p>
+                  <p className="text-xs break-all">
+                    IMEI {l.imei || "não informado"}{" "}
+                    {l.vehicle_plate && " · Placa " + l.vehicle_plate} {l.vehicle_model}
+                  </p>
                 </div>
                 {l.status !== "descartado" ? (
                   <Button
@@ -123,7 +136,7 @@ export function FinancialLines({
                     disabled={!options.data}
                     onClick={() => setEditing(l)}
                   >
-                    Editar valores
+                    {identify ? "Informar IMEI" : "Editar valores"}
                   </Button>
                 ) : (
                   <span>Somente consulta</span>
@@ -156,17 +169,21 @@ export function FinancialLines({
                 <span>
                   Custo <b>{l.cost_cents === null ? "Pendente" : formatMoney(l.cost_cents)}</b>
                 </span>
-                <span>
-                  Venda{" "}
-                  <b>
-                    {used && !l.sale_cents
-                      ? "Pendente"
-                      : l.sale_cents === null
-                        ? "—"
-                        : formatMoney(l.sale_cents)}
-                  </b>
-                </span>
-                {used && (
+                {l.reseller_id ? (
+                  <span>Repasse no contrato do revendedor</span>
+                ) : (
+                  <span>
+                    Venda{" "}
+                    <b>
+                      {used && !l.sale_cents
+                        ? "Pendente"
+                        : l.sale_cents === null
+                          ? "—"
+                          : formatMoney(l.sale_cents)}
+                    </b>
+                  </span>
+                )}
+                {used && !l.reseller_id && (
                   <span>
                     Saldo{" "}
                     <b className={balance !== null && balance < 0 ? "text-destructive" : ""}>
@@ -193,7 +210,7 @@ export function FinancialLines({
             <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>
               Anterior
             </Button>
-            Página {page + 1}
+            Página {page + 1} de {Math.max(1, Math.ceil((total ?? 0) / pageSize))}
             <Button
               variant="outline"
               disabled={(page + 1) * pageSize >= (total ?? 0)}
@@ -207,7 +224,9 @@ export function FinancialLines({
           <ChipFormDialog
             initial={editing}
             options={options.data}
-            focusPrice={editing.cost_cents === null ? "cost" : sale ? "sale" : "cost"}
+            focusPrice={
+              identify ? "imei" : editing.cost_cents === null ? "cost" : sale ? "sale" : "cost"
+            }
             onClose={() => setEditing(null)}
             onSaved={refresh}
           />

@@ -2,7 +2,7 @@ import {projected,type PlanRow} from "../service-plan";
 import { analyzeMargins, type ActiveLine } from "@/lib/margins";
 import { addMonths, addDays, format, parseISO } from "date-fns";
 import { requireActiveAdmin } from "./core.server";
-import { financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
+import { pendingGroups, financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
 import { chipRowSchema, todayBR, ALERT_DAYS } from "@/lib/chip-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -147,44 +147,9 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
 export async function financialLines(db: DB, userId: string, input: FinancialFilter) {
   await requireActiveAdmin(db, userId);
   const { group, page, q } = financialFilter.parse(input);
-  let query = db
-    .from("chips")
-    .select("*,carriers(name),suppliers(company_name),resellers(name)", { count: "exact" });
-  // Mesmos recortes de dashboard_geral e da previsão de clientes.
-  switch (group) {
-    case "estoque":
-      query = query.in("status", ["ativo", "aguardando_ativacao"]);
-      break;
-    case "ociosas":
-    case "livres":
-      if (group === "ociosas") query = query.gt("cost_cents", 0);
-      query = query.eq("status", "ativo").is("client_id", null).is("reseller_id", null);
-      break;
-    case "uso":
-    case "venda":
-      query = query.eq("status", "ativo").or("client_id.not.is.null,reseller_id.not.is.null");
-      if (group === "venda") query = query.or("sale_cents.is.null,sale_cents.eq.0");
-      break;
-    case "clientes":
-    case "mensalidades":
-      query = query.eq("status", "ativo").not("client_id", "is", null);
-      if (group === "mensalidades") query = query.or("sale_cents.is.null,sale_cents.lte.0");
-      break;
-    case "custoAtivo":
-      query = query.eq("status", "ativo").or("cost_cents.is.null,cost_cents.lte.0");
-      break;
-    case "custo":
-      query = query.is("cost_cents", null);
-      break;
-    case "cancelamento":
-      query = query.gt("cancellation_fee_cents", 0);
-      break;
-    case "reativacao":
-      query = query.gt("reactivation_fee_cents", 0);
-      break;
-  }
+  let query = lineQuery(db,group,false);
   if (input.lineId) query = query.eq("id", input.lineId);
-  if (q) query = query.or(`iccid.ilike.*${q}*,msisdn.ilike.*${q}*,imei.ilike.*${q}*`);
+  if (q) query = query.or(`iccid.ilike.*${q}*,msisdn.ilike.*${q}*,imei.ilike.*${q}*,vehicle_plate.ilike.*${q}*`);
   const result = verificar(
     await query
       .order("iccid")
@@ -222,4 +187,60 @@ export async function companyFinance(caller:DB,userId:string,month:string) {
   const {data,error}=await caller.rpc("company_finance" as never,{p_month:month} as never);
   if(error) throw new AppError("Não foi possível consultar o consolidado financeiro.");
   return companyFinanceSchema.parse(data);
+}
+
+function lineQuery(db:DB,group:FinancialFilter["group"],head:boolean) {
+  let query = db
+    .from("chips")
+    .select("*,carriers(name),suppliers(company_name),resellers(name)", { count: "exact", head });
+  // Mesmos recortes de dashboard_geral e da previsão de clientes.
+  switch (group) {
+    case "estoque":
+      query = query.in("status", ["ativo", "aguardando_ativacao"]);
+      break;
+    case "vinculadasSemImei":
+      query = query.eq("status","ativo").or("client_id.not.is.null,reseller_id.not.is.null").or("imei.is.null,imei.eq.");
+      break;
+    case "livresComImei":
+    case "livresSemImei":
+    case "ociosas":
+    case "livres":
+      if (group==="livresComImei") query=query.not("imei","is",null).neq("imei","");
+      if (group==="livresSemImei") query=query.or("imei.is.null,imei.eq.");
+      if (group === "ociosas") query = query.gt("cost_cents", 0);
+      query = query.eq("status", "ativo").is("client_id", null).is("reseller_id", null);
+      break;
+    case "uso":
+    case "venda":
+      query = query.eq("status", "ativo").or("client_id.not.is.null,reseller_id.not.is.null");
+      if (group === "venda") query = query.or("sale_cents.is.null,sale_cents.eq.0");
+      break;
+    case "clientes":
+    case "mensalidades":
+      query = query.eq("status", "ativo").not("client_id", "is", null);
+      if (group === "mensalidades") query = query.or("sale_cents.is.null,sale_cents.lte.0");
+      break;
+    case "custoAtivo":
+      query = query.eq("status", "ativo").or("cost_cents.is.null,cost_cents.lte.0");
+      break;
+    case "custo":
+      query = query.is("cost_cents", null);
+      break;
+    case "cancelamento":
+      query = query.gt("cancellation_fee_cents", 0);
+      break;
+    case "reativacao":
+      query = query.gt("reactivation_fee_cents", 0);
+      break;
+  }
+  return query;
+}
+
+export async function financialPending(db:DB,userId:string) {
+  await requireActiveAdmin(db,userId);
+  return Promise.all(pendingGroups.map(async group=>{
+    const result = verificar(await lineQuery(db,group,true));
+    if(result.count===null) throw new AppError("Contagem de pendências indisponível.");
+    return {group,count:result.count};
+  }));
 }

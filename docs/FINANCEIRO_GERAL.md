@@ -8,3 +8,9 @@ No Dashboard, o atalho Financeiro abre a projeção administrativa do mês atual
 - A margem é o saldo dividido pela receita prevista. Fica indisponível com receita zero. A projeção parcial não determina lucro líquido. Custos de aquisição, tributos e despesas administrativas ficam fora do cálculo.
 
 O teste SQL company_finance.sql verifica a restrição de acesso e compara 12 meses com séries de vencimentos calculadas independentemente.
+
+## Central de pendências financeiras
+
+No Dashboard administrativo, logo abaixo do consolidado, as listas usam somente linhas ativas. A consulta separa custo ausente ou zerado, mensalidade de cliente ausente ou zerada, linhas sem titular com e sem IMEI e linhas vinculadas sem IMEI. A mesma linha pode ter pendências diferentes. Um chip sem titular pode estar em estoque. Confirme o destino antes de vincular.
+
+Os contadores e as listas usam os mesmos filtros no servidor. A busca aceita número, ICCID, IMEI e placa. A correção abre o cadastro existente e atualiza os indicadores após salvar. Para revendedores, consulte o repasse na ficha do parceiro.

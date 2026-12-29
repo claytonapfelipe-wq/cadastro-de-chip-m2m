@@ -1,3 +1,4 @@
+import { FinancialPending } from "@/components/app/FinancialPending";
 import { CompanyFinance } from "@/components/app/CompanyFinance";
 import { summary as tagSummary } from "@/lib/airtags";
 import { TagDashboard, useTags } from "@/components/app/AirTags";
@@ -499,7 +500,8 @@ function Painel() {
       )}
 
       {d?.is_admin && <CompanyFinance open={setGroup} />}
-      {d?.is_admin && group && <FinancialLines group={group} onClose={() => setGroup(null)} />}
+      {d?.is_admin && <FinancialPending open={setGroup} />}
+      {d?.is_admin && group && <FinancialLines key={group} group={group} onClose={() => setGroup(null)} />}
       {d?.is_admin && previsao && (
         <Margins summary={previsao.margins} customers={previsao.clientes} openCustomer={setClienteId} openGroup={setGroup} />
       )}

@@ -28,3 +28,8 @@ export const companyFinanceFn=createServerFn({method:"GET"})
   .inputValidator((month:string)=>financeMonth.parse(month))
   .handler(async({context,data})=>
     (await import("./dashboard-indicadores.server")).companyFinance(context.supabase,context.userId,data));
+
+export const financialPendingFn=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async({context})=>
+    (await import("./dashboard-indicadores.server")).financialPending(context.supabase,context.userId));
