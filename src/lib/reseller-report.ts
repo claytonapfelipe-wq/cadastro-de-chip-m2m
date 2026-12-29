@@ -851,12 +851,10 @@ export async function gerarResumoPdf(r: MonthlyReport): Promise<Blob> {
     linhaValor("Serviços e módulos", formatBRL(servItem.total_cents), { size: 10 });
   }
 
-  if (cancelItem?.total_cents) {
-    linhaValor(
-      `Cancelamentos — ${cancelItem.quantidade} × ${formatBRL(cancelItem.unit_cents ?? 0)}`,
-      formatBRL(cancelItem.total_cents),
-      { size: 10 },
-    );
+  for (const fee of [cancelItem, os.itens.find((i) => i.tipo === "reativacoes")]) {
+    if (fee?.total_cents) {
+      linhaValor(fee.titulo + " (" + fee.quantidade + ")", formatBRL(fee.total_cents), { size: 10 });
+    }
   }
 
   y -= 12;

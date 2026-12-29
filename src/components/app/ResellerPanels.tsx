@@ -425,9 +425,8 @@ function ChipsPanel({
       <div>
         <h4 className="font-semibold">Chips do revendedor</h4>
         <p className="text-sm text-muted-foreground">
-          Um chip fica com uma pessoa por vez. Só aparecem para vincular os chips livres —
-          um chip que já está com um cliente ou com outro revendedor precisa ser desvinculado
-          antes.
+          Ao vincular uma linha nova bloqueada, o sistema registra a ativação hoje e inclui
+          a mensalidade no próximo fechamento. Apenas chips livres podem ser vinculados.
         </p>
       </div>
 

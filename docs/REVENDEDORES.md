@@ -46,3 +46,9 @@ Os valores dos exemplos não definem regras gerais. Continuar pelo GitHub sem us
 - O fechamento individual compara a fatura, a contagem salva ou a previsão (nessa ordem) com o demonstrativo. A tela consulta novamente antes de fechar e impede a confirmação em caso de divergência ou erro. A verificação não é atômica com a gravação e não altera a emissão em lote.
 - O histórico separa solicitações e conclusões do mês. Pendências refletem o estado atual. Parcelas por vencimento e cobranças avulsas aparecem separadamente.
 - Continuam pendentes a escolha entre pedido e conclusão para a taxa de cancelamento e a decisão sobre repasse da reativação. A próxima etapa é preservar os itens históricos do fechamento.
+
+## Repasse de taxas a partir da migração 20261229100000
+
+- Cada cancelamento ou reativação concluído registra a taxa da linha para o revendedor da operação. A competência começa no mês do registro em São Paulo e avança enquanto existir fatura emitida, mesmo sem pagamento. Solicitações, substituições e primeira ativação não geram esses repasses.
+- A contagem automática ainda sem fatura atualiza chips e taxas no fechamento. Os valores de veículos e serviços salvos são mantidos. A prévia contratual continua sem taxas. A conferência e a ordem de serviço discriminam os repasses.
+- Sem recomposição retroativa. Nenhuma fatura anterior é refeita. O vínculo de uma linha nova aguardando ativação usa o dia do vínculo para cliente ou revendedor, sem comando à operadora.

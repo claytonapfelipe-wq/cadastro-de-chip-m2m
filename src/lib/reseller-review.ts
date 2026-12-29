@@ -5,6 +5,7 @@ export const reviewSchema = z.object({
   total: cents,
   report: cents,
   cancellation: cents,
+  reactivation: cents.default(0),
   manual: cents,
   installments: cents,
   pendingCancel: cents,

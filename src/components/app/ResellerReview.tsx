@@ -28,12 +28,12 @@ export function ResellerReview({ data: r }: { data: Review }) {
         </div>
         <div className="rounded-lg bg-muted p-3">
           <strong>Reativações concluídas · {s.resumed}</strong>
-          <p>Taxas internas · {s.fees === null ? "Valor incompleto" : formatBRL(s.fees)}</p>
+          <p>Taxas no fechamento · {formatBRL(r.reactivation)}</p>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        As conclusões seguem o histórico do mês. O fechamento pode usar a data do pedido de
-        cancelamento. As taxas de reativação ficam fora do total.
+        As quantidades mostram as conclusões do mês. As taxas entram na primeira fatura ainda
+        não emitida e podem incluir movimentos do mês anterior.
       </p>
       {r.pendingCancel + r.pendingResume > 0 && (
         <p className="rounded-lg border border-amber-400 p-2">
