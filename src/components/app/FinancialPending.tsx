@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/money";
+import type { reviewActiveLines } from "@/lib/financial-lines";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, RefreshCw } from "lucide-react";
@@ -65,6 +67,59 @@ export function FinancialPending({ open }: { open: (group: FinancialFilter["grou
         Confirme o titular antes de vincular. Linhas em estoque podem permanecer livres. O repasse
         dos revendedores é definido no contrato.
       </p>
+    </section>
+  );
+}
+
+const guidance = {
+  recentes: "Identificar quem usa a linha",
+  antigas: "Conferir uso e custo com a operadora",
+  identificadas: "Localizar o equipamento pelo cadastro",
+  inventario: "Conferir o ICCID no estoque físico",
+};
+
+export function LineReview({
+  rows,
+  open,
+}: {
+  rows: ReturnType<typeof reviewActiveLines>;
+  open: (group: FinancialFilter["group"]) => void;
+}) {
+  const missing = rows.reduce((sum, r) => sum + r.missing, 0);
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap justify-between gap-2">
+        <h2 className="font-semibold text-lg">Conferência de linhas ativas sem titular</h2>
+        <strong>{formatMoney(rows.reduce((sum, r) => sum + r.cents, 0))}/mês</strong>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Custo mensal cadastrado. A data de conexão pode estar desatualizada. Confirme o uso e o
+        estoque antes de decidir o destino da linha.
+      </p>
+      {missing > 0 && (
+        <p className="text-sm">Linhas com custo ausente ou zerado fora da soma · {missing}</p>
+      )}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {rows.map(({ group, count, cents }) => (
+          <button
+            key={group}
+            type="button"
+            disabled={!count}
+            onClick={() => open(group)}
+            className="flex flex-col gap-2 rounded-lg border p-3 text-left text-sm enabled:hover:border-primary enabled:hover:bg-primary/5 disabled:text-muted-foreground"
+          >
+            <span>{financialTitles[group]}</span>
+            <strong className="tabular-nums">
+              {count.toLocaleString("pt-BR")} {count === 1 ? "linha" : "linhas"} ·{" "}
+              {formatMoney(cents)}/mês
+            </strong>
+            <span className="mt-auto flex w-full justify-between items-center gap-1 text-xs">
+              {guidance[group]}
+              {!!count && <ArrowRight className="size-4 shrink-0 text-primary" />}
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

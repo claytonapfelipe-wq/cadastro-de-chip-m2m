@@ -1,6 +1,10 @@
 import { z } from "zod";
 export const financialFilter = z.object({
   group: z.enum([
+    "recentes",
+    "antigas",
+    "identificadas",
+    "inventario",
     "estoque",
     "uso",
     "livres",
@@ -22,6 +26,10 @@ export const financialFilter = z.object({
 });
 export type FinancialFilter = z.infer<typeof financialFilter>;
 export const financialTitles: Record<FinancialFilter["group"], string> = {
+  recentes: "Conexão nos últimos 30 dias",
+  antigas: "Última conexão há mais de 30 dias",
+  identificadas: "Sem data · com IMEI ou placa",
+  inventario: "Sem data, IMEI ou placa",
   estoque: "Linhas ativas e aguardando ativação",
   uso: "Linhas ativas em uso",
   ociosas: "Ativas sem titular com custo positivo",
@@ -52,4 +60,36 @@ export function financialSearch(value: string) {
     .replace(/[^a-zA-Z0-9]/g, "")
     .toUpperCase()
     .slice(0, 32);
+}
+
+export type ReviewLine = {
+  client_id: string | null;
+  reseller_id: string | null;
+  imei: string | null;
+  vehicle_plate: string | null;
+  last_connection_at: string | null;
+  cost_cents: number | null;
+};
+export const reviewGroups = ["recentes", "antigas", "identificadas", "inventario"] as const;
+export function reviewCutoff(now: number) {
+  return new Date(now - 30 * 86400000).toISOString();
+}
+export function reviewActiveLines(lines: ReviewLine[], now: number) {
+  const cutoff = Date.parse(reviewCutoff(now));
+  const rows = reviewGroups.map((group) => ({ group, count: 0, cents: 0, missing: 0 }));
+  for (const line of lines) {
+    if (line.client_id || line.reseller_id) continue;
+    const index = line.last_connection_at
+      ? Date.parse(line.last_connection_at) >= cutoff
+        ? 0
+        : 1
+      : line.imei || line.vehicle_plate
+        ? 2
+        : 3;
+    const row = rows[index]!;
+    row.count++;
+    if ((line.cost_cents ?? 0) > 0) row.cents += line.cost_cents!;
+    else row.missing++;
+  }
+  return rows;
 }

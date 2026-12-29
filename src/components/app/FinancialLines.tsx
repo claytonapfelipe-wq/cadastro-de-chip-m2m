@@ -1,3 +1,4 @@
+import {formatDateTimeBR} from "@/lib/datetime";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -142,6 +143,9 @@ export function FinancialLines({
                   <span>Somente consulta</span>
                 )}
               </div>
+              {!l.client_id && !l.reseller_id && l.status==="ativo" && (
+                <p className="text-xs text-muted-foreground">Última conexão registrada · {l.lastConnection ? formatDateTimeBR(l.lastConnection) : "Sem informação"}</p>
+              )}
               {l.client_id ? (
                 <button
                   type="button"
