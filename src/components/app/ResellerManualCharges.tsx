@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert,AlertDescription } from "@/components/ui/alert";
 
-export function ResellerManualCharges({resellerId,competence}:{resellerId:string;competence:string}){
+export function ResellerManualCharges({resellerId,competence,history}:{resellerId:string;competence:string;history:boolean}){
  const qc=useQueryClient();
  const listar=useServerFn(listResellerManualChargesFn),registrar=useServerFn(recordResellerManualChargeFn),
     quitar=useServerFn(markResellerManualChargePaidFn);
@@ -26,7 +26,7 @@ export function ResellerManualCharges({resellerId,competence}:{resellerId:string
  const q=useQuery({queryKey:["reseller-manual-charges",resellerId],
     queryFn:()=>listar({data:{reseller:resellerId}}),refetchInterval:30000});
  const invalidate=()=>{
-   for(const key of ["reseller-manual-charges","reseller-finance-summary","reseller-invoices",
+   for(const key of ["reseller-review","reseller-manual-charges","reseller-finance-summary","reseller-invoices",
      "reseller-dashboard","invoice-list","avisos-admin"]) void qc.invalidateQueries({queryKey:[key]});
  };
  const cents=Math.round(Number(amount.replace(",","."))*100);
@@ -53,13 +53,13 @@ export function ResellerManualCharges({resellerId,competence}:{resellerId:string
    <div className="flex flex-wrap items-center justify-between gap-2">
      <div className="flex items-center gap-2">
        <Receipt className="size-5"/>
-       <div><h3 className="font-semibold">Controle interno de cobranças</h3>
-         <p className="text-xs text-muted-foreground">Registre cobranças emitidas fora do sistema e dê baixa manualmente. Sem mensagens ao cliente.</p>
+       <div><h3 className="font-semibold">Cobranças avulsas</h3>
+         <p className="text-xs text-muted-foreground">Cobranças externas de todas as competências. {history && "Para lançar, acesse Serviços → Avulsos."}</p>
        </div>
      </div>
-     <Button onClick={()=>setShowForm(v=>!v)} variant={showForm?"outline":"default"}>
+     {!history && <Button onClick={()=>setShowForm(v=>!v)} variant={showForm?"outline":"default"}>
        {showForm?"Fechar formulário":"Registrar cobrança"}
-     </Button>
+     </Button>}
    </div>
    {showForm&&<Card><CardContent className="space-y-3 p-4">
      <p className="text-sm font-medium">Cobrança já gerada externamente — registrar no CarBlock</p>

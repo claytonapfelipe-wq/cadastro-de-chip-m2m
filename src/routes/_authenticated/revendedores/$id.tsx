@@ -128,6 +128,7 @@ function RevendedorPage() {
   const [competence,setCompetence] = useResellerMonth();
   const tabs = ["Resumo e fechamento","Veículos","Chips","Serviços","Histórico e pagamentos","Cadastro e preços"] as const;
   const [tab,setTab]=useState<typeof tabs[number]>(tabs[0]);
+  const [service,setService]=useState(0);
   const cadastro=ehNovo||tab===tabs[5];
 
   // carrega o formulário quando a lista chega
@@ -642,7 +643,23 @@ function RevendedorPage() {
       </Card>
 
       </>}
-      {!ehNovo && !cadastro && <ResellerPanels
+      {!ehNovo && tab===tabs[3] && <section className="space-y-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Recorrentes","Entram na fatura mensal"],
+            ["Avulsos","Cobrança externa única"],
+            ["Parcelamentos","Carnê com vencimentos próprios"],
+            ["Ordens de serviço","Documento sem cobrança automática"],
+          ].map(([title,hint],index)=><button key={title} type="button" aria-pressed={service===index}
+            className={"rounded-xl border p-4 text-left "+(service===index?"border-primary bg-primary/5":"bg-card")}
+            onClick={()=>setService(index)}>
+            <strong className="block">{title}</strong>
+            <span className="text-xs text-muted-foreground">{hint}</span>
+          </button>)}
+        </div>
+        <p className="text-sm text-muted-foreground">Registre cada serviço em uma única modalidade. Para serviços distintos, indique a placa ou a OS na descrição.</p>
+      </section>}
+      {!ehNovo && !cadastro && (tab!==tabs[3]||service===0) && <ResellerPanels
         resellerId={form.id}
         section={tab}
         onChanged={() => {
@@ -652,9 +669,9 @@ function RevendedorPage() {
         competence={competence}
         competenceOnChange={setCompetence}
       />}
-      {!ehNovo && tab===tabs[4] && <ResellerManualCharges key={competence} resellerId={form.id} competence={competence} />}
-      {!ehNovo && tab===tabs[4] && <ResellerInstallmentsPanel resellerId={form.id} ownerName={nome} ownerDocument={form.document} />}
-      {!ehNovo && tab===tabs[3] && <ResellerServiceOrders resellerId={form.id} company={{
+      {!ehNovo && (tab===tabs[4] || (tab===tabs[3]&&service===1)) && <ResellerManualCharges history={tab===tabs[4]} key={form.id+competence+tab} resellerId={form.id} competence={competence} />}
+      {!ehNovo && (tab===tabs[4] || (tab===tabs[3]&&service===2)) && <ResellerInstallmentsPanel history={tab===tabs[4]} key={form.id+tab} resellerId={form.id} ownerName={nome} ownerDocument={form.document} />}
+      {!ehNovo && tab===tabs[3] && service===3 && <ResellerServiceOrders resellerId={form.id} company={{
         nome: form.trade_name || form.legal_name,
         razao: form.legal_name,
         documento: form.document,

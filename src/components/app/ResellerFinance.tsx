@@ -1,3 +1,4 @@
+import { installmentPreview } from "@/lib/reseller-finance-rules";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -110,7 +111,7 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
   </section>;
 }
 
-export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument}:{resellerId:string;ownerName:string;ownerDocument:string}){
+export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument,history}:{resellerId:string;ownerName:string;ownerDocument:string;history:boolean}){
   const qc=useQueryClient();
   const listar=useServerFn(resellerInstallmentsFn);
   const criar=useServerFn(createResellerInstallmentFn);
@@ -123,7 +124,7 @@ export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument}:{
   const [count,setCount]=useState("2");
   const [date,setDate]=useState("");
   const q=useQuery({queryKey:["reseller-installments",resellerId],queryFn:()=>listar({data:{reseller:resellerId}}),refetchInterval:30000});
-  const refresh=()=>{void qc.invalidateQueries({queryKey:["reseller-installments",resellerId]});
+  const refresh=()=>{void qc.invalidateQueries({queryKey:["reseller-review",resellerId]});void qc.invalidateQueries({queryKey:["reseller-installments",resellerId]});
     void qc.invalidateQueries({queryKey:["reseller-finance-summary"]});};
   const m=useMutation({
     mutationFn:()=>criar({data:{reseller:resellerId,kind,description,notes,cadence,
@@ -137,15 +138,16 @@ export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument}:{
     onSuccess:()=>{toast.success("Baixa registrada com histórico de auditoria.");refresh();},
     onError:(e:Error)=>toast.error(e.message),
   });
-  const valid=description.trim().length>=3&&Number(total.replace(",","."))>0&&
-    Number(count)>=1&&Number(count)<=60&&Boolean(date);
+  const preview=installmentPreview(total,Number(count));
+  const valid=description.trim().length>=3&&preview&&Boolean(date);
   return <section className="space-y-3 rounded-lg border p-4">
     <div className="flex items-center gap-2"><ReceiptText className="size-5"/><h3 className="font-semibold">Carnês de serviços e produtos</h3></div>
     <p className="text-xs text-muted-foreground">
       Cobrança avulsa com parcelas independentes da mensalidade de rastreamento.
-      O carnê registra vencimentos e baixas; não emite automaticamente boleto bancário nem Pix.
+      {history ? "Para criar um carnê, acesse Serviços → Parcelamentos." : "O registro não envia boleto ou Pix."}
       Não duplique serviços já incluídos na fatura mensal.
     </p>
+    {!history && <>
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1"><Label>Tipo</Label>
         <Select value={kind} onValueChange={v=>setKind(v as "produto"|"servico")}><SelectTrigger><SelectValue/></SelectTrigger>
@@ -172,9 +174,11 @@ export function ResellerInstallmentsPanel({resellerId,ownerName,ownerDocument}:{
         <Input value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Referência do pedido"/>
       </div>
     </div>
+    {preview && <p className="text-sm">Total {moeda(preview.cents)} · {Number(count)>1 && (Number(count)-1)+" × "+moeda(preview.regular)+" + "}1 × {moeda(preview.last)}</p>}
+    {total&&!preview&&<p role="alert">Revise o valor e a quantidade. Cada parcela deve ter ao menos um centavo.</p>}
     <Button disabled={!valid||m.isPending} onClick={()=>m.mutate()}>
       <CreditCard className="mr-2 size-4"/>{m.isPending?"Registrando…":"Gerar carnê"}
-    </Button>
+    </Button></>}
     {q.isError&&<Alert variant="destructive"><AlertDescription>{q.error.message}</AlertDescription></Alert>}
     {q.isPending&&<p className="text-xs text-muted-foreground">Carregando carnês…</p>}
     {(q.data??[]).map(plan=><div key={plan.id} className="space-y-2 rounded-lg border p-3">

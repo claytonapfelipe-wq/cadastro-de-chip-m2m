@@ -33,3 +33,12 @@ export function chargeBalance(items: {total_cents?:number;amount_cents?:number;p
   }
   return {total,paid,overdue,lateCount};
 }
+
+/** Mesmo arredondamento da geração de carnês no banco. */
+export function installmentPreview(total: string, count: number) {
+  if (!/^\d+([,.]\d{1,2})?$/.test(total.trim()) || !Number.isInteger(count) || count<1 || count>60) return null;
+  const cents=Math.round(Number(total.replace(",","."))*100);
+  if(cents<count||cents>1_000_000_000) return null;
+  const regular=Math.floor(cents/count);
+  return {cents,regular,last:regular+cents%count};
+}

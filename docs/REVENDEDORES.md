@@ -76,3 +76,9 @@ Margem das linhas considera apenas o repasse dos chips faturáveis menos seus cu
 A ficha compara o saldo com a quantidade faturada no mês anterior. Sem fatura anterior, usa o saldo inicial calculado. Divergências na abertura são sinalizadas para conferência. O campo de quantidade aceita de 1 a 10.000 veículos por operação.
 
 A confirmação compara o saldo revisado com o saldo atual sob bloqueio do revendedor. Movimentações que afetariam meses faturados ou deixariam um saldo mensal futuro negativo são recusadas. Em meses posteriores ainda abertos, contagens automáticas existentes são ajustadas apenas no componente de veículos com os preços já salvos. Contagens manuais sem dados de cálculo exigem revisão. O histórico exibe os 100 registros mais recentes com data e hora de São Paulo.
+
+## Serviços dos revendedores
+
+A aba Serviços reúne recorrentes, avulsos, parcelamentos e ordens de serviço. Histórico e pagamentos mantém consultas e baixas. Apenas os recorrentes compõem a fatura mensal. Ao salvar o contrato, o subtotal de serviços é atualizado nas contagens automáticas sem fatura.
+
+A conferência compara revendedor, competência, descrição normalizada e valor total. Carnês usam o mês do primeiro vencimento e o total do pedido. Para distinguir serviços do mesmo valor, informe placa ou OS na descrição. Textos ou valores diferentes podem escapar da comparação. Faturas antigas sem itens arquivados não permitem a mesma conferência.

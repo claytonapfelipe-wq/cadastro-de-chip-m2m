@@ -183,7 +183,7 @@ export function ResellerPanels({
             onChanged={onChanged}
           />}
           {section==="Chips" && <ChipsPanel key={resellerId} resellerId={resellerId} onChanged={onChanged} />}
-          {section==="Serviços" && <ServicesPanel resellerId={resellerId} onChanged={onChanged} />}
+          {section==="Serviços" && <ServicesPanel key={resellerId} resellerId={resellerId} onChanged={onChanged} />}
           {section==="Histórico e pagamentos" && <><ResellerInvoiceHistory resellerId={resellerId} />
           <LatePanel detail={d} /></>}
         </>
@@ -898,7 +898,7 @@ function ServicesPanel({
   const salvar = useServerFn(saveResellerChargesFn);
   const catalogoFn = useServerFn(listServiceCatalogFn);
   const [erro, setErro] = useState("");
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(true);
 
   const q = useQuery({
     queryKey: ["reseller-charges", resellerId],
@@ -955,7 +955,10 @@ function ServicesPanel({
         },
       }),
     onSuccess: () => {
-      saveFeedback.success("Serviços do revendedor salvos.");
+      saveFeedback.success("Serviços recorrentes salvos.");
+      setEstado({});
+      for(const key of ["reseller-review","reseller-finance-summary","reseller-dashboard"])
+        void qc.invalidateQueries({queryKey:[key]});
       setErro("");
       void qc.invalidateQueries({ queryKey: ["reseller-charges", resellerId] });
       void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
@@ -982,7 +985,7 @@ function ServicesPanel({
         onClick={() => setAberto((v) => !v)}
       >
         <div>
-          <h4 className="font-semibold">Módulos e serviços adicionais</h4>
+          <h4 className="font-semibold">Serviços recorrentes do contrato</h4>
           <p className="text-sm text-muted-foreground">
             {contratados > 0
               ? `${contratados} contratado${contratados > 1 ? "s" : ""} · ${formatBRL(total)}/mês`
@@ -1000,7 +1003,8 @@ function ServicesPanel({
             </Alert>
           )}
 
-          {cat.isPending ? (
+          <p className="text-sm text-muted-foreground">Alterações afetam as contagens em aberto. Faturas emitidas permanecem iguais. Para retirar um serviço, informe quantidade zero.</p>
+          {cat.isError || q.isError ? <p role="alert">Não foi possível carregar os serviços. Reabra a aba antes de editar.</p> : cat.isPending || q.isPending ? (
             <p className="text-sm text-muted-foreground">
               <Loader2 className="mr-1 inline size-3 animate-spin" /> Carregando o catálogo…
             </p>
