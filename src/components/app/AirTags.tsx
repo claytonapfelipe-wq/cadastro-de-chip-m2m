@@ -304,6 +304,8 @@ function Editor({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["airtags"] });
+      void qc.invalidateQueries({queryKey:["customers"]});
+      void qc.invalidateQueries({queryKey:["clientes-resumo"]});
       void qc.invalidateQueries({queryKey:["customer-details"]});
       void qc.invalidateQueries({queryKey:["dashboard-indicadores"]});
       void qc.invalidateQueries({queryKey:["auditoria"]});

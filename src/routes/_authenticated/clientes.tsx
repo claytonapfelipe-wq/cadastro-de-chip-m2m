@@ -46,7 +46,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/app/Loading";
 const query = (f: ReturnType<typeof customerFilter.parse>) =>
-  queryOptions({ queryKey: ["customers", f], queryFn: () => customersFn({ data: f }) });
+  queryOptions({ queryKey: ["customers", f], refetchInterval: 60_000, queryFn: () => customersFn({ data: f }) });
 export const Route = createFileRoute("/_authenticated/clientes")({
   validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => {
     const r = customerFilter.safeParse({ ...s, page: Number(s["page"] ?? 0) });
@@ -79,6 +79,7 @@ function CustomersPage() {
     queryKey: ["clientes-resumo"],
     queryFn: () => resumoFn(),
     staleTime: 30_000,
+    refetchInterval: 60_000,
   });
   const [form, setForm] = useState<{ initial: Customer | null; focus?: ReviewField } | null>(null),
     [details, setDetails] = useState<Customer | null>(null),
@@ -133,7 +134,7 @@ function CustomersPage() {
       <CabecalhoTela
         rotulo="Cadastros"
         titulo="Clientes"
-        descricao="Pessoas e empresas que têm rastreador com chip da CarBlock. O CPF/CNPJ é o que liga o cliente ao chip."
+        descricao="Totais de todos os clientes. Cada IMEI distinto identifica um rastreador. As AirTags são contadas separadamente."
         acoes={
           <>
             {admin && <QualityReview customerEntry />}
@@ -145,12 +146,21 @@ function CustomersPage() {
           </>
         }
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <CartaoNumero rotulo="Clientes" valor={resumo.data?.total} nota="cadastrados" carregando={resumo.isLoading} />
-        <CartaoNumero rotulo="Com rastreador" valor={resumo.data?.com_chip} nota="têm chip vinculado" destaque="bom" carregando={resumo.isLoading} />
-        <CartaoNumero rotulo="Sem linha" valor={resumo.data?.sem_chip} nota="nenhum chip vinculado" destaque="atencao" carregando={resumo.isLoading} />
-        <CartaoNumero rotulo="Novos este mês" valor={resumo.data?.novos_mes} nota="desde o dia 1" carregando={resumo.isLoading} />
-      </div>
+      {resumo.isError ? (
+        <div role="alert" className="flex items-center gap-3">
+          Não foi possível consultar os totais.
+          <Button variant="outline" size="sm" onClick={() => resumo.refetch()}>Tentar novamente</Button>
+        </div>
+      ) : (
+        <section aria-label="Resumo de clientes e equipamentos" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <CartaoNumero rotulo="Clientes" valor={resumo.data?.total} nota="cadastrados" carregando={resumo.isLoading} />
+          <CartaoNumero rotulo="Chips" valor={resumo.data?.chips} nota={resumo.data ? "em " + plural(resumo.data.com_chip,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
+          <CartaoNumero rotulo="Rastreadores" valor={resumo.data?.rastreadores} nota={resumo.data ? "em " + plural(resumo.data.com_rastreador,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
+          <CartaoNumero rotulo="AirTags" valor={resumo.data?.airtags} nota={resumo.data ? "em " + plural(resumo.data.com_airtag,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
+          <CartaoNumero rotulo="Sem linha" valor={resumo.data?.sem_chip} nota="clientes sem chip" destaque="atencao" carregando={resumo.isLoading} />
+          <CartaoNumero rotulo="Novos este mês" valor={resumo.data?.novos_mes} nota="clientes desde o dia 1" carregando={resumo.isLoading} />
+        </section>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <ListSearch
           aria-label="Buscar clientes"
@@ -190,7 +200,7 @@ function CustomersPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Cliente", "CPF/CNPJ", "Contato", "Linhas", "Situação", "Ações"].map((l) => (
+              {["Cliente", "CPF/CNPJ", "Contato", "Chips", "Rastreadores", "AirTags", "Situação", "Ações"].map((l) => (
                 <TableHead key={l}>{l}</TableHead>
               ))}
             </TableRow>
@@ -204,7 +214,9 @@ function CustomersPage() {
                   <div>{c.phone}</div>
                   <div className="text-xs">{c.email}</div>
                 </TableCell>
-                <TableCell>{c.chip_count}</TableCell>
+                <TableCell className="tabular-nums">{c.chip_count}</TableCell>
+                <TableCell className="tabular-nums">{c.tracker_count ?? "—"}</TableCell>
+                <TableCell className="tabular-nums">{c.tag_count ?? "—"}</TableCell>
                 <TableCell>
                   <Badge variant={c.active ? "success" : "outline"}>
                     {c.active ? "Ativo" : "Inativo"}
@@ -224,9 +236,14 @@ function CustomersPage() {
             <div className="break-all text-sm text-muted-foreground">
               {c.document} · {c.email}
               <br />
-              {c.phone} · {c.chip_count} {c.chip_count === 1 ? "linha" : "linhas"} ·{" "}
+              {c.phone} ·{" "}
               {c.active ? "Ativo" : "Inativo"}
             </div>
+            <dl className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-muted py-2 text-center text-xs">
+              <div><dt>Chips</dt><dd className="text-base font-semibold">{c.chip_count}</dd></div>
+              <div><dt>Rastreadores</dt><dd className="text-base font-semibold">{c.tracker_count ?? "—"}</dd></div>
+              <div><dt>AirTags</dt><dd className="text-base font-semibold">{c.tag_count ?? "—"}</dd></div>
+            </dl>
             <div className="mt-2">{actions(c)}</div>
           </div>
         ))}

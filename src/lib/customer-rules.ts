@@ -140,6 +140,8 @@ export const customerRow = z.object({
   active: z.boolean(),
   revision: z.number(),
   chip_count: z.number(),
+  tracker_count: z.number().int().nonnegative().optional(),
+  tag_count: z.number().int().nonnegative().optional(),
 });
 export const customerList = z.object({
   rows: z.array(customerRow),

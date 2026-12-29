@@ -4,7 +4,7 @@ export type ExportModule='chips'|'clientes'|'fornecedores'|'conferencias';
 export type ExportFormat='xlsx'|'docx'|'txt';
 const columns:Record<ExportModule,[string,string][]>= {
  chips:[['msisdn','Linha'],['iccid','ICCID'],['imei','IMEI'],['carrier_name','Operadora'],['supplier_name','Fornecedor'],['status','Situação'],['purchase_date','Compra'],['activation_date','Ativação'],['activation_deadline','Limite ativação'],['cancellation_sent_at','Envio cancelamento'],['cancellation_effective_at','Cancelamento efetivado'],['last_connection_at','Última conexão'],['client_id','Cliente ID'],['vehicle_model','Veículo'],['vehicle_plate','Placa'],['notes','Observações']],
- clientes:[['name','Nome / razão social'],['document','CPF/CNPJ'],['email','E-mail'],['phone','Telefone'],['active','Situação'],['chip_count','Linhas']],
+ clientes:[['name','Nome / razão social'],['document','CPF/CNPJ'],['email','E-mail'],['phone','Telefone'],['active','Situação'],['chip_count','Chips'],['tracker_count','Rastreadores'],['tag_count','AirTags']],
  fornecedores:[['company_name','Empresa'],['contact_name','Atendente'],['phone','Telefone'],['email','E-mail'],['carrier_names','Operadoras'],['active','Situação'],['notes','Observações']],
  conferencias:[['msisdn','Linha'],['iccid','ICCID'],['imei','IMEI'],['carrier_name','Operadora'],['supplier_name','Fornecedor'],['cancellation_sent_at','Envio'],['deadline','Prazo'],['remaining_seconds','Segundos úteis restantes'],['overdue_seconds','Segundos úteis atraso'],['status','Situação']],
 };

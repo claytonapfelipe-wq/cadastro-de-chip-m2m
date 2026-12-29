@@ -99,6 +99,11 @@ export const clientesResumoFn = createServerFn({ method: "GET" })
       return data as unknown as {
         total: number;
         ativos: number;
+        chips: number;
+        rastreadores: number;
+        airtags: number;
+        com_rastreador: number;
+        com_airtag: number;
         com_chip: number;
         sem_chip: number;
         novos_mes: number;
