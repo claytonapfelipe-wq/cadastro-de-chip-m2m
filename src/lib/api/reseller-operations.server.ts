@@ -3,11 +3,12 @@ import type { Database } from "@/integrations/supabase/types";
 import type { z } from "zod";
 import {
   chipBindingOverview,
-  freeChipSchema,
+  resellerLineSchema,
   resellerDashboardSchema,
   resellerDetailSchema,
   movementSchema,
   setChipsSchema,
+  transferLineSchema,
   saveChargesSchema,
   detailSchema,
 } from "@/lib/reseller-contracts";
@@ -158,13 +159,23 @@ export async function linkedResellerChips(c: DB, u: string, reseller: string) {
   for (let offset = 0; ; offset += 500) {
     const result = await (c as unknown as UntypedDB)
       .from("chips")
-      .select("id,iccid,msisdn,status")
+      .select("id,iccid,msisdn,status,revision,imei,vehicle_plate,vehicle_model")
       .eq("reseller_id", reseller)
       .order("id")
       .range(offset, offset + 499);
     if (result.error) fail(result.error);
-    const page = freeChipSchema.array().parse(result.data);
+    const page = resellerLineSchema.array().parse(result.data);
     rows.push(...page);
     if (page.length < 500) return rows;
   }
+}
+
+export async function transferLine(c:DB,u:string,raw:z.input<typeof transferLineSchema>) {
+  await requireActiveUser(c,u);
+  const d=transferLineSchema.parse(raw);
+  const r=await c.rpc("transfer_reseller_chip" as never,{
+    p_chip:d.chip,p_revision:d.revision,p_source:d.source,p_target:d.target,p_rate:d.rate,
+  } as never);
+  if(r.error) fail(r.error);
+  return {ok:true};
 }

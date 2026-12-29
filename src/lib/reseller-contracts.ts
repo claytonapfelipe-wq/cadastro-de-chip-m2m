@@ -418,3 +418,24 @@ export function holderDescription(chip: TakenChip): string {
     ? `Vinculado ao cliente ${chip.holder_name} — não disponível`
     : `Vinculado ao revendedor ${chip.holder_name} — não disponível`;
 }
+
+export const transferLineSchema = z.object({
+  source:z.string().uuid(), target:z.string().uuid(), chip:z.string().uuid(),
+  revision:z.number().int().positive(), rate:z.number().int().nonnegative(),
+}).strict().refine(v=>v.source!==v.target,"Escolha outro revendedor.");
+
+export const resellerLineSchema = freeChipSchema.extend({
+  revision:z.number().int(), imei:z.string().nullable(),
+  vehicle_plate:z.string().nullable(), vehicle_model:z.string().nullable(),
+});
+export const lineStates:Record<string,string> = {
+  ativo:"Ativa", aguardando_ativacao:"Bloqueada · aguardando ativação",
+  em_cancelamento:"Em cancelamento", cancelado:"Cancelada",
+  reativacao_solicitada:"Reativação solicitada", inativo:"Inativa", descartado:"Descartada",
+};
+export function matchesLine(c:FreeChip & Partial<z.infer<typeof resellerLineSchema>>,text:string) {
+  const clean=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const term=clean(text);
+  return !text.trim() || !!term && [c.msisdn,c.iccid,c.imei,c.vehicle_plate,c.vehicle_model]
+    .some(v=>v && clean(v).includes(term));
+}

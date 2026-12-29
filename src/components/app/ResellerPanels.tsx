@@ -1,3 +1,8 @@
+import { Link } from "@tanstack/react-router";
+import { resellersFn } from "@/lib/api/resellers.functions";
+import { transferLineFn } from "@/lib/api/reseller-operations.functions";
+import { matchesLine, lineStates } from "@/lib/reseller-contracts";
+import { atualizarIndicadoresDeChips } from "@/lib/chip-sync";
 import {ResellerReview} from "./ResellerReview";
 import {monthReviewFn} from "@/lib/api/reseller-operations.functions";
 import { LineHistory } from "./LineHistory";
@@ -166,7 +171,7 @@ export function ResellerPanels({
             vehicles={d.vehicles}
             onChanged={onChanged}
           />}
-          {section==="Chips" && <ChipsPanel resellerId={resellerId} onChanged={onChanged} />}
+          {section==="Chips" && <ChipsPanel key={resellerId} resellerId={resellerId} onChanged={onChanged} />}
           {section==="Serviços" && <ServicesPanel resellerId={resellerId} onChanged={onChanged} />}
           {section==="Histórico e pagamentos" && <><ResellerInvoiceHistory resellerId={resellerId} />
           <LatePanel detail={d} /></>}
@@ -364,39 +369,77 @@ function MovementPanel({
   );
 }
 
-function ChipsPanel({
-  resellerId,
-  onChanged,
-}: {
-  resellerId: string;
-  onChanged: () => void;
-}) {
+function ChipsPanel({ resellerId, onChanged }: { resellerId: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const listar = useServerFn(availableChipsFn);
   const linked = useServerFn(linkedResellerChipsFn);
-  const owned = useQuery({queryKey:["reseller-owned",resellerId],queryFn:()=>linked({data:{reseller:resellerId}})});
-  const [linkedSearch,filterLinked]=useState("");
-  const [remove,setRemove]=useState<string|null>(null);
-  const visible=owned.data?.filter(c=>[c.iccid,c.msisdn].some(v=>v?.includes(linkedSearch.trim())))??[];
+  const owned = useQuery({
+    queryKey: ["reseller-owned", resellerId],
+    queryFn: () => linked({ data: { reseller: resellerId } }),
+  });
+  const [linkedSearch, filterLinked] = useState("");
+  const [remove, setRemove] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [move, setMove] = useState("");
+  const [target, setTarget] = useState("");
+  const resetAction = () => {
+    setMove("");
+    setTarget("");
+    setRemove(null);
+  };
+  const listPartners = useServerFn(resellersFn);
+  const partners = useQuery({ queryKey: ["resellers"], queryFn: () => listPartners() });
+  const current = partners.data?.rows.find((r) => r.id === resellerId);
+  const destination = partners.data?.rows.find(
+    (r) => r.id === target && r.active && r.id !== resellerId,
+  );
+  const visible =
+    owned.data?.filter((c) => (!status || c.status === status) && matchesLine(c, linkedSearch)) ??
+    [];
+  const moveLine = useServerFn(transferLineFn);
+  const transfer = useMutation({
+    mutationFn: (data: {
+      chip: string;
+      source: string;
+      target: string;
+      rate: number;
+      revision: number;
+    }) => moveLine({ data }),
+    onSuccess: () => {
+      resetAction();
+      setErro("");
+      saveFeedback.success("Linha transferida.");
+      atualizarIndicadoresDeChips(qc);
+      onChanged();
+    },
+    onError: (e) => {
+      setErro(e.message);
+      saveFeedback.error(e);
+      atualizarIndicadoresDeChips(qc);
+    },
+  });
   const vincular = useServerFn(setResellerChipsFn);
   const [busca, setBusca] = useState("");
   const [sel, setSel] = useState<string[]>([]);
   const [erro, setErro] = useState("");
 
-  const q = useQuery({ queryKey: ["chips-binding"], enabled: !!busca.trim(), queryFn: () => listar() });
+  const q = useQuery({
+    queryKey: ["chips-binding"],
+    enabled: !!busca.trim(),
+    queryFn: () => listar(),
+  });
 
   const m = useMutation({
-    mutationFn: (unlinkId: string|null) =>
-      vincular({ data: { reseller: resellerId, chips: unlinkId ? [unlinkId] : sel, vinculo: !unlinkId } }),
+    mutationFn: (unlinkId: string | null) =>
+      vincular({
+        data: { reseller: resellerId, chips: unlinkId ? [unlinkId] : sel, vinculo: !unlinkId },
+      }),
     onSuccess: () => {
       saveFeedback.success("Vínculos atualizados.");
       setRemove(null);
-      void qc.invalidateQueries({queryKey:["reseller-owned",resellerId]});
-      void qc.invalidateQueries({queryKey:["reseller-lines"]});
+      atualizarIndicadoresDeChips(qc);
       setSel([]);
       setErro("");
-      void qc.invalidateQueries({ queryKey: ["chips-binding"] });
-      void qc.invalidateQueries({ queryKey: ["reseller-detail", resellerId] });
       onChanged();
     },
     onError: (e) => {
@@ -405,18 +448,13 @@ function ChipsPanel({
     },
   });
 
-  const disponiveis = (q.data?.available ?? []).filter((c) => {
-    const t = busca.trim().toLowerCase();
-    if (!t) return false;
-    return c.iccid.toLowerCase().includes(t) || (c.msisdn ?? "").toLowerCase().includes(t);
-  });
-
-  const termo = busca.trim().toLowerCase();
-  const ocupados = (q.data?.taken ?? []).filter((c) => {
-    if (!termo) return false;
-    return c.iccid.toLowerCase().includes(termo) || (c.msisdn ?? "").toLowerCase().includes(termo);
-  });
-
+  const busy = m.isPending || transfer.isPending;
+  const termo = busca.trim();
+  const disponiveis = (q.data?.available ?? []).filter((c) => termo && matchesLine(c, termo));
+  const ocupados = (q.data?.taken ?? []).filter((c) => termo && matchesLine(c, termo));
+  const selected = (q.data?.available ?? []).filter(
+    (c) => sel.includes(c.id) && ["ativo", "aguardando_ativacao"].includes(c.status),
+  );
   const alternar = (id: string) =>
     setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -425,8 +463,8 @@ function ChipsPanel({
       <div>
         <h4 className="font-semibold">Chips do revendedor</h4>
         <p className="text-sm text-muted-foreground">
-          Ao vincular uma linha nova bloqueada, o sistema registra a ativação hoje e inclui
-          a mensalidade no próximo fechamento. Apenas chips livres podem ser vinculados.
+          Ao vincular uma linha nova bloqueada, o sistema registra a ativação hoje e inclui a
+          mensalidade no próximo fechamento. Apenas chips livres podem ser vinculados.
         </p>
       </div>
 
@@ -437,17 +475,194 @@ function ChipsPanel({
       )}
 
       <div className="space-y-2">
-        <h4 className="font-semibold">Vinculados agora ({owned.data?.length??"…"})</h4>
-        <Input aria-label="Filtrar linhas vinculadas" placeholder="Filtrar por linha ou ICCID" value={linkedSearch} onChange={e=>{filterLinked(e.target.value);setRemove(null)}}/>
-        {owned.isError?<Button variant="outline" onClick={()=>owned.refetch()}>Falha na consulta · Tentar de novo</Button>:owned.isPending?"Carregando…":!visible.length?"Nenhuma linha encontrada.":<ul className="max-h-64 overflow-auto divide-y">
-          {visible.map(c=><li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-          <div><strong>{c.msisdn??"Sem número"}</strong> · {c.status.replaceAll("_"," ")}<div className="font-mono text-xs"><LineHistory line={c}/></div></div>
-          {remove===c.id?<div className="flex flex-wrap items-center gap-1">Retirar o vínculo?
-            <Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setRemove(null)}>Voltar</Button>
-            <Button size="sm" variant="destructive" disabled={m.isPending} onClick={()=>m.mutate(c.id)}>Confirmar desvínculo</Button>
-          </div>:<Button size="sm" variant="outline" disabled={m.isPending} onClick={()=>setRemove(c.id)}>Desvincular</Button>}
-          </li>)}
-        </ul>}
+        <h4 className="font-semibold">Vinculados agora ({owned.data?.length ?? "…"})</h4>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="min-w-48 flex-1"
+            aria-label="Filtrar linhas vinculadas"
+            placeholder="Linha, ICCID, IMEI, placa ou veículo"
+            value={linkedSearch}
+            onChange={(e) => {
+              filterLinked(e.target.value);
+              resetAction();
+            }}
+          />
+          <select
+            className="rounded-md border bg-background p-2 text-sm"
+            aria-label="Situação da linha"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              resetAction();
+            }}
+          >
+            <option value="">Todas as situações</option>
+            {Object.entries(lineStates).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label} ({owned.data?.filter((c) => c.status === k).length ?? 0})
+              </option>
+            ))}
+          </select>
+        </div>
+        {owned.isError ? (
+          <Button variant="outline" onClick={() => owned.refetch()}>
+            Falha na consulta · Tentar de novo
+          </Button>
+        ) : owned.isPending ? (
+          "Carregando…"
+        ) : !visible.length ? (
+          "Nenhuma linha encontrada."
+        ) : (
+          <ul className="max-h-[28rem] overflow-auto divide-y">
+            {visible.map((c) => {
+              const pending =
+                c.status === "em_cancelamento" || c.status === "reativacao_solicitada";
+              const active = c.status === "ativo";
+              const cancelled = c.status === "cancelado";
+              return (
+                <li key={c.id} className="space-y-2 py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong>{c.msisdn ?? "Sem número"}</strong>
+                        <span
+                          className={
+                            active
+                              ? "rounded bg-primary/10 px-2 py-1 font-medium text-primary"
+                              : pending
+                                ? "rounded bg-amber-100 px-2 py-1 text-amber-950"
+                                : "rounded bg-muted px-2 py-1"
+                          }
+                        >
+                          {lineStates[c.status] ?? c.status}
+                        </span>
+                        <span className="text-xs">
+                          {cancelled || c.status === "descartado"
+                            ? "Sem mensalidade"
+                            : current
+                              ? "Repasse mensal " + formatBRL(current.chip_unit_cents)
+                              : ""}
+                        </span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        ICCID <LineHistory line={c} /> {c.imei && " · IMEI " + c.imei}{" "}
+                        {[c.vehicle_model, c.vehicle_plate].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {active && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            resetAction();
+                            setMove(c.id);
+                          }}
+                        >
+                          Transferir
+                        </Button>
+                      )}
+                      {(active || c.status === "em_cancelamento") && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/cancelamentos" search={{ iccid: c.iccid }}>
+                            {active ? "Cancelar" : "Acompanhar cancelamento"}
+                          </Link>
+                        </Button>
+                      )}
+                      {(cancelled || c.status === "reativacao_solicitada") && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/reativacao" search={{ iccid: c.iccid }}>
+                            {cancelled ? "Reativar" : "Acompanhar reativação"}
+                          </Link>
+                        </Button>
+                      )}
+                      {!pending && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => {
+                            resetAction();
+                            setRemove(c.id);
+                          }}
+                        >
+                          Desvincular
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {remove === c.id && !pending && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+                      Retirar do revendedor? A situação da linha será mantida.{" "}
+                      {active && "A linha continuará ativa e poderá gerar custos."}
+                      <Button size="sm" variant="outline" disabled={busy} onClick={resetAction}>
+                        Voltar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() => m.mutate(c.id)}
+                      >
+                        Confirmar desvínculo
+                      </Button>
+                    </div>
+                  )}
+                  {move === c.id && active && (
+                    <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+                      <p>
+                        Transferir a linha ativa para outro revendedor. O novo repasse vale para os
+                        próximos fechamentos.
+                      </p>
+                      <select
+                        className="w-full rounded-md border bg-background p-2"
+                        aria-label="Revendedor de destino"
+                        value={target}
+                        onChange={(e) => setTarget(e.target.value)}
+                      >
+                        <option value="">Escolha o destino</option>
+                        {partners.data?.rows
+                          .filter((r) => r.active && r.id !== resellerId)
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.trade_name || r.legal_name || r.name} ·{" "}
+                              {formatBRL(r.chip_unit_cents)}/mês
+                            </option>
+                          ))}
+                      </select>
+                      {destination?.chip_unit_cents === 0 && (
+                        <p role="alert" className="font-semibold text-destructive">
+                          Destino com repasse zero. A linha ficará sem receita mensal.
+                        </p>
+                      )}
+                      <Button size="sm" variant="outline" disabled={busy} onClick={resetAction}>
+                        Voltar
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="ml-2"
+                        disabled={busy || !destination || partners.isError}
+                        onClick={() =>
+                          destination &&
+                          transfer.mutate({
+                            source: resellerId,
+                            target: destination.id,
+                            chip: c.id,
+                            revision: c.revision,
+                            rate: destination.chip_unit_cents,
+                          })
+                        }
+                      >
+                        Confirmar transferência
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <Label htmlFor="chip-busca" className="text-xs">
           Buscar chip livre
         </Label>
@@ -462,7 +677,11 @@ function ChipsPanel({
         <div className="max-h-40 overflow-y-auto rounded-md border p-2">
           {disponiveis.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {!termo ? "Digite a linha ou o ICCID para buscar." : q.isPending ? "Buscando…" : "Nenhum chip livre para vincular."}
+              {!termo
+                ? "Digite a linha ou o ICCID para buscar."
+                : q.isPending
+                  ? "Buscando…"
+                  : "Nenhum chip livre para vincular."}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -470,13 +689,16 @@ function ChipsPanel({
                 <li key={c.id} className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
+                    disabled={busy || !["ativo", "aguardando_ativacao"].includes(c.status)}
                     checked={sel.includes(c.id)}
                     onChange={() => alternar(c.id)}
                     aria-label={`Selecionar ${c.iccid}`}
                   />
-                  <span className="font-mono text-xs"><LineHistory line={c} /></span>
+                  <span className="font-mono text-xs">
+                    <LineHistory line={c} />
+                  </span>
                   <span className="text-xs text-muted-foreground">
-                    {c.msisdn ?? "sem linha"} · {c.status}
+                    {c.msisdn ?? "sem linha"} · {lineStates[c.status] ?? c.status}
                   </span>
                 </li>
               ))}
@@ -496,7 +718,9 @@ function ChipsPanel({
                   key={c.id}
                   className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
                 >
-                  <span className="font-mono text-xs line-through"><LineHistory line={c} /></span>
+                  <span className="font-mono text-xs line-through">
+                    <LineHistory line={c} />
+                  </span>
                   <span className="text-xs">{holderDescription(c)}</span>
                 </li>
               ))}
@@ -504,9 +728,45 @@ function ChipsPanel({
           </div>
         )}
 
+        {(partners.isError || (q.isError && termo)) && (
+          <p role="alert">Falha ao consultar vínculos ou preços. Atualize a página.</p>
+        )}
+        {sel.length > 0 && (
+          <div className="rounded-md border p-3 text-sm">
+            {selected.map((c) => c.msisdn || c.iccid).join(", ")}
+            <p>
+              {selected.filter((c) => c.status === "aguardando_ativacao").length} linhas novas serão
+              ativadas hoje.
+            </p>
+            {current && (
+              <p>
+                Repasse mensal das selecionadas ·{" "}
+                {formatBRL(current.chip_unit_cents * selected.length)}
+              </p>
+            )}
+            {current?.chip_unit_cents === 0 && (
+              <p role="alert" className="font-semibold text-destructive">
+                Repasse zero. As linhas ficarão sem receita mensal.
+              </p>
+            )}
+            {selected.length !== sel.length && (
+              <p>Seleção desatualizada. Limpe e selecione novamente.</p>
+            )}
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setSel([])}>
+              Limpar seleção
+            </Button>
+          </div>
+        )}
         <Button
           size="sm"
-          disabled={m.isPending || sel.length === 0}
+          disabled={
+            busy ||
+            !current?.active ||
+            partners.isError ||
+            q.isError ||
+            !sel.length ||
+            selected.length !== sel.length
+          }
           onClick={() => {
             setErro("");
             m.mutate(null);
@@ -515,7 +775,6 @@ function ChipsPanel({
           {m.isPending ? "Atualizando…" : `Vincular ${sel.length || ""}`.trim()}
         </Button>
       </div>
-
     </section>
   );
 }

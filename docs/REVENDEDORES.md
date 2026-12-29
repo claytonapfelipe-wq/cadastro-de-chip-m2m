@@ -64,3 +64,9 @@ Faturas anteriores à migração 20261229110000 preservam os totais originais. S
 Em Revendedores → Financeiro, a previsão considera apenas contratos ativos sem fatura emitida. Faturas e avulsas seguem a competência, carnês seguem o vencimento da parcela. Recebido corresponde às baixas desses títulos. Atrasos são calculados pelo saldo individual no calendário de São Paulo.
 
 Margem das linhas considera apenas o repasse dos chips faturáveis menos seus custos cadastrados. Usa dados do fechamento quando disponíveis. Faturas antigas sem arquivo, linhas sem custo positivo e divergências de quantidade não geram margem estimada. Nenhum preço é redefinido.
+
+## Chips na ficha do revendedor
+
+- Busca dos vinculados por linha, ICCID, IMEI, placa e modelo. O ICCID abre o histórico. Os atalhos para cancelamentos e reativações passam o ICCID para a busca da tela responsável.
+- Transferência direta de linha ativa entre revendedores, com validação de vínculo, revisão e preço atual do destino. Repasse zero recebe aviso e pode ser confirmado. O contrato do destino determina o próximo fechamento.
+- Vínculo em lote disponível para linhas ativas e novas aguardando ativação. Desvincular mantém a situação da linha. Cancelamentos e reativações em andamento impedem o desvínculo na ficha.

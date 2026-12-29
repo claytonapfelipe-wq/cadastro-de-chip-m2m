@@ -5,6 +5,7 @@ import { safeOperation } from "./customers.functions";
 import {
   movementSchema,
   setChipsSchema,
+  transferLineSchema,
   saveChargesSchema,
   detailSchema,
 } from "@/lib/reseller-contracts";
@@ -139,3 +140,10 @@ export const monthReviewFn = createServerFn({ method: "GET" })
       return reviewSchema.parse(r.data);
     }),
   );
+
+export const transferLineFn = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i:z.input<typeof transferLineSchema>)=>transferLineSchema.parse(i))
+  .handler(({data,context})=>safeOperation(async()=>
+    (await import("./reseller-operations.server")).transferLine(context.supabase,context.userId,data)
+  ));
