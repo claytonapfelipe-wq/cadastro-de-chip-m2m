@@ -1,3 +1,4 @@
+import {decide} from "@/lib/decision";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -303,6 +304,9 @@ function Editor({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["airtags"] });
+      void qc.invalidateQueries({queryKey:["customer-details"]});
+      void qc.invalidateQueries({queryKey:["dashboard-indicadores"]});
+      void qc.invalidateQueries({queryKey:["auditoria"]});
       toast.success("AirTag atualizada.");
       close();
     },
@@ -521,7 +525,17 @@ function Editor({
           <Button type="button" variant="outline" disabled={m.isPending} onClick={close}>
             Voltar
           </Button>
-          <Button type="button" disabled={!!blocked || m.isPending} onClick={() => m.mutate()}>
+          <Button type="button" disabled={!!blocked || m.isPending} onClick={async () => {
+              if(choice!=="edit" && (destination || choice!=="create")){
+                const who=choose?options.data?.rows.find(c=>c.id===destination)?.name:client?.name;
+                const identity=(t?.name||name)+" · "+(t?.serial||serial);
+                const action=transfer?"Transferir":choice==="create"||choice==="link"?"Vincular":labels[choice];
+                if(destination&&!who){toast.error("Selecione novamente o cliente.");return;}
+                if(!await decide(action+" "+identity+(destination?" para "+who:"")+"?",
+                  destination?"Confira o cliente e o plano antes de confirmar.":choice==="inativa"||choice==="cancelada"?"O vínculo será encerrado e a receita sairá da previsão.":"Esta ação é definitiva.")) return;
+              }
+              m.mutate()
+            }}>
             {choice === "edit" ? "Salvar alterações" : labels[choice]}
           </Button>
         </DialogFooter>

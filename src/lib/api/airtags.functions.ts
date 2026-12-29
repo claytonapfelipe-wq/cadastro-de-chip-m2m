@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
+import { operationPin, requireSupabaseAuth } from "./pin-middleware";
 import type { Tag } from "@/lib/airtags";
 import { z } from "zod";
 export const tagsFn = createServerFn({ method: "POST" })
@@ -31,7 +31,7 @@ const command = z.object({
   keep: z.boolean(),
 });
 export const saveTagFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([operationPin("tag")])
   .inputValidator((i: z.input<typeof command>) => command.parse(i))
   .handler(async ({ context, data }) => {
     const r = await context.supabase.rpc("manage_airtags" as never, { p: data } as never);

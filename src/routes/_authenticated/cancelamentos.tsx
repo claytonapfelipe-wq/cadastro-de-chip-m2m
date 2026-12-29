@@ -789,7 +789,7 @@ function Cancelamentos() {
               Cancelar {plural(marcados.size, "linha")} de {selecionadas[0]?.supplier_name ?? "—"}?
             </DialogTitle>
             <DialogDescription>
-              As linhas entram em cancelamento. Confira após 72 horas em dias úteis. O pedido fica
+              Primeiro solicite o cancelamento à operadora. Após confirmar o envio, confira em 72 horas úteis. O pedido fica
               registrado no seu nome.
             </DialogDescription>
           </DialogHeader>
@@ -802,7 +802,7 @@ function Cancelamentos() {
             {emailCancel ? (
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">
-                  Deseja enviar o e-mail de cancelamento para o fornecedor?
+                  Deseja enviar também um e-mail ao fornecedor?
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Vai para {emailCancel} (setor de cancelamento de{" "}
@@ -830,7 +830,7 @@ function Cancelamentos() {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {comEmail
-                    ? "O fornecedor vai receber o pedido com a lista das linhas."
+                    ? "O e-mail é adicional. Evite duplicar um pedido já enviado pelo mesmo canal."
                     : "O pedido fica registrado só aqui no sistema, sem avisar o fornecedor."}
                 </p>
               </div>

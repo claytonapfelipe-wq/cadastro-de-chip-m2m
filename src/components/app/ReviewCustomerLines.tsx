@@ -145,12 +145,12 @@ export function ReviewCustomerLines({
           </fieldset>
           {choice?.line.id === l.id && choice.action === "stock" && (
             <div>
-              Desvincular sem mudar a situação na operadora?
+              Desvincular a linha {l.msisdn || l.iccid} de {customer.name} e retornar ao estoque?
               <Button disabled={stock.isPending} onClick={() => choose(undefined)}>
-                Voltar
+                Não
               </Button>
               <Button disabled={stock.isPending} onClick={() => stock.mutate(choice.line)}>
-                Confirmar retorno
+                Sim, confirmar retorno
               </Button>
               {stock.error && <p role="alert">{stock.error.message}</p>}
             </div>
@@ -170,7 +170,7 @@ export function ReviewCustomerLines({
         <div className="space-y-2 rounded-lg border p-3">
           <p>
             Desvincular {choice.line.msisdn || choice.line.iccid} e registrar na fila de
-            cancelamento? Confirme o pedido com a operadora separadamente. Nenhum e-mail será
+            cancelamento? Envie o pedido à operadora antes de confirmar. Nenhum e-mail será
             enviado.
           </p>
           <label>

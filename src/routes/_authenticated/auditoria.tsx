@@ -1,3 +1,4 @@
+import {ChangeDetails} from "@/components/app/ChangeDetails";
 import { QualityReview } from "@/components/app/QualityReview";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -28,6 +29,8 @@ export const Route = createFileRoute("/_authenticated/auditoria")({
 
 const LABELS: Record<string, string> = {
   ...ACTION_LABELS,
+  airtag_create:"AirTag cadastrada", airtag_edit:"AirTag editada", airtag_link:"AirTag vinculada", airtag_transfer:"AirTag transferida",airtag_inativa:"AirTag desvinculada e inativada",airtag_cancelada:"AirTag cancelada",airtag_descartada:"AirTag descartada",airtag_excluida:"AirTag excluída",
+  registro_inserido:"Registro incluído",registro_alterado:"Registro alterado", registro_removido:"Registro removido",
   ...CUSTOMER_ACTIONS,
   usuario_criado: "Usuário criado",
   usuario_editado: "Usuário editado",
@@ -49,12 +52,14 @@ const ENTITY: Record<string, string> = {
   contestacao_fatura: "Contestação de fatura",
   fornecedor: "Fornecedor",
   operadora: "Operadora",
-  chip: "Chip",
+  chip: "Chip", airtag:"AirTag",resellers:"Revendedor",reseller_invoices:"Fatura",reseller_vehicle_movements:"Movimentação de veículos",reseller_charges:"Serviços do revendedor",reseller_vehicle_counts:"Contagem de veículos",reseller_manual_charges:"Cobrança avulsa",reseller_installments:"Parcelas",
   cliente: "Cliente",
 };
 function entityName(d: unknown): string | null {
   if (!d || typeof d !== "object") return null;
   const o = d as Record<string, unknown>;
+  if(o["msisdn"])return [o["msisdn"],o["vehicle_plate"],o["iccid"]].filter(Boolean).join(" · ");
+  if(o["serial"])return [o["name"],o["serial"]].filter(Boolean).join(" · ");
   const v = o["company_name"] ?? o["name"] ?? o["iccid"] ?? o["reference"];
   return typeof v === "string" ? v : null;
 }
@@ -65,16 +70,17 @@ function AuditoriaPage() {
   const [page, setPage] = useState(0);
   const q = useQuery({
     queryKey: ["auditoria", page],
+    refetchOnMount:"always",
     queryFn: () => fetchAudit({ data: { page } }),
   });
   const pages = q.data ? Math.max(1, Math.ceil(q.data.total / q.data.pageSize)) : 1;
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Auditoria</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Histórico de alterações</h1>
         {me.role === "administrador" && <QualityReview />}
         <p className="text-sm text-muted-foreground">
-          Registros permanentes; não podem ser editados nem apagados. Horário de Brasília.
+          Registros permanentes de toda a equipe. Horário de Brasília.
         </p>
       </div>
       {q.isLoading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
@@ -94,7 +100,7 @@ function AuditoriaPage() {
                 </span>
               </div>
               <div className="text-sm text-muted-foreground">
-                Por: {e.actor_id ? (q.data.names[e.actor_id] ?? e.actor_id) : "Sistema"}
+                Por: {e.actor_id ? (e.actor_label ?? q.data.names[e.actor_id] ?? e.actor_id) : "Sistema"}
                 {e.target_user_id && (
                   <> · Alvo: {q.data.names[e.target_user_id] ?? e.target_user_id}</>
                 )}
@@ -106,6 +112,7 @@ function AuditoriaPage() {
                   </>
                 )}
               </div>
+              <ChangeDetails before={e.before_data} after={e.after_data}/>
               {(e.before_data || e.after_data) && (
                 <details className="mt-2 text-xs">
                   <summary className="cursor-pointer text-primary">Ver antes/depois</summary>

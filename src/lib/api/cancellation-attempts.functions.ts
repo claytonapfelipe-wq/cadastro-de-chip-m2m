@@ -1,11 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
+import { operationPin, requireSupabaseAuth } from "./pin-middleware";
 import { safeOperation } from "./customers.functions";
 import { resendCancellationSchema, listAttemptsSchema } from "@/lib/cancellation-attempts";
 
 export const resendCancellationFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([operationPin("carrier")])
   .inputValidator((i: z.input<typeof resendCancellationSchema>) =>
     resendCancellationSchema.parse(i),
   )

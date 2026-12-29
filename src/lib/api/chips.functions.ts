@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireActionPin, requireSupabaseAuth } from "./pin-middleware";
+import { requireActionPin, operationPin, requireSupabaseAuth } from "./pin-middleware";
 import { chipSaveSchema, chipActionSchema, chipFilterSchema } from "@/lib/chip-rules";
 
 async function run<T>(fn: () => Promise<T>): Promise<T> {
@@ -49,7 +49,7 @@ export const checkChipImeiFn = createServerFn({ method: "GET" })
   );
 
 export const saveChipFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([operationPin("chip")])
   .inputValidator((i: z.input<typeof chipSaveSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -57,7 +57,7 @@ export const saveChipFn = createServerFn({ method: "POST" })
     ),
   );
 export const chipActionFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([operationPin("action")])
   .inputValidator((i: z.input<typeof chipActionSchema>) => i)
   .handler(({ data, context }) =>
     run(async () =>
@@ -120,7 +120,7 @@ export const stockSummaryFn=createServerFn({method:"GET"})
  * ------------------------------------------------------------------- */
 
 export const priceChipsBulkFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([requireSupabaseAuth])
   .inputValidator((i: Record<string, unknown>) => i)
   .handler(({ data, context }) =>
     run(async () => {
@@ -223,7 +223,7 @@ export const priceRaisePreviewFn = createServerFn({ method: "POST" })
   );
 
 export const priceRaiseApplyFn = createServerFn({ method: "POST" })
-  .middleware([requireActionPin])
+  .middleware([requireSupabaseAuth])
   .inputValidator((i: Record<string, unknown>) => i)
   .handler(({ data, context }) =>
     run(async () => {

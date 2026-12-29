@@ -335,6 +335,7 @@ export async function listAudit(caller: DB, admin: DB, actorId: string, page: nu
     .from("audit_log")
     .select("*", { count: "exact" })
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(from, from + size - 1);
   if (error) throw new AppError("Falha ao carregar auditoria.");
   if (page === 0) await audit(admin, { actor_id: actorId, action: "auditoria_consultada" });

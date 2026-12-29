@@ -1,8 +1,10 @@
+import {DecisionDialog} from "@/components/app/DecisionDialog";
 import { StockAssignment } from "@/components/app/CustomerDialogs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { CustomerLines } from "@/components/app/CustomerLines";
+beforeEach(()=>{render(<DecisionDialog/>)});
 const api = vi.hoisted(() => ({
   linkedLinesFn: vi.fn(),
   customerMonthlyTotalFn: vi.fn(),
@@ -68,6 +70,11 @@ it("valida e envia preço, veículo e vínculo juntos", async () => {
   }
   fireEvent.change(field, { target: { value: "29,90" } });
   fireEvent.click(save);
+  expect(screen.getByText(/Vincular a linha 55119999 para Ana/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Não"));
+  expect(api.assignChipFn).not.toHaveBeenCalled();
+  fireEvent.click(save);
+  fireEvent.click(screen.getByText("Sim"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
       data: {
@@ -103,6 +110,7 @@ it("transfere para o cliente aberto sem pedir outro destino", async () => {
   await open(previous);
   fireEvent.click(screen.getByText("Compra"));
   fireEvent.click(screen.getByText("Salvar e transferir"));
+  fireEvent.click(screen.getByText("Sim"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
       data: expect.objectContaining({ expected: previous, customer: customer.id }),
@@ -138,6 +146,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
   await waitFor(() => expect(screen.queryByText("Novo cliente")).toBeNull());
   expect(api.assignChipFn).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Salvar e vincular"));
+  fireEvent.click(screen.getByText("Sim"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
       data: expect.objectContaining({ customer: customer.id, expected: null, sale: "31,50" }),
@@ -393,6 +402,7 @@ it("exige modalidade e envia o valor integral do trimestre com vencimento indepe
   });
   expect(screen.getByText(/45,00/)).toBeTruthy();
   fireEvent.click(screen.getByText("Salvar e vincular"));
+  fireEvent.click(screen.getByText("Sim"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
       data: expect.objectContaining({

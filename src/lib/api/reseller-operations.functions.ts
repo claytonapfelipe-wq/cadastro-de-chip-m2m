@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "./pin-middleware";
+import { operationPin, requireSupabaseAuth } from "./pin-middleware";
 import { safeOperation } from "./customers.functions";
 import {
   confirmedMovementSchema,
@@ -48,7 +48,7 @@ export const addResellerMovementFn = createServerFn({ method: "POST" })
   );
 
 export const setResellerChipsFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([operationPin("partner")])
   .inputValidator((i: z.input<typeof setChipsSchema>) => i)
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -142,7 +142,7 @@ export const monthReviewFn = createServerFn({ method: "GET" })
   );
 
 export const transferLineFn = createServerFn({method:"POST"})
-  .middleware([requireSupabaseAuth])
+  .middleware([operationPin("always")])
   .inputValidator((i:z.input<typeof transferLineSchema>)=>transferLineSchema.parse(i))
   .handler(({data,context})=>safeOperation(async()=>
     (await import("./reseller-operations.server")).transferLine(context.supabase,context.userId,data)

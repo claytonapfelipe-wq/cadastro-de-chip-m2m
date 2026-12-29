@@ -1,3 +1,4 @@
+import {decide} from "@/lib/decision";
 import { fleetComparison } from "@/lib/reseller-contracts";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { Link } from "@tanstack/react-router";
@@ -699,7 +700,7 @@ function ChipsPanel({ resellerId, onChanged }: { resellerId: string; onChanged: 
                         size="sm"
                         variant="destructive"
                         disabled={busy}
-                        onClick={() => m.mutate(c.id)}
+                        onClick={async()=>{if(await decide("Desvincular a linha "+(c.msisdn||c.iccid)+"?","Confira o retorno ao estoque."))m.mutate(c.id)}}
                       >
                         Confirmar desvínculo
                       </Button>
@@ -739,8 +740,8 @@ function ChipsPanel({ resellerId, onChanged }: { resellerId: string; onChanged: 
                         size="sm"
                         className="ml-2"
                         disabled={busy || !destination || partners.isError}
-                        onClick={() =>
-                          destination &&
+                        onClick={async () =>
+                          destination && await decide("Transferir a linha "+(c.msisdn||c.iccid)+" para "+(destination.trade_name||destination.legal_name||destination.name)+"?","Confira o novo repasse antes de confirmar.") &&
                           transfer.mutate({
                             source: resellerId,
                             target: destination.id,
@@ -863,8 +864,9 @@ function ChipsPanel({ resellerId, onChanged }: { resellerId: string; onChanged: 
             !sel.length ||
             selected.length !== sel.length
           }
-          onClick={() => {
+          onClick={async () => {
             setErro("");
+            if(!await decide("Vincular ao revendedor "+(current?.trade_name||current?.legal_name||current?.name)+"?",selected.map(c=>c.msisdn||c.iccid).join(", ")))return;
             m.mutate(null);
           }}
         >

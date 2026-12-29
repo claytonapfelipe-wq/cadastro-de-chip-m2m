@@ -1,3 +1,4 @@
+import {DecisionDialog} from "@/components/app/DecisionDialog";
 import { DevicePresence } from "@/components/app/DeviceSecurity";
 import { PinDialogs } from "@/components/app/PersonalPin";
 import { idleExpired, watchIdle } from "@/lib/session-idle";
@@ -108,7 +109,7 @@ const NAV: NavItem[] = [
   { label: "Minha agenda", group: "Operação", icon: CalendarClock, to: "/agenda", dentroDeConfiguracoes: true },
   { label: "Feriados", group: "Administração", icon: ClipboardCheck, to: "/feriados", perm: "feriados.gerenciar", dentroDeConfiguracoes: true },
   { label: "Colaboradores", group: "Administração", icon: Users, to: "/usuarios", perm: "usuarios.gerenciar", dentroDeConfiguracoes: true },
-  { label: "Histórico", group: "Operação", icon: ScrollText, to: "/auditoria", dentroDeConfiguracoes: true },
+  { label: "Histórico", group: "Operação", icon: ScrollText, to: "/auditoria" },
   { label: "Configurações", group: "Administração", icon: SettingsIcon, to: "/configuracoes", perm: "configuracoes.gerenciar" },
 ];
 
@@ -240,6 +241,7 @@ function Shell() {
       await navigate({ to: "/auth", search: { motivo: undefined } });
     }}>
       <>
+        <DecisionDialog/>
         <PinDialogs admin={me.role === "administrador"} />
         <AuthenticatedApp />
       </>

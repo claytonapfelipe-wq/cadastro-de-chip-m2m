@@ -167,7 +167,7 @@ export async function recover(d: z.infer<typeof recoveryInput>) {
   await processPin({ op: "finish", uid, key, candidate }, browser);
   return { username: data.username };
 }
-export async function approve(c: Actor, pin: string, authorization: string) {
+export async function approve(c: Actor, pin: string, authorization: string, carrier=false) {
   if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) throw new AppError(invalidPin);
   const proof = crypto.randomUUID();
   await processPin({ ...actor(c), op: "approve", current: await fingerprint(pin), proof });
@@ -176,7 +176,7 @@ export async function approve(c: Actor, pin: string, authorization: string) {
     process.env["SUPABASE_PUBLISHABLE_KEY"]!,
     {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: { headers: { Authorization: authorization, "x-pin-proof": proof } },
+      global: { headers: { Authorization: authorization, "x-pin-proof": proof,...(carrier?{"x-carrier-confirmed":"yes"}:{}) } },
     },
   );
 }

@@ -1,3 +1,5 @@
+import {ChangeDetails} from "@/components/app/ChangeDetails";
+import {decide} from "@/lib/decision";
 import { LineStatus } from "./LineStatus";
 import { cancelCustomerLineFn } from "@/lib/api/customers.functions";
 import { allowedActions, canExecuteChipAction } from "@/lib/chip-rules";
@@ -103,6 +105,9 @@ export function ChipFormDialog({
     sale_cents: initial?.sale_cents ?? null,
   });
   const [original] = useState(f);
+  const confirmHolder=()=>decide(customer==="none"?"Desvincular a linha "+(f.msisdn||f.iccid)+" de "+(current.data?.name||"seu titular")+"?":
+    (initial?.client_id?"Transferir":"Vincular")+" a linha "+(f.msisdn||f.iccid)+" para "+selectedLabel+"?",
+    ["ICCID "+f.iccid,f.vehicle_plate&&"Placa "+f.vehicle_plate,initial?.client_id&&customer!=="none"&&"O vínculo anterior será encerrado.",customer==="none"&&"A linha poderá continuar gerando custos."].filter(Boolean).join(" · "));
   const missing = initial && customer !== "none"
     ? chipIssues(
         { ...initial, client_id: customer, sale_cents: f.sale_cents, vehicle_plate: f.vehicle_plate, imei: f.imei },
@@ -217,8 +222,9 @@ export function ChipFormDialog({
             <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
           </>}
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
+              if(changed && !await confirmHolder())return;
               setError("");
               mutation.mutate({ids:[],confirmed:false,advance:false});
             }}
@@ -486,9 +492,10 @@ export function ChipFormDialog({
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
               </Button>
               {nextChip && (
-                <Button type="button" disabled={mutation.isPending} onClick={(event) => {
+                <Button type="button" disabled={mutation.isPending} onClick={async (event) => {
                   if (!dirty) return nextChip();
                   if (!event.currentTarget.form?.reportValidity()) return;
+                  if(changed && !await confirmHolder())return;
                   setError("");
                   mutation.mutate({ids:[], confirmed:false, advance:true});
                 }}>
@@ -752,6 +759,7 @@ export function ChipHistoryDialog({ chip, onClose, children }: { children?: Reac
                 {e.previous_status ? CHIP_LABELS[e.previous_status] : "Novo"} →{" "}
                 {CHIP_LABELS[e.new_status]}
               </div>
+              <ChangeDetails before={e.before_data} after={e.after_data}/>
               <details className="mt-2 text-sm">
                 <summary className="cursor-pointer text-primary">Antes e depois</summary>
                 <div className="mt-2 grid gap-4 sm:grid-cols-2">
@@ -1147,7 +1155,7 @@ function CancelLinked({
         },
       }),
     onSuccess: () => {
-      toast.success("Linha desvinculada e em processo de cancelamento.");
+      toast.success("Linha desvinculada. Acompanhe o prazo na aba Cancelamentos.");
       onSaved();
     },
   });

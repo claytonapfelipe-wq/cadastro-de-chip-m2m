@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
  * Usar prefixes evita depender de filtros/paginação e mantém dashboards e sininho coerentes.
  */
 export const CHIP_SYNC_KEYS = [
+  "auditoria",
   "customers",
   "quality",
   "customer-identity",

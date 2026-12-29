@@ -171,6 +171,7 @@ export type Database = {
       }
       audit_log: {
         Row: {
+          actor_label: string | null
           action: string
           actor_id: string | null
           after_data: Json | null

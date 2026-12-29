@@ -1,3 +1,4 @@
+import {decide} from "@/lib/decision";
 import { LineStatus, billable } from "./LineStatus";
 import { nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
 import { todayBR } from "@/lib/chip-rules";
@@ -481,7 +482,7 @@ export function CustomerLines({
                   disabled={m.isPending}
                   onClick={() => setPending(null)}
                 >
-                  Cancelar
+                  Não
                 </Button>
                 <Button type="button" disabled={m.isPending} onClick={() => m.mutate()}>
                   Sim, desvincular
@@ -950,7 +951,7 @@ export function AssignmentDialog({
           <Button
             type="button"
             disabled={m.isPending || !id}
-            onClick={() => {
+            onClick={async () => {
               if (!legacy && (!mode || !start || !due || due < start)) {
                 setError(
                   "Selecione Compra ou Locação e confira as datas de ativação e vencimento.",
@@ -967,6 +968,12 @@ export function AssignmentDialog({
                 return;
               }
               setError("");
+              if(!editing){
+                const name = target?.id===id ? target.name : created?.id===id ? created.name : options.data?.rows.find(c=>c.id===id)?.name;
+                if(!name){setError("Selecione o cliente novamente.");return;}
+                if(!await decide((moving?"Transferir":"Vincular")+" a linha "+(chip.msisdn||chip.iccid)+" para "+name+"?",
+                  ["ICCID "+chip.iccid,plate&&"Placa "+plate,"Valor contratado R$ "+sale,moving&&"A linha sairá do titular atual.",chip.status==="aguardando_ativacao"&&"A linha será ativada hoje."].filter(Boolean).join(" · ")))return;
+              }
               m.mutate();
             }}
           >

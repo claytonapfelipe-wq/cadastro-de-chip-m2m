@@ -1,3 +1,4 @@
+import {ChangeDetails} from "@/components/app/ChangeDetails";
 import { formatDateTimeBR } from "@/lib/datetime";
 import { CUSTOMER_ACTIONS } from "@/lib/customer-rules";
 import { ACTION_LABELS } from "@/lib/chip-rules";
@@ -23,6 +24,7 @@ export function OperationalTimeline({
           <div className="text-xs text-muted-foreground">
             {e.actor_name} · {formatDateTimeBR(e.created_at)}
           </div>
+              <ChangeDetails before={e.before_data} after={e.after_data}/>
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer text-primary">Situação, antes e depois</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">

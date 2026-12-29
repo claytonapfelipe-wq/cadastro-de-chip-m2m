@@ -20,3 +20,11 @@ O servidor usa uma impressão HMAC do PIN e um índice único. Use o mesmo segre
 A versão nova exige confirmação de PIN no servidor. O filtro PostgREST protege cada conta assim que ela inicia o cadastro. Para evitar bloquear o aplicativo antigo antes da publicação, há uma janela de compatibilidade para contas ainda não iniciadas. O banco encerra essa janela automaticamente quando toda a equipe ativa concluir o cadastro. Logo após publicar e verificar o acesso do administrador, execute scripts/enforce-personal-pin.sql para antecipar o encerramento e validar a proteção para toda a base. Prévia e produção podem compartilhar o banco. Não cadastrar PIN em prévia ligada à produção antes de publicar.
 
 Verifique com contas de homologação a recusa de pedidos sem sessão confirmada, a recuperação e o uso único da autorização de uma ação sensível. O teste em supabase/tests/personal-pin.sql é para banco isolado. Nunca registre o corpo das requisições de autenticação, recuperação ou operações sensíveis.
+
+## Vínculos e contato com a operadora
+
+A confirmação da sessão continua obrigatória. O primeiro vínculo e a edição sem mudança de titular dispensam PIN adicional. Transferir, retirar o vínculo, cancelar ou descartar exige confirmação pessoal. Inativar uma AirTag vinculada também remove o vínculo. A exclusão lógica é tratada como descarte. Permanecem as proteções de gestão de usuários e dispositivos.
+
+Ao registrar um pedido ou reenvio de cancelamento de linha, a pessoa confirma o contato externo. Responder Não pausa a operação, permite voltar sem registrar e preserva o prazo anterior. O Sim é uma declaração do colaborador. Não verifica entrega nem efetivação pela operadora. O e-mail opcional é adicional.
+
+O Histórico fica disponível no menu Operação para contas ativas. Os registros mostram data e hora de Brasília, responsável, campos alterados e dados disponíveis antes e depois. O nome do autor é preservado a partir desta versão. O histórico de AirTags também aparece nas fichas dos clientes envolvidos em novos eventos. O registro de operações não inclui o PIN. As funções de segurança e a agenda privada continuam separadas.
