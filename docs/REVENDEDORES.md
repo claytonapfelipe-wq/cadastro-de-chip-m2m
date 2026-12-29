@@ -58,3 +58,9 @@ Os valores dos exemplos não definem regras gerais. Continuar pelo GitHub sem us
 Na emissão individual e em lote, a fatura e o demonstrativo são gravados na mesma transação. Divergências de quantidades ou subtotais impedem a emissão. A consulta autenticada reutiliza a cópia gravada, com vencimento e dados do momento da emissão. A conferência de movimentos continua operacional.
 
 Faturas anteriores à migração 20261229110000 preservam os totais originais. Seus detalhes usam dados atuais identificados como reconstruídos. Não usar esses detalhes para comprovar vínculos históricos. A definição de novos preços por revendedor continua pendente.
+
+## Painel financeiro
+
+Em Revendedores → Financeiro, a previsão considera apenas contratos ativos sem fatura emitida. Faturas e avulsas seguem a competência, carnês seguem o vencimento da parcela. Recebido corresponde às baixas desses títulos. Atrasos são calculados pelo saldo individual no calendário de São Paulo.
+
+Margem das linhas considera apenas o repasse dos chips faturáveis menos seus custos cadastrados. Usa dados do fechamento quando disponíveis. Faturas antigas sem arquivo, linhas sem custo positivo e divergências de quantidade não geram margem estimada. Nenhum preço é redefinido.

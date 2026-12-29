@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { CreditCard, Wallet, CalendarClock, ReceiptText } from "lucide-react";
+import { CreditCard, ReceiptText } from "lucide-react";
 import {
   resellerFinanceSummaryFn, resellerInstallmentsFn,
   createResellerInstallmentFn, payResellerInstallmentFn,
@@ -31,13 +31,16 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
     queryFn:()=>consultar({data:{competence}}),
     refetchInterval:30000,
   });
-  const d=q.data;
+  const d=q.isError?undefined:q.data;
+  const [filter,setFilter]=useState("");
+  const [search,setSearch]=useState("");
+  const rows=(d?.rows??[]).filter(r=>(!filter||r.status_pagamento===filter)&&r.nome.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a,b)=>b.overdue-a.overdue||b.receber_cents-a.receber_cents);
   return <section className="space-y-3">
     <div>
-      <h2 className="text-lg font-semibold">Financeiro real e situação das linhas</h2>
+      <h2 className="text-lg font-semibold">Financeiro da competência</h2>
       <p className="text-xs text-muted-foreground">
-        Faturas emitidas da competência escolhida e carnês avulsos cadastrados (todas as parcelas).
-        Faturamento previsto não é pagamento recebido. Nenhuma cobrança é presumida.
+        Faturas e avulsas da competência, mais parcelas com vencimento no mês. Recebimentos seguem a cobrança, mesmo quando pagos em outro mês.
       </p>
     </div>
     {q.isError && <Alert variant="destructive"><AlertDescription>
@@ -48,54 +51,60 @@ export function ResellerFinancialDashboard({competence}:{competence:string}){
     {d && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          {label:"Valores registrados como pagos",value:moeda(d.paid_cents),sub:"Faturas + carnês; histórico de baixas"},
-          {label:"Valores ainda a receber",value:moeda(d.receivable_cents),sub:"Saldos das cobranças registradas"},
-          {label:"Revendedores que pagaram",value:String(d.paid_resellers),sub:"Com todas as cobranças consideradas quitadas"},
-          {label:"Revendedores com valores em aberto",value:String(d.unpaid_resellers),sub:"Inclui vencidos e a vencer"},
-          {label:"Sem cobrança registrada",value:String(d.without_bills),sub:"Não significa inadimplência"},
-          {label:"Linhas ativas",value:String(d.lines.ativas),sub:"Vinculadas atualmente"},
-          {label:"Linhas em cancelamento",value:String(d.lines.em_cancelamento),sub:"Vinculadas atualmente"},
-          {label:"Aguardando reativação",value:String(d.lines.reativacao),sub:"Reativação solicitada"},
-          {label:"Linhas canceladas",value:String(d.lines.canceladas),sub:"Ainda vinculadas ao revendedor"},
-          {label:"Cobranças internas recebidas",value:moeda(d.manual_paid_cents),sub:"Competência "+competence},
-          {label:"Cobranças internas a receber",value:moeda(d.manual_receivable_cents),sub:"Competência "+competence},
-          {label:"Faturas recebidas",value:moeda(d.invoices_paid_cents),sub:"Competência "+competence},
-          {label:"Faturas a receber",value:moeda(d.invoices_receivable_cents),sub:"Competência "+competence},
-          {label:"Carnês a receber",value:moeda(d.installments_receivable_cents),sub:"Parcelas avulsas de todos os períodos"},
-        ].map(item=><Card key={item.label}><CardContent className="p-3">
-          <p className="text-xs text-muted-foreground">{item.label}</p>
-          <p className="mt-1 text-xl font-bold tabular-nums">{item.value}</p>
-          <p className="text-xs text-muted-foreground">{item.sub}</p>
+          ["Previsão a emitir",d.forecast,"Contratos ativos sem fatura"],
+          ["Recebido",d.paid_cents,"Baixas das cobranças selecionadas"],
+          ["A vencer",d.receivable_cents-d.overdue,"Inclui vencimentos de hoje"],
+          ["Vencido",d.overdue,"Saldo em atraso"],
+        ].map(([label,value,sub])=><Card key={label}><CardContent className="p-4">
+          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className={label==="Vencido" && Number(value)>0?"text-xl font-bold text-destructive":"text-xl font-bold"}>{moeda(Number(value))}</p>
+          <p className="text-xs text-muted-foreground">{sub}</p>
         </CardContent></Card>)}
       </div>
-      <Card><CardContent className="space-y-3 p-4">
-        <h3 className="font-semibold">Situação financeira por revendedor</h3>
+      <Card><CardContent className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Total a receber · {moeda(d.receivable_cents)}</h3>
+          <div className="flex flex-wrap gap-2">
+            <Input placeholder="Buscar revendedor" aria-label="Buscar revendedor" className="w-48" value={search} onChange={e=>setSearch(e.target.value)}/>
+            <select aria-label="Filtrar situação" className="rounded-md border bg-background p-2 text-sm" value={filter} onChange={e=>setFilter(e.target.value)}>
+              <option value="">Todas as situações</option>
+              {Object.entries(statusPagamento).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[690px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-right text-sm tabular-nums">
             <thead><tr className="border-b text-xs text-muted-foreground">
-              <th className="p-2">Revendedor</th><th className="p-2">Faturas / Cobranças internas / Carnês</th>
-              <th className="p-2 text-right">Pago</th><th className="p-2 text-right">A receber</th>
-              <th className="p-2 text-right">Ativas</th><th className="p-2 text-right">Canceladas</th>
-              <th className="p-2 text-right">Reativação</th><th className="p-2">Situação</th>
+              <th className="p-2 text-left">Revendedor</th>
+              {["A emitir","Recebido","A vencer","Vencido","Margem das linhas","Situação"].map(t=><th key={t} className="p-2">{t}</th>)}
             </tr></thead>
-            <tbody>{d.rows.map(r=><tr key={r.id} className="border-b last:border-0">
-              <td className="p-2 font-medium">{r.nome}</td>
-              <td className="p-2">{r.faturas} faturas / {r.cobrancas_manuais} internas / {r.parcelas} parcelas</td>
-              <td className="p-2 text-right tabular-nums">{moeda(r.pago_cents)}</td>
-              <td className="p-2 text-right tabular-nums">{moeda(r.receber_cents)}</td>
-              <td className="p-2 text-right">{r.linhas.ativas}</td>
-              <td className="p-2 text-right">{r.linhas.canceladas}</td>
-              <td className="p-2 text-right">{r.linhas.reativacao}</td>
-              <td className="p-2"><Badge variant={r.status_pagamento==="pago"?"default":"outline"}>
-                {statusPagamento[r.status_pagamento]??r.status_pagamento}
-              </Badge></td>
+            <tbody>{rows.map(r=><tr key={r.id} className="border-b last:border-0">
+              <td className="p-2 text-left">
+                <span className="font-medium">{r.nome}</span>
+                <p className="text-xs text-muted-foreground">{r.faturas} faturas · {r.cobrancas_manuais} avulsas · {r.parcelas} parcelas</p>
+              </td>
+              <td className="p-2">{r.forecast ? moeda(r.forecast) : "—"}</td>
+              <td className="p-2">{moeda(r.pago_cents)}</td>
+              <td className="p-2">{moeda(r.receber_cents-r.overdue)}</td>
+              <td className={r.overdue?"p-2 font-semibold text-destructive":"p-2"}>{moeda(r.overdue)}</td>
+              <td className="p-2">
+                {r.margin!==null ? moeda(r.margin) : "—"}
+                <p className="text-xs text-muted-foreground">{r.source==="legacy"?"Sem histórico":r.missing? `${r.missing} sem custo`:r.margin===null?"":r.source==="archive"?"Fechamento":"Estimativa"}</p>
+              </td>
+              <td className="p-2"><Badge variant={r.overdue?"destructive":"outline"}>{statusPagamento[r.status_pagamento]}</Badge></td>
             </tr>)}</tbody>
           </table>
+          {!rows.length && <p className="p-4 text-sm">Nenhum revendedor encontrado.</p>}
         </div>
-        <p className="text-xs text-muted-foreground">
-          “Sem cobrança emitida” não significa que o revendedor não pagou.
-          Linhas desvinculadas não aparecem no estoque atual de cada revendedor.
-        </p>
+        <p className="text-xs text-muted-foreground">Margem das linhas = repasse dos chips menos custo do fornecedor. Exclui veículos, taxas, serviços e demais despesas. Os filtros afetam apenas a tabela.</p>
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Recebido e a receber por origem</summary>
+          {[
+            ["Faturas",d.invoices_paid_cents,d.invoices_receivable_cents],
+            ["Avulsas",d.manual_paid_cents,d.manual_receivable_cents],
+            ["Carnês",d.installments_paid_cents,d.installments_receivable_cents]
+          ].map(([name,paid,due])=><p className="mt-2" key={name}>{name} · {moeda(Number(paid))} recebidos · {moeda(Number(due))} a receber</p>)}
+        </details>
       </CardContent></Card>
     </>}
   </section>;
