@@ -1,3 +1,4 @@
+import { CompanyFinance } from "@/components/app/CompanyFinance";
 import { summary as tagSummary } from "@/lib/airtags";
 import { TagDashboard, useTags } from "@/components/app/AirTags";
 import { Produtividade } from "@/components/app/Produtividade";
@@ -301,7 +302,7 @@ function Painel() {
   const previsao = extra?.financeiro;
   const tags = useTags();
   const tagAmount = (month: string) => tagSummary(tags.data ?? [], month).forecast;
-  const tagNote = tags.data ? "Chips + AirTags + revendedores" : "Parcial · sem dados de AirTags";
+
 
   if (dash.isPending && !d) {
     return (
@@ -346,6 +347,7 @@ function Painel() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {d?.is_admin && <Button asChild size="sm" variant="outline"><a href="#financeiro-geral"><Wallet className="mr-1 size-4"/>Financeiro</a></Button>}
           {d?.is_admin && <ManagementReports />}
           {d?.is_admin && <InvoiceReview />}
           {d?.is_admin && <Disputes />}
@@ -496,33 +498,14 @@ function Painel() {
         </section>
       )}
 
+      {d?.is_admin && <CompanyFinance open={setGroup} />}
       {d?.is_admin && group && <FinancialLines group={group} onClose={() => setGroup(null)} />}
       {d?.is_admin && previsao && (
         <Margins summary={previsao.margins} customers={previsao.clientes} openCustomer={setClienteId} openGroup={setGroup} />
       )}
       {d?.is_admin && previsao && (
         <section className="space-y-3">
-          <div>
-            <h2 className="text-lg font-semibold">Previsão financeira — clientes e revendedores</h2>
-            <p className="text-xs text-muted-foreground">
-              Estimativas baseadas nos valores e regras de cobrança cadastrados. Não representam faturas pagas nem valores recebidos.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { grupo: "clientes" as const, titulo: "Previsto de clientes · chips", valor: previsao.clientes_cents, detalhe: `${previsao.clientes_com_linhas} clientes com chips ativos vinculados` },
-              { titulo: "Previsto de revendedores", valor: previsao.revendedores_cents, detalhe: `Competência ${previsao.competencia} · revendedores ativos` },
-              { titulo: "Total projetado", valor: previsao.clientes_cents + previsao.revendedores_cents + tagAmount(previsao.meses?.[0]?.month ?? previsao.competencia), detalhe: tagNote },
-              { grupo: "cancelamento" as const, titulo: "Gastos com cancelamentos", valor: f?.taxa_cancelamento_cents ?? 0, detalhe: "Taxas registradas nas linhas · acumulado, não mensal" },
-            ].map((item) => (
-              <div key={item.titulo} className="cartao-numero p-4">
-                <p className="text-xs font-semibold">{item.titulo}</p>
-                <p className="mt-2 text-xl font-bold tabular-nums">{reais(item.valor)}</p>
-                <p className="mt-2 text-xs text-muted-foreground">{item.detalhe}</p>
-                {item.grupo && details(item.grupo)}
-              </div>
-            ))}
-          </div>
+          <h2 className="text-lg font-semibold">Detalhes da carteira atual</h2>
           {clienteId && (
             <ChipCustomerDetails id={clienteId} onClose={() => setClienteId(null)}
               onSaved={() => atualizarIndicadoresDeChips(qc)} />
@@ -566,7 +549,7 @@ function Painel() {
               )}
             </CardContent></Card>
             <Card><CardContent className="space-y-3 p-4">
-              <h3 className="font-semibold">Previsão por revendedor</h3>
+              <h3 className="font-semibold">Contratos atuais por revendedor · sem taxas e avulsos</h3>
               {previsao.revendedores.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum revendedor ativo.</p>
               ) : (
@@ -861,7 +844,7 @@ function Painel() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               <Wallet className="h-5 w-5 text-muted-foreground" />
-              Financeiro das linhas
+              Valores cadastrais das linhas
             </h2>
             <Button asChild size="sm" variant="ghost">
               <Link to="/configuracoes">
@@ -894,7 +877,7 @@ function Painel() {
                 I: PackageCheck,
               },
               {
-                grupo: "uso" as const, t: "Lucro estimado em uso",
+                grupo: "uso" as const, t: "Diferença cadastral em uso",
                 v: reais(f.lucro_ativo_cents),
                 a: "Venda menos custo das ativas vinculadas, incluindo cadastros incompletos",
                 c:

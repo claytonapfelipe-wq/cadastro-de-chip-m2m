@@ -170,6 +170,9 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
       query = query.eq("status", "ativo").not("client_id", "is", null);
       if (group === "mensalidades") query = query.or("sale_cents.is.null,sale_cents.lte.0");
       break;
+    case "custoAtivo":
+      query = query.eq("status", "ativo").or("cost_cents.is.null,cost_cents.lte.0");
+      break;
     case "custo":
       query = query.is("cost_cents", null);
       break;
@@ -211,4 +214,12 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
             : null,
     })),
   };
+}
+
+export async function companyFinance(caller:DB,userId:string,month:string) {
+  await requireActiveAdmin(caller,userId);
+  const {companyFinanceSchema}=await import("../company-finance");
+  const {data,error}=await caller.rpc("company_finance" as never,{p_month:month} as never);
+  if(error) throw new AppError("Não foi possível consultar o consolidado financeiro.");
+  return companyFinanceSchema.parse(data);
 }

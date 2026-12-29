@@ -1,3 +1,4 @@
+import { financeMonth } from "../company-finance";
 import { financialFilter, type FinancialFilter } from "@/lib/financial-lines";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "./pin-middleware";
@@ -21,3 +22,9 @@ export const financialLinesFn = createServerFn({ method: "GET" })
       data,
     ),
   );
+
+export const companyFinanceFn=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((month:string)=>financeMonth.parse(month))
+  .handler(async({context,data})=>
+    (await import("./dashboard-indicadores.server")).companyFinance(context.supabase,context.userId,data));
