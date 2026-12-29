@@ -1,3 +1,4 @@
+import {batchSchema,type LineBatch} from "../financial-lines";
 import { financeMonth } from "../company-finance";
 import { classification,type Classification, financialFilter, type FinancialFilter } from "@/lib/financial-lines";
 import { createServerFn } from "@tanstack/react-start";
@@ -38,3 +39,8 @@ export const classifyLineFn=createServerFn({method:"POST"})
  .middleware([requireSupabaseAuth])
  .inputValidator((input:Classification)=>classification.parse(input))
  .handler(async({context,data})=>(await import("./dashboard-indicadores.server")).classifyLine(context.supabase,context.userId,data));
+
+export const classifyBatchFn=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:LineBatch)=>batchSchema.parse(input))
+ .handler(async({context,data})=>(await import("./dashboard-indicadores.server")).classifyBatch(context.supabase,context.userId,data));

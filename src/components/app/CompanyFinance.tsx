@@ -1,3 +1,5 @@
+import { plural } from "@/lib/utils";
+import { toast } from "sonner";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -11,8 +13,9 @@ import { Button } from "@/components/ui/button";
 export function CompanyFinance({
   open,
 }: {
-  open: (group: "livres" | "custoAtivo" | "mensalidades") => void;
+  open: (group: "avaliarCancelamento" | "livres" | "custoAtivo" | "mensalidades") => void;
 }) {
+  const [busy, setBusy] = useState(false);
   const [offset, setOffset] = useState(0);
   const start = parseISO(currentCompetence() + "-01");
   const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i));
@@ -57,6 +60,36 @@ export function CompanyFinance({
             Projeção com a carteira atual · {d.customers} clientes com plano · {d.active} linhas
             ativas · {d.trackers} IMEIs distintos · {d.tags} AirTags ativas
           </p>
+          <div className="flex gap-2">
+            {(["pdf", "xlsx"] as const).map((ext) => (
+              <Button
+                key={ext}
+                disabled={busy}
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const file = await (
+                      await import("@/lib/finance-report")
+                    ).financeFile(d, month, ext);
+                    const a = document.createElement("a");
+                    const url = URL.createObjectURL(file);
+                    a.href = url;
+                    a.download = "CarBlock-Financeiro-" + month + "." + ext;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 60000);
+                  } catch {
+                    toast.error("Falha ao gerar relatório. Tente novamente.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Baixar {ext === "pdf" ? "PDF" : "Excel"}
+              </Button>
+            ))}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
               ["Receita prevista", formatBRL(t.revenue)],
@@ -110,6 +143,26 @@ export function CompanyFinance({
               {d.missingFees > 0 && <p>{d.missingFees} eventos sem taxa registrada.</p>}
             </div>
           )}
+          <div className="space-y-2 rounded-lg border p-3 text-sm">
+            <h3 className="font-semibold">
+              Economia potencial · {plural(d.candidates, "candidata", "candidatas")} a cancelamento
+            </h3>
+            <strong>
+              {formatBRL(d.savings)}/mês · {formatBRL(d.savings * 12)} em 12 meses
+            </strong>
+            <p>
+              Estimativa bruta se todas as candidatas forem canceladas, a preços constantes e sem
+              taxas de saída. Os custos continuam no saldo até o cancelamento efetivo.
+            </p>
+            {d.unknownSavings > 0 && (
+              <p>Fora da estimativa por custo ausente ou zerado · {d.unknownSavings}</p>
+            )}
+            {d.candidates > 0 && (
+              <Button variant="outline" size="sm" onClick={() => open("avaliarCancelamento")}>
+                Conferir candidatas
+              </Button>
+            )}
+          </div>
           <div className="grid gap-5 md:grid-cols-2">
             <div>
               <h3 className="font-semibold">Receitas do mês</h3>

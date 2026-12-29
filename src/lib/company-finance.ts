@@ -3,6 +3,9 @@ import { z } from "zod";
 const amount = z.number().int().nonnegative();
 export const financeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 export const companyFinanceSchema = z.object({
+  candidates: amount,
+  savings: amount,
+  unknownSavings: amount,
   customers: amount,
   chips: amount,
   tags: amount,

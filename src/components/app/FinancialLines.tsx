@@ -1,5 +1,6 @@
-import {LineDestination} from "./LineDestination";
-import {formatDateTimeBR} from "@/lib/datetime";
+import { BatchReview } from "./BatchReview";
+import { LineDestination } from "./LineDestination";
+import { formatDateTimeBR } from "@/lib/datetime";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -95,6 +96,15 @@ export function FinancialLines({
         {options.error && (
           <p role="alert">Não foi possível carregar as opções de edição. {options.error.message}</p>
         )}
+        {!lineId && lines.data && !lines.isError && (
+          <BatchReview
+            key={JSON.stringify([filter, lines.data.rows.map((r) => [r.id, r.revision])])}
+            rows={lines.data.rows.filter(
+              (r) => r.status === "ativo" && !r.client_id && !r.reseller_id,
+            )}
+            refresh={refresh}
+          />
+        )}
         {total === 0 && <p>Nenhuma linha encontrada.</p>}
         {assign && (
           <StockAssignment
@@ -144,11 +154,20 @@ export function FinancialLines({
                   <span>Somente consulta</span>
                 )}
               </div>
-              {!l.client_id && !l.reseller_id && l.status==="ativo" && (
-                <p className="text-xs text-muted-foreground">Última conexão registrada · {l.lastConnection ? formatDateTimeBR(l.lastConnection) : "Sem informação"}</p>
+              {!l.client_id && !l.reseller_id && l.status === "ativo" && (
+                <p className="text-xs text-muted-foreground">
+                  Última conexão registrada ·{" "}
+                  {l.lastConnection ? formatDateTimeBR(l.lastConnection) : "Sem informação"}
+                </p>
               )}
-              {!l.client_id && !l.reseller_id && l.status==="ativo" && (
-                <LineDestination key={l.id+":"+l.revision} id={l.id} revision={l.revision} current={l.destination} refresh={refresh}/>
+              {!l.client_id && !l.reseller_id && l.status === "ativo" && (
+                <LineDestination
+                  key={l.id + ":" + l.revision}
+                  id={l.id}
+                  revision={l.revision}
+                  current={l.destination}
+                  refresh={refresh}
+                />
               )}
               {l.client_id ? (
                 <button

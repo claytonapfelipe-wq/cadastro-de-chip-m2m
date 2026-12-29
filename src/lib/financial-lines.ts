@@ -127,3 +127,13 @@ export function operationalSummary(
   }
   return rows;
 }
+
+export const batchSchema = z.object({
+  kind: z.enum(destinations),
+  rows: z
+    .array(classification.pick({ id: true, revision: true }))
+    .min(1)
+    .max(pageSize)
+    .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length),
+});
+export type LineBatch = z.infer<typeof batchSchema>;

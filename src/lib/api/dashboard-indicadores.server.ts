@@ -275,3 +275,8 @@ export async function classifyLine(db:DB,userId:string,data:Classification){
  verificar(await db.rpc("classify_free_line",{p_id:data.id,p_revision:data.revision,p_kind:data.kind}));
  return true;
 }
+
+export async function classifyBatch(db:DB,userId:string,data:import("../financial-lines").LineBatch){
+ await requireActiveAdmin(db,userId);
+ return verificar(await db.rpc("classify_free_batch",{p_rows:data.rows,p_kind:data.kind})).data;
+}

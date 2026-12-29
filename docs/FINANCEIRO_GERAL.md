@@ -24,3 +24,11 @@ Cada linha ativa sem cliente e sem revendedor entra uma vez na conferência. A �
 O administrador abre uma lista de linhas ativas sem titular, escolhe o destino e salva. Pode voltar a Sem classificação. Em estoque e Uso interno identificam destinos conhecidos. Aguardando identificação e Candidata a cancelamento exigem acompanhamento. Nenhuma categoria altera os cálculos ou solicita cancelamento. Os grupos operacionais e os de conexão apresentam a mesma carteira sob dois critérios.
 
 O histórico do chip registra a edição e o autor. Vincular a cliente ou revendedor ou sair do estado ativo limpa a classificação atual. Se voltar a ficar livre, a linha exige nova conferência.
+
+### Lotes, economia e relatórios
+
+Na lista de linhas, o administrador pode abrir Classificar em lote. A seleção abrange as linhas ativas livres da página, até 15. A revisão mostra apenas destinos que vão mudar. Trocas de busca, página ou revisão reiniciam a seleção. A operação ordena os IDs, verifica as revisões e grava o lote em uma única transação. Conflitos impedem a gravação de todo o lote.
+
+O consolidado soma os custos positivos das candidatas a cancelamento ainda ativas e livres. O potencial de 12 meses multiplica o mensal por 12, sem taxas de saída e com preços constantes. A previsão mantém o custo atual. A última conexão e a ausência de titular sozinhas não determinam economia.
+
+Baixar PDF e Baixar Excel usam os mesmos dados da competência exibida. A carteira representa a posição atual. Os recebimentos dos revendedores e o custo de linhas livres já integram os totais. A planilha armazena valores numéricos em reais.
