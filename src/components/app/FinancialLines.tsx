@@ -1,3 +1,4 @@
+import {LineDestination} from "./LineDestination";
 import {formatDateTimeBR} from "@/lib/datetime";
 import { plural } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -145,6 +146,9 @@ export function FinancialLines({
               </div>
               {!l.client_id && !l.reseller_id && l.status==="ativo" && (
                 <p className="text-xs text-muted-foreground">Última conexão registrada · {l.lastConnection ? formatDateTimeBR(l.lastConnection) : "Sem informação"}</p>
+              )}
+              {!l.client_id && !l.reseller_id && l.status==="ativo" && (
+                <LineDestination key={l.id+":"+l.revision} id={l.id} revision={l.revision} current={l.destination} refresh={refresh}/>
               )}
               {l.client_id ? (
                 <button

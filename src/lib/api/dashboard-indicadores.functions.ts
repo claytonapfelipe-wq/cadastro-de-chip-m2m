@@ -1,5 +1,5 @@
 import { financeMonth } from "../company-finance";
-import { financialFilter, type FinancialFilter } from "@/lib/financial-lines";
+import { classification,type Classification, financialFilter, type FinancialFilter } from "@/lib/financial-lines";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "./pin-middleware";
 
@@ -33,3 +33,8 @@ export const financialPendingFn=createServerFn({method:"GET"})
   .middleware([requireSupabaseAuth])
   .handler(async({context})=>
     (await import("./dashboard-indicadores.server")).financialPending(context.supabase,context.userId));
+
+export const classifyLineFn=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:Classification)=>classification.parse(input))
+ .handler(async({context,data})=>(await import("./dashboard-indicadores.server")).classifyLine(context.supabase,context.userId,data));

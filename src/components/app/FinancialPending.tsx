@@ -1,5 +1,5 @@
 import { formatMoney } from "@/lib/money";
-import type { reviewActiveLines } from "@/lib/financial-lines";
+import type { operationalSummary, reviewActiveLines } from "@/lib/financial-lines";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, RefreshCw } from "lucide-react";
@@ -80,8 +80,10 @@ const guidance = {
 
 export function LineReview({
   rows,
+  operational,
   open,
 }: {
+  operational?: ReturnType<typeof operationalSummary>;
   rows: ReturnType<typeof reviewActiveLines>;
   open: (group: FinancialFilter["group"]) => void;
 }) {
@@ -120,6 +122,30 @@ export function LineReview({
           </button>
         ))}
       </div>
+      {operational && (
+        <div className="space-y-2 border-t pt-3">
+          <h3 className="font-semibold">Classificação operacional</h3>
+          <p className="text-xs text-muted-foreground">
+            As mesmas linhas por destino. Abra uma lista para classificar. A classificação preserva
+            a cobrança e o status da linha.
+          </p>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+            {operational.map(({ group, count, cents }) => (
+              <button
+                type="button"
+                key={group}
+                disabled={!count}
+                onClick={() => open(group)}
+                className="grid gap-1 rounded-lg border p-3 text-left text-sm enabled:hover:border-primary disabled:text-muted-foreground"
+              >
+                <span>{financialTitles[group]}</span>
+                <strong>{count.toLocaleString("pt-BR")}</strong>
+                <span>{formatMoney(cents)}/mês</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

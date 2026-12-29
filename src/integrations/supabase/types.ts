@@ -608,6 +608,7 @@ export type Database = {
       }
       chips: {
         Row: {
+          operational_review: string | null
           tracker_model: string | null
           installation_date: string | null
           installation_technician: string | null
@@ -2607,6 +2608,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      classify_free_line: { Args: {p_id:string; p_revision:number;p_kind:string}; Returns: undefined }
       accept_invite: {
         Args: {
           p_cpf?: string

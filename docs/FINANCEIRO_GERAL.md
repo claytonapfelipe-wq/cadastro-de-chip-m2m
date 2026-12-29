@@ -18,3 +18,9 @@ Os contadores e as listas usam os mesmos filtros no servidor. A busca aceita nú
 ### Conferência de linhas ativas sem titular
 
 Cada linha ativa sem cliente e sem revendedor entra uma vez na conferência. A última conexão registrada separa os últimos 30 dias das conexões mais antigas. Quando a data falta, o painel separa as linhas com placa ou IMEI das que exigem conferência pelo ICCID. As listas priorizam os maiores custos. A soma considera apenas custos positivos cadastrados. A triagem não comprova uso, localização ou economia e não executa cancelamentos.
+
+### Classificação operacional
+
+O administrador abre uma lista de linhas ativas sem titular, escolhe o destino e salva. Pode voltar a Sem classificação. Em estoque e Uso interno identificam destinos conhecidos. Aguardando identificação e Candidata a cancelamento exigem acompanhamento. Nenhuma categoria altera os cálculos ou solicita cancelamento. Os grupos operacionais e os de conexão apresentam a mesma carteira sob dois critérios.
+
+O histórico do chip registra a edição e o autor. Vincular a cliente ou revendedor ou sair do estado ativo limpa a classificação atual. Se voltar a ficar livre, a linha exige nova conferência.

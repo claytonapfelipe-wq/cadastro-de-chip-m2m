@@ -5,7 +5,7 @@ import { FinancialLines } from "@/components/app/FinancialLines";
 import { financialFilter } from "@/lib/financial-lines";
 const load = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
-vi.mock("@/lib/api/dashboard-indicadores.functions", () => ({ financialLinesFn: load }));
+vi.mock("@/lib/api/dashboard-indicadores.functions", () => ({ financialLinesFn: load, classifyLineFn: vi.fn() }));
 vi.mock("@/lib/api/chips.functions", () => ({ chipOptionsFn: async () => ({}) }));
 vi.mock("@/components/app/CustomerDialogs", () => ({
   ChipCustomerDetails: ({ id }: { id: string }) => <p>{id}</p>,

@@ -501,7 +501,7 @@ function Painel() {
 
       {d?.is_admin && <CompanyFinance open={setGroup} />}
       {d?.is_admin && <FinancialPending open={setGroup} />}
-      {d?.is_admin && previsao?.review && !indicadores.isError && <LineReview rows={previsao.review} open={setGroup} />}
+      {d?.is_admin && previsao?.review && !indicadores.isError && <LineReview operational={previsao.operational} rows={previsao.review} open={setGroup} />}
       {d?.is_admin && group && <FinancialLines key={group} group={group} onClose={() => setGroup(null)} />}
       {d?.is_admin && previsao && (
         <Margins summary={previsao.margins} customers={previsao.clientes} openCustomer={setClienteId} openGroup={setGroup} />

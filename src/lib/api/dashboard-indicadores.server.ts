@@ -2,7 +2,7 @@ import {projected,type PlanRow} from "../service-plan";
 import { analyzeMargins, type ActiveLine } from "@/lib/margins";
 import { addMonths, addDays, format, parseISO } from "date-fns";
 import { requireActiveAdmin } from "./core.server";
-import { reviewActiveLines, reviewCutoff, type ReviewLine, pendingGroups, financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
+import { operationalSummary,type Classification, reviewActiveLines, reviewCutoff, type ReviewLine, pendingGroups, financialFilter, pageSize, type FinancialFilter } from "@/lib/financial-lines";
 import { chipRowSchema, todayBR, ALERT_DAYS } from "@/lib/chip-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -61,6 +61,7 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     fornecedores: { total: fornecedores, ativos: fornecedoresAtivos, inativos: fornecedores - fornecedoresAtivos },
     revendedores: { total: revendedores, ativos: revendedoresAtivos, inativos: revendedores - revendedoresAtivos },
     financeiro: null as null | {
+      operational:ReturnType<typeof operationalSummary>;
       review: ReturnType<typeof reviewActiveLines>;
       clientes_cents: number;
       semPlano:number;
@@ -83,11 +84,11 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
 
   // Receita projetada por cliente = valores de venda das linhas ativas vinculadas.
   // Não são recebimentos, faturas emitidas ou pagamentos conciliados.
-  const linhas: (ActiveLine & PlanRow & ReviewLine)[] = [];
+  const linhas: (ActiveLine & PlanRow & ReviewLine & {operational_review:string|null})[] = [];
   let lastId: string | undefined;
   for (;;) {
     const query = caller.from("chips")
-      .select("id,client_id,reseller_id,cost_cents,sale_cents,plan_due,plan_months,plan_start,plan_cents,msisdn,iccid,imei,vehicle_plate,last_connection_at")
+      .select("id,client_id,reseller_id,cost_cents,sale_cents,plan_due,plan_months,plan_start,plan_cents,msisdn,iccid,imei,vehicle_plate,last_connection_at,operational_review")
       .eq("status", "ativo").is("reseller_id", null)
       .order("id").limit(1000);
     if (lastId) query.gt("id", lastId);
@@ -128,6 +129,7 @@ export async function dashboardIndicadores(caller: DB, userId: string) {
     return {month:key,amount:billed.reduce((sum,l)=>sum+projected(l,key),0)};
   });
   base.financeiro = {
+    operational:operationalSummary(linhas),
     review:reviewActiveLines(linhas,agora),
     meses,
     semPlano:billed.filter(l=>!l.plan_months).length,
@@ -173,6 +175,7 @@ export async function financialLines(db: DB, userId: string, input: FinancialFil
         carrier_name: r.carriers?.name ?? "",
         supplier_name: r.suppliers?.company_name ?? "",
       }),
+      destination:r.operational_review,
       lastConnection:r.last_connection_at,
       holder: r.client_id ? (names.get(r.client_id) ?? "Cliente") : (r.resellers?.name ?? null),
       fee:
@@ -204,6 +207,14 @@ function lineQuery(db:DB,group:FinancialFilter["group"],head:boolean) {
       break;
     case "vinculadasSemImei":
       query = query.eq("status","ativo").or("client_id.not.is.null,reseller_id.not.is.null").or("imei.is.null,imei.eq.");
+      break;
+    case "semRevisao":
+    case "emEstoque":
+    case "interno":
+    case "identificar":
+    case "avaliarCancelamento":
+      query=query.eq("status","ativo").is("client_id",null).is("reseller_id",null);
+      query=group==="semRevisao"?query.is("operational_review",null):query.eq("operational_review",group);
       break;
     case "recentes":
     case "antigas":
@@ -257,4 +268,10 @@ export async function financialPending(db:DB,userId:string) {
     if(result.count===null) throw new AppError("Contagem de pendências indisponível.");
     return {group,count:result.count};
   }));
+}
+
+export async function classifyLine(db:DB,userId:string,data:Classification){
+ await requireActiveAdmin(db,userId);
+ verificar(await db.rpc("classify_free_line",{p_id:data.id,p_revision:data.revision,p_kind:data.kind}));
+ return true;
 }

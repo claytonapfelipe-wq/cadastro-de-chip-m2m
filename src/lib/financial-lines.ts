@@ -1,6 +1,20 @@
 import { z } from "zod";
+export const destinations = [
+  "semRevisao",
+  "emEstoque",
+  "interno",
+  "identificar",
+  "avaliarCancelamento",
+] as const;
+export const classification = z.object({
+  id: z.string().uuid(),
+  revision: z.number().int().positive(),
+  kind: z.enum(destinations),
+});
+export type Classification = z.infer<typeof classification>;
 export const financialFilter = z.object({
   group: z.enum([
+    ...destinations,
     "recentes",
     "antigas",
     "identificadas",
@@ -26,6 +40,11 @@ export const financialFilter = z.object({
 });
 export type FinancialFilter = z.infer<typeof financialFilter>;
 export const financialTitles: Record<FinancialFilter["group"], string> = {
+  semRevisao: "Sem classificação",
+  emEstoque: "Em estoque",
+  interno: "Uso interno",
+  identificar: "Aguardando identificação",
+  avaliarCancelamento: "Candidata a cancelamento",
   recentes: "Conexão nos últimos 30 dias",
   antigas: "Última conexão há mais de 30 dias",
   identificadas: "Sem data · com IMEI ou placa",
@@ -90,6 +109,21 @@ export function reviewActiveLines(lines: ReviewLine[], now: number) {
     row.count++;
     if ((line.cost_cents ?? 0) > 0) row.cents += line.cost_cents!;
     else row.missing++;
+  }
+  return rows;
+}
+
+export function operationalSummary(
+  lines: (Pick<ReviewLine, "client_id" | "reseller_id" | "cost_cents"> & {
+    operational_review: string | null;
+  })[],
+) {
+  const rows = destinations.map((group) => ({ group, count: 0, cents: 0 }));
+  for (const l of lines) {
+    if (l.client_id || l.reseller_id) continue;
+    const row = rows.find((r) => r.group === l.operational_review) ?? rows[0]!;
+    row.count++;
+    row.cents += Math.max(0, l.cost_cents ?? 0);
   }
   return rows;
 }
