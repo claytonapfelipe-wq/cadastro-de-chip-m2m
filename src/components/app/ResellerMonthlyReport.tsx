@@ -1,5 +1,5 @@
 import { useMonthInvoices } from "./ResellerMonth";
-import { reportWarning } from "@/lib/reseller-report";
+import { reportWarning, reportOrigin } from "@/lib/reseller-report";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -281,7 +281,7 @@ export function RelatorioMensal({
             <div className="rounded-lg border bg-accent/30 p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold">{invoice ? "Total conferido com a fatura" : "Prévia · sem fatura registrada"}</p>
+                  <p className="font-semibold">{reportOrigin(pronto)}</p>
                   <strong>{plural(pronto.linhas.length, "linha", "linhas")}</strong> ·{" "}
                   {pronto.resumo_linhas.ativas ?? 0} ativas ·{" "}
                   {pronto.resumo_linhas.aguardando ?? 0} aguardando ·{" "}

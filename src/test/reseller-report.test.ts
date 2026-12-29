@@ -43,3 +43,11 @@ it("protege custos e valores internos nas duas abas do Excel e mantém ICCID com
     expect(csv).not.toMatch(/\bCusto\b|\bVenda\b|123,45|987,65/i);
   }
 });
+it("exige nova consulta ao fechar uma prévia e identifica a origem", async () => {
+  const { reportOrigin } = await import("@/lib/reseller-report");
+  const invoice = { status: "aberta", competence: report.competencia, total_cents: 274760 };
+  expect(reportWarning({ ...report, origem: "previa" }, report.competencia, invoice)).toMatch(/mudou/);
+  expect(reportOrigin({ ...report, origem: "legado" })).toMatch(/dados atuais/);
+  expect(reportOrigin({ ...report, origem: "fechado", vencimento: "2026-12-25" }))
+    .toBe("Fechamento arquivado · Vencimento 25/12/2026");
+});

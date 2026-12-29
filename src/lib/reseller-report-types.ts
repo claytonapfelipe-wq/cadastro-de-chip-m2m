@@ -23,6 +23,8 @@ export type ReportItem = {
 };
 
 export type MonthlyReport = {
+  origem?: "previa" | "legado" | "fechado";
+  vencimento?: string | null;
   revendedor: {
     id: string;
     nome: string;

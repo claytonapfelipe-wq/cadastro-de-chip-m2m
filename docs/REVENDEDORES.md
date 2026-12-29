@@ -52,3 +52,9 @@ Os valores dos exemplos não definem regras gerais. Continuar pelo GitHub sem us
 - Cada cancelamento ou reativação concluído registra a taxa da linha para o revendedor da operação. A competência começa no mês do registro em São Paulo e avança enquanto existir fatura emitida, mesmo sem pagamento. Solicitações, substituições e primeira ativação não geram esses repasses.
 - A contagem automática ainda sem fatura atualiza chips e taxas no fechamento. Os valores de veículos e serviços salvos são mantidos. A prévia contratual continua sem taxas. A conferência e a ordem de serviço discriminam os repasses.
 - Sem recomposição retroativa. Nenhuma fatura anterior é refeita. O vínculo de uma linha nova aguardando ativação usa o dia do vínculo para cliente ou revendedor, sem comando à operadora.
+
+## Arquivo dos fechamentos
+
+Na emissão individual e em lote, a fatura e o demonstrativo são gravados na mesma transação. Divergências de quantidades ou subtotais impedem a emissão. A consulta autenticada reutiliza a cópia gravada, com vencimento e dados do momento da emissão. A conferência de movimentos continua operacional.
+
+Faturas anteriores à migração 20261229110000 preservam os totais originais. Seus detalhes usam dados atuais identificados como reconstruídos. Não usar esses detalhes para comprovar vínculos históricos. A definição de novos preços por revendedor continua pendente.

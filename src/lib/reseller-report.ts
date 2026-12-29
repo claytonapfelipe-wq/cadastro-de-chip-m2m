@@ -20,6 +20,13 @@ const dataBR = (v: unknown) => {
   }
 };
 
+export function reportOrigin(r: MonthlyReport) {
+  const label = r.origem === "fechado" ? "Fechamento arquivado"
+    : r.origem === "legado" ? "Fatura antiga · detalhes reconstruídos com dados atuais"
+    : "Prévia · sem fatura emitida";
+  return r.vencimento ? label + " · Vencimento " + dataBR(r.vencimento) : label;
+}
+
 // CHIP_LABELS é plural ("Ativos") porque serve de aba na lista; no relatório
 // a linha é uma só, então o singular é escrito aqui.
 const SITUACAO: Record<string, string> = {
@@ -53,6 +60,7 @@ function gradeRelatorio(r: MonthlyReport): (string | number)[][] {
   if (r.revendedor.telefone) g.push(["Telefone", r.revendedor.telefone]);
   if (r.revendedor.email) g.push(["E-mail", r.revendedor.email]);
   g.push(["Competência", r.competencia]);
+  g.push(["Documento", reportOrigin(r)]);
   g.push(["Período", `${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)}`]);
   g.push(["Emitido em", new Date(r.emissao.data).toLocaleString("pt-BR")]);
   g.push([]);
@@ -296,6 +304,7 @@ export async function gerarRelatorioDocx(r: MonthlyReport): Promise<Blob> {
   blocos.push(
     txt(`Competência: ${r.competencia} — ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)}`),
   );
+  blocos.push(txt(reportOrigin(r)));
   blocos.push(txt(`Emitido em ${new Date(r.emissao.data).toLocaleString("pt-BR")}`));
   blocos.push(txt(""));
 
@@ -550,6 +559,7 @@ export async function gerarRelatorioPdf(r: MonthlyReport): Promise<Blob> {
   if (r.revendedor.documento) escrever(`CPF/CNPJ: ${r.revendedor.documento}`);
   if (r.revendedor.email) escrever(`E-mail: ${r.revendedor.email}`);
   escrever(`Competência: ${r.competencia} - ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)}`);
+  escrever(reportOrigin(r), { size: 9 });
   escrever(`Emitido em ${new Date(r.emissao.data).toLocaleString("pt-BR")}`, { size: 8, cor: [0.4, 0.4, 0.4] });
   espaco(10);
 
@@ -753,7 +763,7 @@ export async function gerarResumoPdf(r: MonthlyReport): Promise<Blob> {
 
   // ---- cabeçalho
   texto("CarBlock Rastreadores", { size: 17, bold: true });
-  texto(`Fechamento de ${r.competencia} — resumo`, { size: 10.5, cor: [0.4, 0.4, 0.4] });
+  texto(`${r.competencia} · ${reportOrigin(r)}`, { size: 10.5, cor: [0.4, 0.4, 0.4] });
   y -= 12;
   texto(r.revendedor.nome, { size: 14, bold: true });
   if (r.revendedor.documento)
@@ -937,13 +947,15 @@ export function nomeDoResumo(r: MonthlyReport, ext = "pdf"): string {
 }
 
 export function reportWarning(
-  report: Pick<MonthlyReport,"competencia"|"ordem_servico">,
+  report: Pick<MonthlyReport,"origem"|"competencia"|"ordem_servico">,
   month: string,
   invoice?: {status:string; total_cents:number; competence:string}
 ) {
   if (report.competencia !== month || (invoice && invoice.competence !== month))
     return "Competência divergente. Gere novamente o demonstrativo.";
   if (invoice?.status==="cancelada") return "Fatura cancelada. Confira o histórico antes de emitir o demonstrativo.";
+  if ((invoice && report.origem === "previa") || (!invoice && report.origem === "fechado"))
+    return "A situação da fatura mudou. Gere novamente o demonstrativo.";
   if (invoice && invoice.total_cents !== report.ordem_servico.total_cents)
     return `O demonstrativo soma ${formatBRL(report.ordem_servico.total_cents)} e a fatura registra ${formatBRL(invoice.total_cents)}. Confira os lançamentos antes de exportar ou enviar.`;
   return "";
