@@ -124,3 +124,18 @@ export const linkedResellerChipsFn = createServerFn({ method: "GET" })
       ),
     ),
   );
+
+export const monthReviewFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { reseller: string; competence: string }) => detailSchema.required().parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () => {
+      const r = await context.supabase.rpc(
+        "reseller_month_review" as never,
+        { p_reseller: data.reseller, p_competence: data.competence } as never,
+      );
+      if (r.error) throw Error("Falha ao consultar os movimentos do mês.");
+      const { reviewSchema } = await import("@/lib/reseller-review");
+      return reviewSchema.parse(r.data);
+    }),
+  );

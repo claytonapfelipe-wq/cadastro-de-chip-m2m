@@ -40,3 +40,9 @@ Os valores dos exemplos não definem regras gerais. Continuar pelo GitHub sem us
 - A planilha externa omite custo e venda internos nas duas abas. O demonstrativo compara mês e total com a fatura antes de liberar os botões. A comparação não garante que cada linha histórica seja a mesma.
 - Na consulta de dezembro de 2026, 13 dos 14 revendedores ativos tinham zero veículos com mínimo positivo. Não houve alteração contratual. Confirmar a regra de mínimo antes de gerar faturas em lote.
 - Próxima etapa técnica prevista para cancelamentos e reativações por competência, revisão de serviços avulsos e preservação dos itens históricos no fechamento. Manter as decisões comerciais acima em aberto.
+
+## Etapa 3 — Conferência do mês
+
+- O fechamento individual compara a fatura, a contagem salva ou a previsão (nessa ordem) com o demonstrativo. A tela consulta novamente antes de fechar e impede a confirmação em caso de divergência ou erro. A verificação não é atômica com a gravação e não altera a emissão em lote.
+- O histórico separa solicitações e conclusões do mês. Pendências refletem o estado atual. Parcelas por vencimento e cobranças avulsas aparecem separadamente.
+- Continuam pendentes a escolha entre pedido e conclusão para a taxa de cancelamento e a decisão sobre repasse da reativação. A próxima etapa é preservar os itens históricos do fechamento.

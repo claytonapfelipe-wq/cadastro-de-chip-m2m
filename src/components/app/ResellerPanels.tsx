@@ -1,3 +1,5 @@
+import {ResellerReview} from "./ResellerReview";
+import {monthReviewFn} from "@/lib/api/reseller-operations.functions";
 import { LineHistory } from "./LineHistory";
 import { saveFeedback } from "@/lib/save-feedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -848,15 +850,30 @@ function FecharContagem({
   const fechar = useServerFn(fecharContagemFn);
   const [aberto, setAberto] = useState(false);
   const faturas = useMonthInvoices(competence);
+  const reviewMonth = useServerFn(monthReviewFn);
+  const review = useQuery({
+    queryKey:["reseller-review",resellerId,competence],
+    queryFn:()=>reviewMonth({data:{reseller:resellerId,competence}}),
+    refetchInterval:30000,
+  });
+  const unavailable = !review.isSuccess || review.data.source==="invoice" || review.data.total!==review.data.report || review.isFetching;
+  const [confirmedTotal,setConfirmedTotal]=useState<number>();
   const faturamento = faturas.data?.find(i => i.reseller_id === resellerId);
 
   const m = useMutation({
-    mutationFn: () => fechar({ data: { resellerId, competence } }),
+    mutationFn: async () => {
+      const fresh = await review.refetch();
+      if (!fresh.isSuccess || fresh.data.source === "invoice" ||
+          fresh.data.total !== confirmedTotal || fresh.data.report !== fresh.data.total) {
+        throw new Error("Não foi possível confirmar o valor. Confira o fechamento novamente.");
+      }
+      return fechar({ data: { resellerId, competence } });
+    },
     onSuccess: (r) => {
       toast.success(r.invoice_created
         ? `Cobrança de ${competence} registrada: ${formatBRL(r.total_cents)} em aberto.`
         : `A cobrança de ${competence} já estava registrada (${formatBRL(r.total_cents)}). Nenhuma duplicação.`);
-      for (const key of ["reseller-detail","reseller-invoices","reseller-finance-summary",
+      for (const key of ["reseller-review","reseller-detail","reseller-invoices","reseller-finance-summary",
         "reseller-dashboard","invoice-list","reseller-lines","resellers"]) {
         void qc.invalidateQueries({ queryKey: [key] });
       }
@@ -867,6 +884,8 @@ function FecharContagem({
   });
 
   return (
+    <>
+    {review.isSuccess ? <ResellerReview data={review.data}/> : review.isPending ? <p>Conferindo movimentos…</p> : <Button variant="outline" onClick={()=>review.refetch()}>Falha ao conferir movimentos · Tentar novamente</Button>}
     <section className="space-y-3 rounded-md border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -878,7 +897,7 @@ function FecharContagem({
           </p>
         </div>
         {!aberto && !faturamento && (
-          <Button size="sm" onClick={() => setAberto(true)} disabled={faturas.isPending || faturas.isError}>
+          <Button size="sm" onClick={() => {setConfirmedTotal(review.data?.total);setAberto(true)}} disabled={unavailable || !faturas.isSuccess}>
             <ClipboardCheck className="mr-1 size-4" />
             Fechar contagem e gerar cobrança
           </Button>
@@ -899,15 +918,16 @@ function FecharContagem({
           Essa cobrança não será gerada novamente.
         </p>
       </div>}
+      {aberto && review.data && confirmedTotal!==review.data.total && <p role="alert">O valor mudou. Volte e confira o novo total.</p>}
       {aberto && !faturamento && (
         <div className="space-y-3 rounded-md bg-muted p-3">
           <p className="text-sm">
-            Confirme a competência <strong>{competence}</strong>. Se existir uma contagem gravada
+            Confirme a competência <strong>{competence}</strong> no valor de <strong>{formatBRL(confirmedTotal??0)}</strong>. Se existir uma contagem gravada
             anteriormente, o valor dela será preservado. O fechamento e a cobrança serão
             registrados juntos com status <strong>Em aberto</strong>.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => m.mutate()} disabled={m.isPending || faturas.isPending || faturas.isError}>
+            <Button size="sm" onClick={() => m.mutate()} disabled={unavailable || review.data?.total!==confirmedTotal || m.isPending || !faturas.isSuccess}>
               {m.isPending ? "Registrando…" : "Confirmar e gravar cobrança"}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setAberto(false)} disabled={m.isPending}>
@@ -916,6 +936,6 @@ function FecharContagem({
           </div>
         </div>
       )}
-    </section>
+    </section></>
   );
 }
