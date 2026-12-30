@@ -1,3 +1,4 @@
+import { customerSummary } from "./customer-summary";
 import { planSchema } from "./service-plan";
 import { profileSchema, profileKeys, type ProfileKey, validPhone } from "./customer-profile";
 import { parseMoney } from "./money";
@@ -149,6 +150,7 @@ export const customerRow = z.object({
   stop_reason: z.string().nullish(),
   stop_balance: z.string().nullish(),
   tracker_count: z.number().int().nonnegative().optional(),
+  summary: customerSummary.optional(),
   tag_count: z.number().int().nonnegative().optional(),
 });
 export const customerList = z.object({

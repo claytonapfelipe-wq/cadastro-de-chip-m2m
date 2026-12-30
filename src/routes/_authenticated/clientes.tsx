@@ -1,3 +1,5 @@
+import { Equipment, PlanTotal } from "@/components/app/CustomerSummary";
+import { CustomerEmail } from "@/components/app/CustomerEmail";
 import { AirTags } from "@/components/app/AirTags";
 import { ReviewCustomerLines } from "@/components/app/ReviewCustomerLines";
 import { QualityReview } from "@/components/app/QualityReview";
@@ -349,12 +351,11 @@ function CustomersPage() {
           <TableHeader>
             <TableRow>
               {[
-                "Cliente",
+                "Nome do cliente",
                 "CPF/CNPJ",
                 "Contato",
-                "Chips",
-                "Rastreadores",
-                "AirTags",
+                "Equipamentos",
+                "Equivalente mensal",
                 "Situação",
                 "Ações",
               ].map((l) => (
@@ -371,12 +372,11 @@ function CustomersPage() {
                 </TableCell>
                 <TableCell className="font-mono text-xs">{c.document}</TableCell>
                 <TableCell>
-                  <div>{c.phone}</div>
-                  <div className="text-xs">{c.email}</div>
+                  <div>Telefone · {c.phone}</div>
+                  <CustomerEmail email={c.email} />
                 </TableCell>
-                <TableCell className="tabular-nums">{c.chip_count}</TableCell>
-                <TableCell className="tabular-nums">{c.tracker_count ?? "—"}</TableCell>
-                <TableCell className="tabular-nums">{c.tag_count ?? "—"}</TableCell>
+                <TableCell><Equipment data={c.summary}/></TableCell>
+                <TableCell><PlanTotal data={c.summary} active={c.active}/></TableCell>
                 <TableCell>
                   <Badge variant={c.active ? "success" : "outline"}>
                     {!c.active ? "Desativado" : c.has_service ? "Ativo" : "Em conferência"}
@@ -394,24 +394,15 @@ function CustomersPage() {
             <div className="break-words font-semibold">{c.name}</div>
             {issues(c)}
             <div className="break-all text-sm text-muted-foreground">
-              {c.document} · {c.email}
-              <br />
-              {c.phone} · {!c.active ? "Desativado" : c.has_service ? "Ativo" : "Em conferência"}
+              CPF/CNPJ · {c.document}
+              <div>Telefone · {c.phone}</div>
+              <CustomerEmail email={c.email}/>
+              Situação · {!c.active ? "Desativado" : c.has_service ? "Ativo" : "Em conferência"}
             </div>
-            <dl className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-muted py-2 text-center text-xs">
-              <div>
-                <dt>Chips</dt>
-                <dd className="text-base font-semibold">{c.chip_count}</dd>
-              </div>
-              <div>
-                <dt>Rastreadores</dt>
-                <dd className="text-base font-semibold">{c.tracker_count ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>AirTags</dt>
-                <dd className="text-base font-semibold">{c.tag_count ?? "—"}</dd>
-              </div>
-            </dl>
+            <div className="my-2 space-y-2 rounded-lg bg-muted p-2">
+              <Equipment data={c.summary}/>
+              <PlanTotal data={c.summary} active={c.active}/>
+            </div>
             <div className="mt-2">{actions(c)}</div>
           </div>
         ))}

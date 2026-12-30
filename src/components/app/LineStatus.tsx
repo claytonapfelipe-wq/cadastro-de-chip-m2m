@@ -1,4 +1,5 @@
 import { CustomerEmail } from "./CustomerEmail";
+import { priceReview } from "@/lib/customer-summary";
 import { formatMoney } from "@/lib/money";
 import { nextDue } from "@/lib/service-plan";
 import { formatLocalDate, todayBR } from "@/lib/chip-rules";
@@ -63,7 +64,7 @@ export function LineStatus({
           : !active
             ? "Sem cobrança prevista · cliente inativo"
             : !line.sale_cents
-              ? "Sem valor definido · revisar plano"
+              ? "Conferir valor · sem preço definido"
               : line.plan_due && line.plan_months && line.plan_cents
                 ? "Cobrança prevista de " +
                   formatMoney(line.plan_cents) +
@@ -88,6 +89,9 @@ export function LineStatus({
       )}
       {line.client_id && !line.reseller_id && <CustomerEmail email={email} />}
       <p className="font-semibold">{charge}</p>
+      {running && active && line.client_id && !line.reseller_id && line.sale_cents ? (
+        <p className="font-semibold text-amber-700">{priceReview(line.plan_cents ?? line.sale_cents, line.plan_cents ? line.plan_months ?? 1 : 1)}</p>
+      ) : null}
       {running && (
         <p>
           Custo mensal da linha ·{" "}

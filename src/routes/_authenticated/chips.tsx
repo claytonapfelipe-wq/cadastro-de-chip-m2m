@@ -1,3 +1,4 @@
+import { priceReview } from "@/lib/customer-summary";
 import { CustomerEmail } from "@/components/app/CustomerEmail";
 import { QualityReview } from "@/components/app/QualityReview";
 import { ChipIssues } from "@/components/app/ChipIssues";
@@ -530,7 +531,7 @@ function ChipsPage() {
                         {c.supplier_name}
                       </div>
                     </TableCell>
-                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.reseller_id?"Com revendedor":c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}{issues(c)}</TableCell>
+                    <TableCell>{status(c)}<div className="mt-1 text-xs text-muted-foreground">{c.reseller_id?"Com revendedor":c.client_id?"Com vínculo":c.status==="ativo"?"Disponível para reutilização":c.status==="aguardando_ativacao"?"Estoque disponível":"Sem vínculo"}</div>{clientName(c)}{c.client_id && c.status==="ativo" && c.client_active && <div className="text-xs font-semibold text-amber-700">{priceReview(c.plan_cents ?? c.sale_cents, c.plan_cents ? c.plan_months ?? 1 : 1)}</div>}{issues(c)}</TableCell>
                     <TableCell>{grace(c)}</TableCell>
                     <TableCell>
                       <div className="text-xs">{formatLocalDate(c.purchase_date)}</div>
@@ -555,7 +556,7 @@ function ChipsPage() {
                     </div>
                     {status(c)}
                   </div>
-                  {clientName(c)}{issues(c)}
+                  {clientName(c)}{c.client_id && c.status==="ativo" && c.client_active && <div className="text-xs font-semibold text-amber-700">{priceReview(c.plan_cents ?? c.sale_cents, c.plan_cents ? c.plan_months ?? 1 : 1)}</div>}{issues(c)}
                   <div className="text-sm">
                     {c.carrier_name} · {c.supplier_name}
                   </div>

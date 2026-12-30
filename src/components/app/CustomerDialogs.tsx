@@ -1,3 +1,4 @@
+import { CustomerEmail } from "./CustomerEmail";
 import { CustomerPortfolio } from "./CustomerPortfolio"
 import { AirTags } from "@/components/app/AirTags";
 import type { ReviewField } from "@/lib/quality";
@@ -332,6 +333,7 @@ export function CustomerForm({
                       })
                     }
                   />
+                  {k === "email" && <CustomerEmail email={f.email} buttonOnly />}
                   {k === "document" && doc && (
                     <p className="text-sm">
                       {pj ? "Pessoa jurídica" : "Pessoa física"} ·{" "}

@@ -1,4 +1,6 @@
 import { decide } from "@/lib/decision";
+import { PlanTotal } from "./CustomerSummary";
+import { priceReview } from "@/lib/customer-summary";
 import { LineStatus, billable } from "./LineStatus";
 import { ownershipHint, nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
 import { todayBR } from "@/lib/chip-rules";
@@ -53,7 +55,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { TriangleAlert, Users } from "lucide-react";
 import { moneyToInput, formatMoney } from "@/lib/money";
 import { useEdicao } from "@/lib/use-edicao";
-export type CustomerIdentity = Pick<Customer, "id" | "name" | "document" | "active">;
+export type CustomerIdentity = Pick<Customer, "id" | "name" | "document" | "active" | "summary">;
 /** Cor do selo por situação: verde ativo, azul aguardando, âmbar cancelado. */
 const CLASSE_STATUS: Record<string, string> = {
   ativo: "status-ativo",
@@ -891,6 +893,8 @@ export function AssignmentDialog({
           )}
         </fieldset>
         <h3 className="font-semibold">Plano de pagamento</h3>
+        <PlanTotal linesOnly data={choose ? options.data?.rows.find(row=>row.id===id)?.summary : target?.summary}/>
+        <p className="text-xs text-amber-700">{priceReview(typeof cents==="number" ? cents : null,months)}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="period">Periodicidade</Label>

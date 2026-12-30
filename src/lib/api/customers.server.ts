@@ -1,3 +1,4 @@
+import { summaries } from "./customer-summary.server";
 import { addDays, format, parseISO } from "date-fns";
 import { ALERT_DAYS, todayBR } from "@/lib/chip-rules";
 import { parseMoney } from "@/lib/money";
@@ -26,7 +27,9 @@ export async function customers(c: DB, u: string, raw: z.input<typeof customerFi
   await requireActiveUser(c, u);
   const r = await c.rpc("list_customers", { p_filter: customerFilter.parse(raw) });
   if (r.error) operationError(r.error);
-  return customerList.parse(r.data);
+  const page = customerList.parse(r.data);
+  const totals = await summaries(c, page.rows.map(row => row.id));
+  return {...page, rows: page.rows.map(row => ({...row, summary: totals[row.id]}))};
 }
 export async function saveCustomer(c: DB, u: string, raw: z.input<typeof customerSchema>) {
   await requireActiveUser(c, u);
@@ -147,7 +150,7 @@ export async function customerMonthlyTotal(c: DB, u: string, id: string) {
 }
 
 
-export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active,email").eq("id",id).single();if(r.error)operationError(r.error);return r.data;}
+export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active,email").eq("id",id).single();if(r.error)operationError(r.error);return {...r.data, summary:(await summaries(c,[id]))[id]};}
 
 export async function availableStock(
   c: DB,

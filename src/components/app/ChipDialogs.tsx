@@ -1,5 +1,7 @@
 import {ChangeDetails} from "@/components/app/ChangeDetails";
 import {decide} from "@/lib/decision";
+import { PlanTotal } from "./CustomerSummary";
+import { priceReview } from "@/lib/customer-summary";
 import { LineStatus } from "./LineStatus";
 import { cancelCustomerLineFn } from "@/lib/api/customers.functions";
 import { allowedActions, canExecuteChipAction } from "@/lib/chip-rules";
@@ -219,6 +221,7 @@ export function ChipFormDialog({
           </DialogHeader>
           {initial && <>
             <LineStatus line={initial} active={current.data?.active} name={current.data?.name} email={current.data?.email}/>
+            {!changed && <PlanTotal data={current.data?.summary} active={current.data?.active} linesOnly/>}
             <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
           </>}
           <form
@@ -433,6 +436,8 @@ export function ChipFormDialog({
               <p className="text-sm text-muted-foreground">
                 {current.data ? "Cliente atual: "+current.data.name : initial?.client_id ? "Carregando cliente vinculado…" : "Nenhum cliente vinculado. Você pode salvar o chip sem selecionar um cliente."}
               </p>
+              {needsPrice && <PlanTotal data={results.data?.rows.find(row => row.id===customer)?.summary} linesOnly/>}
+              {customer!=="none" && (needsPrice || (initial?.status==="ativo" && f.sale_cents!==initial.sale_cents)) && <p className="text-xs font-medium text-amber-700">{priceReview(f.sale_cents)}</p>}
               {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
               <Label htmlFor="chip-customer-search">Buscar cliente</Label>
               <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>

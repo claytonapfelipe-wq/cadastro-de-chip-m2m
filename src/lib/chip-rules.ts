@@ -226,6 +226,9 @@ export const chipRowSchema = z.object({
   vehicle_model: z.string().nullable().optional(),
   cost_cents: z.number().int().nullable(),
   sale_cents: z.number().int().nullable(),
+  plan_months: z.number().nullish(),
+  plan_cents: z.number().nullish(),
+  plan_due: z.string().nullish(),
   vehicle_plate: z.string().nullable().optional(),
 });
 export type ChipRow = z.infer<typeof chipRowSchema>;

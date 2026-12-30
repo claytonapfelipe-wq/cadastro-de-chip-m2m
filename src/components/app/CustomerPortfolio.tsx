@@ -1,3 +1,4 @@
+import { Equipment, PlanTotal } from "./CustomerSummary";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -36,12 +37,12 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
       }}
     >
       <h3 className="font-semibold">Resumo financeiro do cliente</h3>
-      <p>
+      {data.summary ? <Equipment data={data.summary}/> : <p>
         {plural(chips, "linha ativa", "linhas ativas")} ·{" "}
         {plural(data.trackers, "rastreador", "rastreadores")} ·{" "}
         {plural(items.length - chips, "AirTag")} ·{" "}
         {plural(data.cancelled, "linha cancelada vinculada", "linhas canceladas vinculadas")}
-      </p>
+      </p>}
       {data.cancelled > 0 && (
         <a href="/reativacao" className="text-primary underline">
           Consultar linhas para reativação
@@ -60,11 +61,12 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
         <>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              Equivalente mensal<strong className="block text-lg">{money(monthly)}</strong>
+              Equivalente mensal · linhas e AirTags
+              {data.summary ? <PlanTotal data={data.summary}/> : <strong className="block text-lg">{money(monthly)}</strong>}
             </div>
             <div>
               Próximo vencimento {next && br(next)}
-              <strong className="block text-lg">{next ? money(amount) : "A definir"}</strong>
+              <strong className="block text-lg">{next && !items.some((i,j)=>dates[j]===next && !i.net) ? money(amount) : "A definir"}</strong>
             </div>
           </div>
           {items.some((i) => !i.due || !i.net) && (

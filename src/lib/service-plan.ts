@@ -17,10 +17,10 @@ export const planSchema = z
   .refine((v) => v.due >= v.start, "O primeiro vencimento deve ser na ativação ou depois.");
 export type PlanRow = {
   tracker_mode?: string | null;
-  plan_months?: number | null;
-  plan_start?: string | null;
-  plan_due?: string | null;
-  plan_cents?: number | null;
+  plan_months?: number | null | undefined;
+  plan_start?: string | null | undefined;
+  plan_due?: string | null | undefined;
+  plan_cents?: number | null | undefined;
 };
 export function nextDue(first: string, months: number, today: string) {
   if (!first || !isValid(parseISO(first)) || months <= 0) return "";

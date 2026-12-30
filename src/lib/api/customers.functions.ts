@@ -348,7 +348,8 @@ export const portfolioFn = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const r = await context.supabase.rpc("customer_portfolio" as never, { p_id: data } as never);
     if (r.error) throw Error("Falha ao consultar planos.");
-    return portfolio.parse(r.data);
+    const { summaries } = await import("./customer-summary.server");
+    return {...portfolio.parse(r.data), summary:(await summaries(context.supabase,[data]))[data]};
   });
 export const pricesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

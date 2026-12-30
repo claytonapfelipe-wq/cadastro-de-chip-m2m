@@ -224,7 +224,7 @@ it("pula sem gravar e aguarda confirmação e sucesso para avançar", async () =
 it("leva aos campos pendentes do chip ativo e atualiza os atalhos sem gravar", async () => {
   const { customerIdentityFn } = await import("@/lib/api/customers.functions");
   vi.mocked(customerIdentityFn).mockResolvedValueOnce({
-    id: chip.id, active: true, name: "Cliente", document: "123", email: "cliente@example.org",
+    id: chip.id, summary: undefined, active: true, name: "Cliente", document: "123", email: "cliente@example.org",
   });
   mount(
     <ChipFormDialog
