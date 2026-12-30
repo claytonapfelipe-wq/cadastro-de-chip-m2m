@@ -1,5 +1,6 @@
 import {ChangeDetails} from "@/components/app/ChangeDetails";
 import {decide} from "@/lib/decision";
+import { remindFinance } from "@/lib/finance-reminder";
 import { PlanTotal } from "./CustomerSummary";
 import { priceReview } from "@/lib/customer-summary";
 import { LineStatus } from "./LineStatus";
@@ -159,6 +160,7 @@ export function ChipFormDialog({
         setDuplicateIds(r.duplicateIds);
         return;
       }
+      if(needsPrice) void remindFinance(customer,1);
       saveFeedback.success(initial ? "Chip atualizado." : "Chip cadastrado.");
       onSaved();
       if (request.advance && nextChip) nextChip();
@@ -402,7 +404,7 @@ export function ChipFormDialog({
                 <Input
                   id="chip-sale"
                   type="number"
-                  min={needsPrice ? 0.01 : 0}
+                  min={needsPrice || (initial?.client_id && customer!=="none" && (initial.plan_months??1)===1 && f.sale_cents!==initial.sale_cents) ? 35 : 0}
                   required={needsPrice}
                   step="0.01"
                   placeholder="quanto o cliente paga"
@@ -441,7 +443,7 @@ export function ChipFormDialog({
               {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
               <Label htmlFor="chip-customer-search">Buscar cliente</Label>
               <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>
-              <Select value={customer} onValueChange={v=>{setCustomer(v);setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}}>
+              <Select value={customer} onValueChange={v=>{setCustomer(v);if(v!=="none" && !f.sale_cents)setF({...f,sale_cents:3500});setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}}>
                 <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione um cliente">{customer==="none"?"Sem vínculo":customer===initial?.client_id?current.data?.name??"Cliente vinculado":selectedLabel||undefined}</SelectValue></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Sem vínculo</SelectItem>

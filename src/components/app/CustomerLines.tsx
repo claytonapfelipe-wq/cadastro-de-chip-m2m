@@ -1,6 +1,7 @@
 import { decide } from "@/lib/decision";
 import { PlanTotal } from "./CustomerSummary";
-import { priceReview } from "@/lib/customer-summary";
+import { remindFinance } from "@/lib/finance-reminder";
+import { vehiclePrice, priceReview } from "@/lib/customer-summary";
 import { LineStatus, billable } from "./LineStatus";
 import { ownershipHint, nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
 import { todayBR } from "@/lib/chip-rules";
@@ -577,7 +578,7 @@ export function AssignmentDialog({
     (editing && (chip.tracker_model || chip.installation_date || chip.installation_technician));
   const [imei, setImei] = useState(chip.imei ?? "");
   const [sale, setSale] = useState(
-    moneyToInput(editing ? (chip.plan_cents ?? chip.sale_cents) : chip.sale_cents),
+    moneyToInput(editing ? (chip.plan_cents ?? chip.sale_cents) : vehiclePrice[1]),
   );
   const [mode, setMode] = useState(
     editing ? (chip.tracker_mode ?? (chip.plan_months ? "pendente" : "")) : "",
@@ -626,6 +627,7 @@ export function AssignmentDialog({
     mutationFn: () => act({ data }),
     onSuccess: () => {
       saveFeedback.success("Vínculo do chip salvo.");
+      if(!editing) void remindFinance(id,months);
       onSaved();
       onClose();
     },
@@ -904,7 +906,7 @@ export function AssignmentDialog({
               value={months}
               onChange={(e) => {
                 setMonths(Number(e.target.value) as Period);
-                setSale("");
+                setSale(moneyToInput(vehiclePrice[Number(e.target.value) as Period]));
               }}
             >
               {Object.entries(periods).map(([n, title]) => (
@@ -981,6 +983,9 @@ export function AssignmentDialog({
               if (!legacy && (!mode || !start || !due || due < start)) {
                 setError("Selecione a modalidade e confira as datas de ativação e vencimento.");
                 return;
+              }
+              if(months===1 && typeof cents==="number" && cents<3500 && (!editing || chip.sale_cents!==cents || (chip.plan_months??1)!==1)){
+                setError("O mínimo mensal é R$ 35,00 por veículo.");return;
               }
               const r = assignmentSchema.safeParse(data);
               if (!r.success) {

@@ -20,7 +20,7 @@ const example = {
 
 it("separa o piso mensal de descontos por período", () => {
   expect(priceReview(2500)).toContain("mínimo");
-  expect(priceReview(3000)).toContain("35");
+  expect(priceReview(3000)).toContain("mínimo");
   expect(priceReview(3500)).toBeNull();
   expect(priceReview(7500, 3)).toContain("desconto");
   expect(priceReview(42000, 12)).toBeNull();
@@ -35,4 +35,28 @@ it("separa o valor das linhas do total com AirTags", () => {
   expect(screen.getByText(/Parcial/)).toBeTruthy();
   view.rerender(<Equipment data={example} />);
   expect(screen.getByText(/Inativos/)).toBeTruthy();
+});
+
+import { LastActivity } from "@/components/app/LastActivity";
+it("identifica autor, horário local e alteração no preço", () => {
+  render(
+    <LastActivity
+      summary={{
+        ...example,
+        latest: {
+          at: "2026-12-30T14:01:20Z",
+          actor: "Ana",
+          action: "plano_atualizado",
+          fields: null,
+          old: "2000",
+          new: "3500",
+          oldMonths: "1",
+          months: "1",
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText("Ana")).toBeTruthy();
+  expect(screen.getByText(/11:01:20/)).toBeTruthy();
+  expect(screen.getByText(/20,00.*35,00/)).toBeTruthy();
 });

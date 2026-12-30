@@ -51,13 +51,13 @@ export function PlanTotal({
       {!!missing && (
         <p className="font-medium text-amber-700">Conferir valor · {missing} sem preço</p>
       )}
-      {!!s.review && (
+      {s.review > s.floor && (
         <p className="font-semibold text-amber-700">
-          Conferir valor · {s.review} abaixo de R$ 35/mês
+          Conferir valor · {s.review-s.floor} abaixo da tabela do ciclo
         </p>
       )}
       {!!s.floor && (
-        <p className="font-semibold text-destructive">{s.floor} abaixo do mínimo mensal de R$ 30</p>
+        <p className="font-semibold text-destructive">Conferir valor · {s.floor} abaixo do mínimo mensal de R$ 35</p>
       )}
     </div>
   );

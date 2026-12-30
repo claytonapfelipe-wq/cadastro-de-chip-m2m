@@ -1,9 +1,10 @@
+import { LastActivity } from "./LastActivity";
 import { CustomerEmail } from "./CustomerEmail";
 import { CustomerPortfolio } from "./CustomerPortfolio"
 import { AirTags } from "@/components/app/AirTags";
 import type { ReviewField } from "@/lib/quality";
 import { CompanyLookup } from "./CompanyLookup";
-import { customerIdentityFn } from "@/lib/api/customers.functions";
+import { portfolioFn, customerIdentityFn } from "@/lib/api/customers.functions";
 import { saveFeedback } from "@/lib/save-feedback";
 import {
   address,
@@ -59,7 +60,10 @@ export function CustomerForm({
   onSaved: (customer: CustomerIdentity) => void;
 }) {
   const save = useServerFn(saveCustomerFn);
+  const portfolio = useServerFn(portfolioFn);
+  const activity = useQuery({queryKey:["customer-details",initial?.id,"portfolio"], enabled:!!initial, queryFn:()=>portfolio({data:initial!.id})});
   const [created, setCreated] = useState<CustomerIdentity | null>(null);
+  const [showAddress,show]=useState(!initial || !!(focusField && focusField in address));
   const [cepHint, setCepHint] = useState("");
   const lookup = useRef<AbortController | null>(null);
   useEffect(() => () => lookup.current?.abort(), []);
@@ -191,6 +195,7 @@ export function CustomerForm({
     }
     const v = customerSchema.safeParse(f);
     if (!v.success) {
+      if(v.error.issues.some(i=>String(i.path[0]) in address))show(true);
       saveFeedback.warning("Cliente não salvo. Revise os campos indicados.");
       setError(v.error.issues[0]?.message ?? "Dados inválidos");
       return;
@@ -253,6 +258,7 @@ export function CustomerForm({
           <DialogDescription>
             {initial ? (initial.active ? "Cliente ativo" : "Cliente inativo") : "Dados do cliente"}
           </DialogDescription>
+          {initial && <LastActivity summary={activity.data?.summary ?? initial.summary}/>}
           {edicao.outroMexendo && (
             <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
               <AlertDescription>
@@ -400,11 +406,16 @@ export function CustomerForm({
                     "cpf_responsavel",
                   ] as const
                 ).map(extraField)}
-              {(Object.keys(address) as (keyof typeof address)[]).map(extraField)}
+              <Button type="button" variant="outline" className="sm:col-span-2 justify-between" aria-expanded={showAddress} aria-controls="customer-address" onClick={()=>show(!showAddress)}>
+                {showAddress?"Recolher endereço":"Mostrar endereço"} <span aria-hidden>{showAddress?"▲":"▼"}</span>
+              </Button>
+              <div id="customer-address" className={showAddress?"grid gap-3 sm:col-span-2 sm:grid-cols-2":"hidden"}>
+                {(Object.keys(address) as (keyof typeof address)[]).map(extraField)}
+              </div>
               {extraField("observacoes")}
             </div>
             {initial && <CustomerPortfolio id={initial.id} name={initial.name} />}
-            {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
+            {initial && <CustomerLines customer={{...initial,summary:activity.data?.summary ?? initial.summary}} onSaved={() => onSaved(initial)} />}
             {initial && <AirTags client={initial} />}
             <DialogFooter>
               <Button

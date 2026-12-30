@@ -69,7 +69,7 @@ it("valida e envia preço, veículo e vínculo juntos", async () => {
     fireEvent.click(save);
     expect(api.assignChipFn).not.toHaveBeenCalled();
   }
-  fireEvent.change(field, { target: { value: "29,90" } });
+  fireEvent.change(field, { target: { value: "35,00" } });
   fireEvent.click(save);
   expect(screen.getByText(/Vincular a linha 55119999 para Ana/)).toBeTruthy();
   fireEvent.click(screen.getByText("Não"));
@@ -86,7 +86,7 @@ it("valida e envia preço, veículo e vínculo juntos", async () => {
         model: "Uno",
         plate: "ABC1234",
         imei: chip.imei,
-        sale: "29,90",
+        sale: "35,00",
         plan: expect.objectContaining({ mode: "compra", months: 1 }),
         currentSale: false,
         confirm: true,
@@ -132,7 +132,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
       <StockAssignment chip={{ ...chip, client_id: null }} onSaved={vi.fn()} onClose={vi.fn()} />
     </QueryClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText(/Mensalidade/), { target: { value: "31,50" } });
+  fireEvent.change(screen.getByLabelText(/Mensalidade/), { target: { value: "35,50" } });
   fireEvent.click(screen.getByText("Locação"));
   fireEvent.click(screen.getByText("Cadastrar novo cliente"));
   for (const [label, value] of [
@@ -150,7 +150,7 @@ it("cadastra cliente durante o vínculo sem perder preço nem vincular antes da 
   fireEvent.click(screen.getByText("Sim"));
   await waitFor(() =>
     expect(api.assignChipFn).toHaveBeenCalledWith({
-      data: expect.objectContaining({ customer: customer.id, expected: null, sale: "31,50" }),
+      data: expect.objectContaining({ customer: customer.id, expected: null, sale: "35,50" }),
     }),
   );
 });
@@ -568,6 +568,7 @@ it("exige conferência e salva o preço trimestral sem descontar duas vezes",asy
  api.portfolioFn.mockResolvedValueOnce({active:true,trackers:1,cancelled:0,items:[{kind:"chip",id,revision:2,label:"Linha teste",months:1,net:3500,due:null,gross:null,started:null}] as never[]})
  render(<QueryClientProvider client={new QueryClient()}><CustomerPortfolio id={id} name="Teste"/></QueryClientProvider>)
  fireEvent.click(await screen.findByText("Ajustar plano e desconto"))
+ fireEvent.click(screen.getByText("Escolher itens e valores personalizados"))
  fireEvent.click(screen.getByLabelText("Linha teste"))
  fireEvent.change(screen.getByLabelText(/Periodicidade/),{target:{value:"3"}})
  fireEvent.change(screen.getByLabelText("Próximo vencimento"),{target:{value:"2030-01-15"}})
@@ -579,3 +580,21 @@ it("exige conferência e salva o preço trimestral sem descontar duas vezes",asy
  fireEvent.click(screen.getByText("Confirmar e salvar"))
  await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:3,discount:500,percent:true,items:[{kind:"chip",id,revision:2,gross:10500}]})}))
 })
+
+it("soma os ciclos exatos por veículo sem reajustar a AirTag",async()=>{
+ const id=customer.id;
+ const items=[customer.id,chip.id,"92e468ca-13be-4608-9648-ec26052aa35f"].map((key,index)=>({
+  id:key,kind:index===2?"tag":"chip",revision:1,label:key,months:1,net:990,due:null,gross:null,started:null
+ }));
+ api.portfolioFn.mockResolvedValueOnce({active:true,trackers:2,cancelled:0,items:items as never[]});
+ render(<QueryClientProvider client={new QueryClient()}><CustomerPortfolio id={id} name="Ana"/></QueryClientProvider>);
+ fireEvent.click(await screen.findByText("Aplicar tabela aos veículos"));
+ for (const [period,total] of [["1","70,00"],["3","190,00"],["6","380,00"],["12","720,00"]]) {
+   fireEvent.change(screen.getByLabelText(/Periodicidade/),{target:{value:period}});
+   expect(screen.getByText(/Total do ciclo/).textContent).toContain(total);
+ }
+ fireEvent.change(screen.getByLabelText("Próximo vencimento"),{target:{value:"2030-01-15"}});
+ fireEvent.click(screen.getByText("Conferir valores"));
+ fireEvent.click(screen.getByText("Confirmar e salvar"));
+ await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:12,items:items.slice(0,2).map(i=>({id:i.id,revision:1,kind:"chip",gross:36000}))})}));
+});

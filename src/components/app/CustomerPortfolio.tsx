@@ -1,4 +1,5 @@
 import { Equipment, PlanTotal } from "./CustomerSummary";
+import { vehiclePrice } from "@/lib/customer-summary";
 import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -37,12 +38,16 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
       }}
     >
       <h3 className="font-semibold">Resumo financeiro do cliente</h3>
-      {data.summary ? <Equipment data={data.summary}/> : <p>
-        {plural(chips, "linha ativa", "linhas ativas")} ·{" "}
-        {plural(data.trackers, "rastreador", "rastreadores")} ·{" "}
-        {plural(items.length - chips, "AirTag")} ·{" "}
-        {plural(data.cancelled, "linha cancelada vinculada", "linhas canceladas vinculadas")}
-      </p>}
+      {data.summary ? (
+        <Equipment data={data.summary} />
+      ) : (
+        <p>
+          {plural(chips, "linha ativa", "linhas ativas")} ·{" "}
+          {plural(data.trackers, "rastreador", "rastreadores")} ·{" "}
+          {plural(items.length - chips, "AirTag")} ·{" "}
+          {plural(data.cancelled, "linha cancelada vinculada", "linhas canceladas vinculadas")}
+        </p>
+      )}
       {data.cancelled > 0 && (
         <a href="/reativacao" className="text-primary underline">
           Consultar linhas para reativação
@@ -62,15 +67,45 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
           <div className="grid grid-cols-2 gap-2">
             <div>
               Equivalente mensal · linhas e AirTags
-              {data.summary ? <PlanTotal data={data.summary}/> : <strong className="block text-lg">{money(monthly)}</strong>}
+              {data.summary ? (
+                <PlanTotal data={data.summary} />
+              ) : (
+                <strong className="block text-lg">{money(monthly)}</strong>
+              )}
             </div>
             <div>
               Próximo vencimento {next && br(next)}
-              <strong className="block text-lg">{next && !items.some((i,j)=>dates[j]===next && !i.net) ? money(amount) : "A definir"}</strong>
+              <strong className="block text-lg">
+                {next && !items.some((i, j) => dates[j] === next && !i.net)
+                  ? money(amount)
+                  : "A definir"}
+              </strong>
             </div>
           </div>
           {items.some((i) => !i.due || !i.net) && (
             <p className="text-amber-700">Há planos sem preço ou vencimento confirmado.</p>
+          )}
+          {chips > 0 && (
+            <div className="rounded-lg bg-background p-3">
+              <strong>Tabela para {plural(chips, "veículo", "veículos")}</strong>
+              <p className="text-xs">Uma linha ativa por veículo. AirTags à parte.</p>
+              {Object.entries(periods).map(([key, label]) => {
+                const unit = vehiclePrice[Number(key) as Period];
+                return (
+                  <div key={key} className="flex flex-wrap justify-between gap-x-2 text-sm">
+                    <span>
+                      {label} · {chips} × {money(unit)}
+                    </span>
+                    <strong>{money(unit * chips)}</strong>
+                  </div>
+                );
+              })}
+              {!edit && (
+                <Button type="button" size="sm" className="mt-2" onClick={() => setEdit(items)}>
+                  Aplicar tabela aos veículos
+                </Button>
+              )}
+            </div>
           )}
           {!edit ? (
             <details>
@@ -109,6 +144,8 @@ function Editor({
   items: Item[];
   close: () => void;
 }) {
+  const vehicles = items.filter((i) => i.kind === "chip");
+  const [standard, setStandard] = useState(vehicles.length > 0);
   const [values, set] = useState<Record<string, string>>({});
   const [months, period] = useState<Period>(1);
   const [due, date] = useState("");
@@ -127,12 +164,14 @@ function Editor({
       close();
     },
   });
-  const selected = items.filter((i) => values[i.id] !== undefined);
+  const selected = standard ? vehicles : items.filter((i) => values[i.id] !== undefined);
   const rows = selected.map((i) => ({
     kind: i.kind,
     id: i.id,
     revision: i.revision,
-    gross: Math.round(Number(values[i.id]?.replace(",", ".")) * 100 * months),
+    gross: standard
+      ? vehiclePrice[months]
+      : Math.round(Number(values[i.id]?.replace(",", ".")) * 100 * months),
   }));
   const off = type === "none" ? 0 : parseMoney(discount);
   const percent = type === "pct";
@@ -142,13 +181,19 @@ function Editor({
     percent,
   );
   const input = prices.safeParse({ id, items: rows, months, due, discount: off, percent });
+  const underMinimum =
+    months === 1 &&
+    rows.some((i) => i.kind === "chip" && i.gross * (calc.total / calc.gross) < 3500);
   const valid =
+    !underMinimum &&
     input.success &&
     due >= todayBR() &&
     calc.total > 0 &&
     (!percent || Number(off) < 10000) &&
     selected.every(
-      (i) => (!i.started || i.started <= due) && /^\d+([.,]\d{1,2})?$/.test(values[i.id] ?? ""),
+      (i) =>
+        (!i.started || i.started <= due) &&
+        (standard || /^\d+([.,]\d{1,2})?$/.test(values[i.id] ?? "")),
     ) &&
     (type === "none" || (/^\d+([.,]\d{1,2})?$/.test(discount) && Number(off) > 0));
   const toggle = (i: Item) =>
@@ -163,37 +208,62 @@ function Editor({
       <strong>
         {review
           ? "Confira o plano de " + name
-          : "Selecione os serviços e informe o preço mensal bruto"}
+          : standard
+            ? "Tabela por veículo"
+            : "Selecione os serviços e informe o preço mensal bruto"}
       </strong>
       <p>
         O novo plano substitui valores, descontos e vencimentos somente dos itens selecionados.
         Confira os centavos ao converter planos antigos.
       </p>
-      <div className="max-h-52 overflow-auto">
-        {(review ? selected : items).map((i) => (
-          <div className="flex items-center gap-2 py-1" key={i.id}>
-            <label className="flex-1">
-              <input
-                type="checkbox"
-                disabled={review}
-                checked={values[i.id] !== undefined}
-                onChange={() => toggle(i)}
-              />{" "}
-              {i.label}
-            </label>
-            {values[i.id] !== undefined && (
-              <Input
-                className="w-28"
-                disabled={review}
-                aria-label={"Mensalidade de " + i.label}
-                inputMode="decimal"
-                value={values[i.id]}
-                onChange={(e) => set({ ...values, [i.id]: e.target.value })}
-              />
-            )}
-          </div>
-        ))}
-      </div>
+      {!review && vehicles.length > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setStandard(!standard);
+            mode("none");
+            change("");
+          }}
+        >
+          {standard
+            ? "Escolher itens e valores personalizados"
+            : "Usar tabela para todos os veículos"}
+        </Button>
+      )}
+      {standard ? (
+        <p className="rounded-lg bg-background p-3">
+          {vehicles.length} × {money(vehiclePrice[months])} · {periods[months]}
+          <strong className="block text-lg">Total do ciclo {money(calc.total)}</strong>Desconto do
+          ciclo incluído. AirTags mantidas à parte.
+        </p>
+      ) : (
+        <div className="max-h-52 overflow-auto">
+          {(review ? selected : items).map((i) => (
+            <div className="flex items-center gap-2 py-1" key={i.id}>
+              <label className="flex-1">
+                <input
+                  type="checkbox"
+                  disabled={review}
+                  checked={values[i.id] !== undefined}
+                  onChange={() => toggle(i)}
+                />{" "}
+                {i.label}
+              </label>
+              {values[i.id] !== undefined && (
+                <Input
+                  className="w-28"
+                  disabled={review}
+                  aria-label={"Mensalidade de " + i.label}
+                  inputMode="decimal"
+                  value={values[i.id]}
+                  onChange={(e) => set({ ...values, [i.id]: e.target.value })}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       <fieldset disabled={review} className="grid grid-cols-2 gap-3">
         <label>
           Periodicidade
@@ -213,21 +283,23 @@ function Editor({
           Próximo vencimento
           <Input type="date" min={todayBR()} value={due} onChange={(e) => date(e.target.value)} />
         </label>
-        <label>
-          Desconto por ciclo
-          <select
-            className="block w-full rounded border bg-background p-2"
-            value={type}
-            onChange={(e) => {
-              mode(e.target.value);
-              change("");
-            }}
-          >
-            <option value="none">Sem desconto</option>
-            <option value="pct">Percentual (%)</option>
-            <option value="fixed">Valor fixo (R$)</option>
-          </select>
-        </label>
+        {!standard && (
+          <label>
+            Desconto por ciclo
+            <select
+              className="block w-full rounded border bg-background p-2"
+              value={type}
+              onChange={(e) => {
+                mode(e.target.value);
+                change("");
+              }}
+            >
+              <option value="none">Sem desconto</option>
+              <option value="pct">Percentual (%)</option>
+              <option value="fixed">Valor fixo (R$)</option>
+            </select>
+          </label>
+        )}
         {type !== "none" && (
           <label>
             {percent ? "Percentual" : "Valor (R$)"}
@@ -235,6 +307,11 @@ function Editor({
           </label>
         )}
       </fieldset>
+      {underMinimum && (
+        <p role="alert">
+          O preço mensal após desconto deve ser de pelo menos R$ 35,00 por veículo.
+        </p>
+      )}
       {valid ? (
         <p className="rounded-lg bg-background p-3">
           {rows.length} serviços · {periods[months]} · {br(due)}

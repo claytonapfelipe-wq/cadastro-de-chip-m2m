@@ -1,3 +1,4 @@
+import { LastActivity } from "@/components/app/LastActivity";
 import { Equipment, PlanTotal } from "@/components/app/CustomerSummary";
 import { CustomerEmail } from "@/components/app/CustomerEmail";
 import { AirTags } from "@/components/app/AirTags";
@@ -368,7 +369,7 @@ function CustomersPage() {
               <TableRow key={c.id}>
                 <TableCell className="max-w-48 break-words font-semibold">
                   {c.name}
-                  {issues(c)}
+                  {issues(c)}<LastActivity summary={c.summary}/>
                 </TableCell>
                 <TableCell className="font-mono text-xs">{c.document}</TableCell>
                 <TableCell>
@@ -392,7 +393,7 @@ function CustomersPage() {
         {q.data.rows.map((c) => (
           <div key={c.id} className="rounded-lg border bg-card p-4">
             <div className="break-words font-semibold">{c.name}</div>
-            {issues(c)}
+            {issues(c)}<LastActivity summary={c.summary}/>
             <div className="break-all text-sm text-muted-foreground">
               CPF/CNPJ · {c.document}
               <div>Telefone · {c.phone}</div>
