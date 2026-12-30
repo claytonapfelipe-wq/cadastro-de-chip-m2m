@@ -1,3 +1,4 @@
+import { CustomerEmail } from "./CustomerEmail";
 import { formatMoney } from "@/lib/money";
 import { nextDue } from "@/lib/service-plan";
 import { formatLocalDate, todayBR } from "@/lib/chip-rules";
@@ -25,10 +26,12 @@ export function LineStatus({
   line,
   active,
   name,
+  email,
 }: {
   line: Line;
   active?: boolean | undefined;
   name?: string | undefined;
+  email?: string | null | undefined;
 }) {
   const linked = !!(line.client_id || line.reseller_id);
   const running = line.status === "ativo";
@@ -83,6 +86,7 @@ export function LineStatus({
       ) : (
         line.client_id && <p className="break-words">Cliente vinculado{name ? " · " + name : ""}</p>
       )}
+      {line.client_id && !line.reseller_id && <CustomerEmail email={email} />}
       <p className="font-semibold">{charge}</p>
       {running && (
         <p>

@@ -218,7 +218,7 @@ export function ChipFormDialog({
             </DialogDescription>
           </DialogHeader>
           {initial && <>
-            <LineStatus line={initial} active={current.data?.active} name={current.data?.name}/>
+            <LineStatus line={initial} active={current.data?.active} name={current.data?.name} email={current.data?.email}/>
             <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
           </>}
           <form

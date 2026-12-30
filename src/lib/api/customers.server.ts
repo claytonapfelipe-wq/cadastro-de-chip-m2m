@@ -147,7 +147,7 @@ export async function customerMonthlyTotal(c: DB, u: string, id: string) {
 }
 
 
-export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active").eq("id",id).single();if(r.error)operationError(r.error);return r.data;}
+export async function customerIdentity(c:DB,u:string,id:string){await requireActiveUser(c,u);const r=await c.from("customers").select("id,name,document,active,email").eq("id",id).single();if(r.error)operationError(r.error);return r.data;}
 
 export async function availableStock(
   c: DB,

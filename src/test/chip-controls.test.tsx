@@ -224,7 +224,7 @@ it("pula sem gravar e aguarda confirmação e sucesso para avançar", async () =
 it("leva aos campos pendentes do chip ativo e atualiza os atalhos sem gravar", async () => {
   const { customerIdentityFn } = await import("@/lib/api/customers.functions");
   vi.mocked(customerIdentityFn).mockResolvedValueOnce({
-    id: chip.id, active: true, name: "Cliente", document: "123",
+    id: chip.id, active: true, name: "Cliente", document: "123", email: "cliente@example.org",
   });
   mount(
     <ChipFormDialog
@@ -235,6 +235,7 @@ it("leva aos campos pendentes do chip ativo e atualiza os atalhos sem gravar", a
     />,
   );
   fireEvent.click(await screen.findByRole("button", { name: "Preencher Placa" }));
+  expect(await screen.findByText("cliente@example.org")).toBeTruthy();
   const plate = screen.getByLabelText("Placa");
   expect(document.activeElement).toBe(plate);
   fireEvent.change(plate, { target: { value: "ABC1234" } });

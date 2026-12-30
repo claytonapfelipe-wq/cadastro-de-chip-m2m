@@ -1,3 +1,4 @@
+import { CustomerEmail } from "@/components/app/CustomerEmail";
 import { QualityReview } from "@/components/app/QualityReview";
 import { ChipIssues } from "@/components/app/ChipIssues";
 import type { ChipField } from "@/lib/quality";
@@ -159,9 +160,9 @@ function ChipsPage() {
     return admin && <ChipIssues line={chip} active={!!chip.client_active} disabled={!options.data}
       edit={(focus) => setForm({initial:chip,focus})} />;
   }
-  function clientName(chip: ChipRow & { client_name?: string | null }) {
+  function clientName(chip: ChipRow & { client_name?: string | null; client_email?: string | null }) {
     if (chip.reseller_id) return <Link className="block text-xs font-medium text-primary underline underline-offset-2" to="/revendedores/$id" params={{id:chip.reseller_id}}>Ver revendedor</Link>;
-    return chip.client_id ? <button type="button" className="block max-w-52 break-words text-left text-xs font-medium text-primary underline underline-offset-2" title="Abrir ficha do cliente" onClick={() => setCustomerId(chip.client_id!)}>{chip.client_name ?? "Ver cliente"}</button> : null;
+    return chip.client_id ? <div className="max-w-72 space-y-1"><button type="button" className="block max-w-52 break-words text-left text-xs font-medium text-primary underline underline-offset-2" title="Abrir ficha do cliente" onClick={() => setCustomerId(chip.client_id!)}>{chip.client_name ?? "Ver cliente"}</button><CustomerEmail email={chip.client_email} /></div> : null;
   }
   function grace(chip: ChipRow) {
     if (chip.status !== "aguardando_ativacao")
