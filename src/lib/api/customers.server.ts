@@ -37,10 +37,10 @@ export async function saveCustomer(c: DB, u: string, raw: z.input<typeof custome
 export async function customerActive(
   c: DB,
   u: string,
-  d: { id: string; revision: number; active: boolean; reviewed?: Record<string, number>|undefined },
+  d: { id: string; revision: number; active: boolean; reason?:string|undefined; balance?:string|undefined; reviewed?: Record<string, number>|undefined },
 ) {
   await requireActiveUser(c, u);
-  const r = !d.active ? await c.rpc("deactivate_reviewed_customer",{p_id:d.id,p_revision:d.revision,p_lines:d.reviewed??{}}) : await c.rpc("customer_active", {
+  const r = !d.active && d.reason ? await c.rpc("stop_customer" as never,{p_id:d.id,p_revision:d.revision,p_lines:d.reviewed??{},p_reason:d.reason,p_balance:d.balance} as never) : !d.active ? await c.rpc("deactivate_reviewed_customer",{p_id:d.id,p_revision:d.revision,p_lines:d.reviewed??{}}) : await c.rpc("customer_active", {
     p_id: d.id,
     p_revision: d.revision,
     p_active: d.active,

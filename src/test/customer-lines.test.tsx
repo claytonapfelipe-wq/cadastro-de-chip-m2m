@@ -7,6 +7,7 @@ import { CustomerLines } from "@/components/app/CustomerLines";
 beforeEach(()=>{render(<DecisionDialog/>)});
 const api = vi.hoisted(() => ({
   linkedLinesFn: vi.fn(),
+  portfolioFn: vi.fn(async()=>({active:true,items:[],cancelled:0,trackers:0})),pricesFn:vi.fn(),
   customerMonthlyTotalFn: vi.fn(),
   saveCustomerFn: vi.fn(),
   assignmentSearchFn: vi.fn(),
@@ -560,3 +561,21 @@ it("exclui linhas canceladas do equivalente mensal ativo", async () => {
   expect(await screen.findByText(/Sem cobrança recorrente/)).toBeTruthy();
   expect(screen.getByText(/Equivalente mensal ativo/).textContent).toContain("35,00");
 });
+
+import { CustomerPortfolio } from "@/components/app/CustomerPortfolio";
+it("exige conferência e salva o preço trimestral sem descontar duas vezes",async()=>{
+ const id="eca2b542-1f22-44a1-8249-2b4ac3b39d37"
+ api.portfolioFn.mockResolvedValueOnce({active:true,trackers:1,cancelled:0,items:[{kind:"chip",id,revision:2,label:"Linha teste",months:1,net:3500,due:null,gross:null,started:null}] as never[]})
+ render(<QueryClientProvider client={new QueryClient()}><CustomerPortfolio id={id} name="Teste"/></QueryClientProvider>)
+ fireEvent.click(await screen.findByText("Ajustar plano e desconto"))
+ fireEvent.click(screen.getByLabelText("Linha teste"))
+ fireEvent.change(screen.getByLabelText(/Periodicidade/),{target:{value:"3"}})
+ fireEvent.change(screen.getByLabelText("Próximo vencimento"),{target:{value:"2030-01-15"}})
+ fireEvent.change(screen.getByLabelText(/Desconto por ciclo/),{target:{value:"pct"}})
+ fireEvent.change(screen.getByLabelText("Percentual"),{target:{value:"5"}})
+ fireEvent.click(screen.getByText("Conferir valores"))
+ expect(api.pricesFn).not.toHaveBeenCalled()
+ expect(screen.getByText(/Total a receber.*99,75/)).toBeTruthy()
+ fireEvent.click(screen.getByText("Confirmar e salvar"))
+ await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:3,discount:500,percent:true,items:[{kind:"chip",id,revision:2,gross:10500}]})}))
+})

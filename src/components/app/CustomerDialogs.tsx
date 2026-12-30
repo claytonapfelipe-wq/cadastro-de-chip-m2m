@@ -1,3 +1,4 @@
+import { CustomerPortfolio } from "./CustomerPortfolio"
 import { AirTags } from "@/components/app/AirTags";
 import type { ReviewField } from "@/lib/quality";
 import { CompanyLookup } from "./CompanyLookup";
@@ -400,6 +401,7 @@ export function CustomerForm({
               {(Object.keys(address) as (keyof typeof address)[]).map(extraField)}
               {extraField("observacoes")}
             </div>
+            {initial && <CustomerPortfolio id={initial.id} name={initial.name} />}
             {initial && <CustomerLines customer={initial} onSaved={() => onSaved(initial)} />}
             {initial && <AirTags client={initial} />}
             <DialogFooter>
@@ -468,6 +470,7 @@ export function CustomerDetails({
               <AlertDescription>{d.error.message}</AlertDescription>
             </Alert>
           )}
+          <CustomerPortfolio id={customer.id} name={customer.name} />
           <CustomerLines customer={customer} onSaved={onSaved} />
           <AirTags client={customer} />
           <h2 className="font-semibold">Histórico do cliente</h2>

@@ -1,5 +1,5 @@
 import { AirTags } from "@/components/app/AirTags";
-import {ReviewCustomerLines} from "@/components/app/ReviewCustomerLines";
+import { ReviewCustomerLines } from "@/components/app/ReviewCustomerLines";
 import { QualityReview } from "@/components/app/QualityReview";
 import { CustomerIssues } from "@/components/app/CustomerIssues";
 import type { ReviewField } from "@/lib/quality";
@@ -46,10 +46,18 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/app/Loading";
 const query = (f: ReturnType<typeof customerFilter.parse>) =>
-  queryOptions({ queryKey: ["customers", f], refetchInterval: 60_000, queryFn: () => customersFn({ data: f }) });
+  queryOptions({
+    queryKey: ["customers", f],
+    refetchInterval: 60_000,
+    queryFn: () => customersFn({ data: f }),
+  });
 export const Route = createFileRoute("/_authenticated/clientes")({
   validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => {
-    const r = customerFilter.safeParse({ ...s, page: Number(s["page"] ?? 0) });
+    const r = customerFilter.safeParse({
+      ...s,
+      status: s["status"] ?? "carteira",
+      page: Number(s["page"] ?? 0),
+    });
     return r.success ? r.data : customerFilter.parse({});
   },
   loaderDeps: ({ search }) => search,
@@ -84,19 +92,48 @@ function CustomersPage() {
   const [form, setForm] = useState<{ initial: Customer | null; focus?: ReviewField } | null>(null),
     [details, setDetails] = useState<Customer | null>(null),
     [confirm, setConfirm] = useState<Customer | null>(null);
+  const [reason, setReason] = useState("");
+  const [balance, setBalance] = useState("A conferir");
   const refresh = () => atualizarIndicadoresDeChips(qc);
   const m = useMutation({
-    mutationFn: (c: Customer & {reviewed?:Record<string,number>}) =>
-      act({ data: { id: c.id, revision: c.revision, active: !c.active, ...(c.reviewed?{reviewed:c.reviewed}:{}) } }),
-    onSuccess: () => {
+    mutationFn: (c: Customer & { reviewed?: Record<string, number> }) =>
+      act({
+        data: {
+          id: c.id,
+          revision: c.revision,
+          active: !c.active,
+          ...(!c.active ? {} : { reason, balance }),
+          ...(c.reviewed ? { reviewed: c.reviewed } : {}),
+        },
+      }),
+    onSuccess: (_, c) => {
+      setReason("");
+      setBalance("A conferir");
+      if (!c.active) setForm({ initial: { ...c, active: true, revision: c.revision + 1 } });
       setConfirm(null);
       refresh();
     },
   });
   const patch = (p: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...p, page: p.page ?? 0 }), replace: true });
-  const issues = (c: Customer) => admin && (
-    <CustomerIssues customer={c} edit={(focus) => setForm({initial:c, focus})} />
+  const issues = (c: Customer) => (
+    <>
+      {!c.active && (
+        <p className="text-xs font-normal">
+          {c.stopped_at &&
+            new Date(c.stopped_at).toLocaleDateString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+            })}{" "}
+          {c.stop_reason} {c.stop_balance}
+        </p>
+      )}
+      {!c.active && !!c.live_lines && (
+        <p className="text-xs text-destructive">
+          Atenção! {c.live_lines} linha(s) ativa(s) gerando custo potencial. Confira o destino.
+        </p>
+      )}
+      {admin && <CustomerIssues customer={c} edit={(focus) => setForm({ initial: c, focus })} />}
+    </>
   );
   const actions = (c: Customer) => (
     <div className="flex gap-1">
@@ -122,6 +159,8 @@ function CustomersPage() {
         title={c.active ? "Inativar" : "Reativar"}
         onClick={() => {
           m.reset();
+          setReason("");
+          setBalance("A conferir");
           setConfirm(c);
         }}
       >
@@ -149,19 +188,102 @@ function CustomersPage() {
       {resumo.isError ? (
         <div role="alert" className="flex items-center gap-3">
           Não foi possível consultar os totais.
-          <Button variant="outline" size="sm" onClick={() => resumo.refetch()}>Tentar novamente</Button>
+          <Button variant="outline" size="sm" onClick={() => resumo.refetch()}>
+            Tentar novamente
+          </Button>
         </div>
       ) : (
-        <section aria-label="Resumo de clientes e equipamentos" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <CartaoNumero rotulo="Clientes" valor={resumo.data?.total} nota="cadastrados" carregando={resumo.isLoading} />
-          <CartaoNumero rotulo="Chips" valor={resumo.data?.chips} nota={resumo.data ? "em " + plural(resumo.data.com_chip,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
-          <CartaoNumero rotulo="Rastreadores" valor={resumo.data?.rastreadores} nota={resumo.data ? "em " + plural(resumo.data.com_rastreador,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
-          <CartaoNumero rotulo="AirTags" valor={resumo.data?.airtags} nota={resumo.data ? "em " + plural(resumo.data.com_airtag,"cliente") : ""} destaque="bom" carregando={resumo.isLoading} />
-          <CartaoNumero rotulo="Sem linha" valor={resumo.data?.sem_chip} nota="clientes sem chip" destaque="atencao" carregando={resumo.isLoading} />
-          <CartaoNumero rotulo="Novos este mês" valor={resumo.data?.novos_mes} nota="clientes desde o dia 1" carregando={resumo.isLoading} />
+        <section
+          aria-label="Resumo de clientes e equipamentos"
+          className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
+        >
+          <CartaoNumero
+            rotulo="Clientes"
+            valor={resumo.data?.total}
+            nota="cadastrados"
+            carregando={resumo.isLoading}
+          />
+          <CartaoNumero
+            rotulo="Chips"
+            valor={resumo.data?.chips}
+            nota={resumo.data ? "em " + plural(resumo.data.com_chip, "cliente") : ""}
+            destaque="bom"
+            carregando={resumo.isLoading}
+          />
+          <CartaoNumero
+            rotulo="Rastreadores"
+            valor={resumo.data?.rastreadores}
+            nota={resumo.data ? "em " + plural(resumo.data.com_rastreador, "cliente") : ""}
+            destaque="bom"
+            carregando={resumo.isLoading}
+          />
+          <CartaoNumero
+            rotulo="AirTags"
+            valor={resumo.data?.airtags}
+            nota={resumo.data ? "em " + plural(resumo.data.com_airtag, "cliente") : ""}
+            destaque="bom"
+            carregando={resumo.isLoading}
+          />
+          <CartaoNumero
+            rotulo="Sem linha"
+            valor={resumo.data?.sem_chip}
+            nota="clientes sem chip"
+            destaque="atencao"
+            carregando={resumo.isLoading}
+          />
+          <CartaoNumero
+            rotulo="Novos este mês"
+            valor={resumo.data?.novos_mes}
+            nota="clientes desde o dia 1"
+            carregando={resumo.isLoading}
+          />
         </section>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
+      {resumo.data && (
+        <div className="text-sm">
+          Neste mês · {resumo.data.reativados} clientes reativados · {resumo.data.desativados}{" "}
+          desativados
+          {!!resumo.data.alertas && (
+            <button
+              className="block font-semibold text-destructive underline"
+              onClick={() => patch({ status: "inativos", q: "" })}
+            >
+              Revisar {resumo.data.alertas} clientes desativados com linhas ativas
+            </button>
+          )}
+        </div>
+      )}
+      <nav aria-label="Carteira de clientes" className="flex flex-wrap gap-2">
+        {(
+          [
+            ["carteira", "Ativos"],
+            ["inativos", "Desativados"],
+            ["conferencia", "Em conferência"],
+            ["todos", "Todos"],
+          ] as const
+        ).map(([status, label]) => (
+          <Button
+            key={status}
+            aria-pressed={f.status === status}
+            variant={f.status === status ? "default" : "outline"}
+            onClick={() => patch({ status })}
+          >
+            {label}{" "}
+            {resumo.data &&
+              {
+                carteira: resumo.data.carteira,
+                inativos: resumo.data.total - resumo.data.ativos,
+                conferencia: resumo.data.ativos - resumo.data.carteira,
+                todos: resumo.data.total,
+              }[status]}
+          </Button>
+        ))}
+      </nav>
+      <p className="text-sm text-muted-foreground">
+        Ativos têm linha ou AirTag ativa. Cadastros habilitados sem serviço ativo ficam em
+        conferência. Para buscar em toda a base, selecione Todos.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
         <ListSearch
           aria-label="Buscar clientes"
           placeholder="Nome, CPF/CNPJ, e-mail ou telefone"
@@ -169,16 +291,6 @@ function CustomersPage() {
           value={f.q}
           onSearch={(q) => patch({ q })}
         />
-        <Select value={f.status} onValueChange={(v) => patch({ status: v as typeof f.status })}>
-          <SelectTrigger aria-label="Situação">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos</SelectItem>
-            <SelectItem value="ativos">Ativos</SelectItem>
-            <SelectItem value="inativos">Inativos</SelectItem>
-          </SelectContent>
-        </Select>
         <Select value={f.sort} onValueChange={(v) => patch({ sort: v as typeof f.sort })}>
           <SelectTrigger aria-label="Ordenação">
             <SelectValue />
@@ -200,7 +312,16 @@ function CustomersPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              {["Cliente", "CPF/CNPJ", "Contato", "Chips", "Rastreadores", "AirTags", "Situação", "Ações"].map((l) => (
+              {[
+                "Cliente",
+                "CPF/CNPJ",
+                "Contato",
+                "Chips",
+                "Rastreadores",
+                "AirTags",
+                "Situação",
+                "Ações",
+              ].map((l) => (
                 <TableHead key={l}>{l}</TableHead>
               ))}
             </TableRow>
@@ -208,7 +329,10 @@ function CustomersPage() {
           <TableBody>
             {q.data.rows.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="max-w-48 break-words font-semibold">{c.name}{issues(c)}</TableCell>
+                <TableCell className="max-w-48 break-words font-semibold">
+                  {c.name}
+                  {issues(c)}
+                </TableCell>
                 <TableCell className="font-mono text-xs">{c.document}</TableCell>
                 <TableCell>
                   <div>{c.phone}</div>
@@ -219,7 +343,7 @@ function CustomersPage() {
                 <TableCell className="tabular-nums">{c.tag_count ?? "—"}</TableCell>
                 <TableCell>
                   <Badge variant={c.active ? "success" : "outline"}>
-                    {c.active ? "Ativo" : "Inativo"}
+                    {!c.active ? "Desativado" : c.has_service ? "Ativo" : "Em conferência"}
                   </Badge>
                 </TableCell>
                 <TableCell>{actions(c)}</TableCell>
@@ -236,13 +360,21 @@ function CustomersPage() {
             <div className="break-all text-sm text-muted-foreground">
               {c.document} · {c.email}
               <br />
-              {c.phone} ·{" "}
-              {c.active ? "Ativo" : "Inativo"}
+              {c.phone} · {!c.active ? "Desativado" : c.has_service ? "Ativo" : "Em conferência"}
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-muted py-2 text-center text-xs">
-              <div><dt>Chips</dt><dd className="text-base font-semibold">{c.chip_count}</dd></div>
-              <div><dt>Rastreadores</dt><dd className="text-base font-semibold">{c.tracker_count ?? "—"}</dd></div>
-              <div><dt>AirTags</dt><dd className="text-base font-semibold">{c.tag_count ?? "—"}</dd></div>
+              <div>
+                <dt>Chips</dt>
+                <dd className="text-base font-semibold">{c.chip_count}</dd>
+              </div>
+              <div>
+                <dt>Rastreadores</dt>
+                <dd className="text-base font-semibold">{c.tracker_count ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>AirTags</dt>
+                <dd className="text-base font-semibold">{c.tag_count ?? "—"}</dd>
+              </div>
             </dl>
             <div className="mt-2">{actions(c)}</div>
           </div>
@@ -270,7 +402,13 @@ function CustomersPage() {
         </Button>
       </div>
       {form && (
-        <CustomerForm allowLink focusField={form.focus} initial={form.initial} onClose={() => setForm(null)} onSaved={refresh} />
+        <CustomerForm
+          allowLink
+          focusField={form.focus}
+          initial={form.initial}
+          onClose={() => setForm(null)}
+          onSaved={refresh}
+        />
       )}
       {details && (
         <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />
@@ -281,32 +419,71 @@ function CustomersPage() {
           if (!o) setConfirm(null);
         }}
       >
-        <DialogContent className="grid-cols-1 sm:max-w-2xl">
+        <DialogContent className="grid-cols-1 sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{confirm?.active ? "Inativar cliente" : "Reativar cliente"}</DialogTitle>
-            <DialogDescription>
-              {confirm?.name}. O histórico será preservado.
-            </DialogDescription>
+            <DialogDescription>{confirm?.name}. O histórico será preservado.</DialogDescription>
           </DialogHeader>
           {m.error && (
             <Alert variant="destructive">
               <AlertDescription>{m.error.message}</AlertDescription>
             </Alert>
           )}
+          {confirm?.active ? (
+            <div className="grid gap-2 text-sm">
+              <label>
+                Motivo da desativação (obrigatório)
+                <input
+                  className="block w-full rounded border bg-background p-2"
+                  value={reason}
+                  maxLength={250}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <label>
+                Situação financeira
+                <select
+                  className="block w-full rounded border bg-background p-2"
+                  value={balance}
+                  onChange={(e) => setBalance(e.target.value)}
+                >
+                  {["A conferir", "Quitado", "Em aberto", "Protesto"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : (
+            <p>
+              Confira antes de reativar. Linhas ainda ativas voltam a gerar receita prevista. O
+              cadastro abrirá para revisar plano, vincular chip ou AirTag. Linhas canceladas exigem
+              reativação pela operadora.
+            </p>
+          )}
           {confirm?.active && <AirTags client={confirm} review />}
-          {confirm?.active && <ReviewCustomerLines key={confirm.id} customer={confirm} disabled={m.isPending} refresh={refresh} confirm={reviewed=>m.mutate({...confirm,reviewed})}/>}
+          {confirm?.active && (
+            <ReviewCustomerLines
+              key={confirm.id}
+              customer={confirm}
+              disabled={m.isPending || !reason.trim()}
+              refresh={refresh}
+              confirm={(reviewed) => m.mutate({ ...confirm, reviewed })}
+            />
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>
               Voltar
             </Button>
-            {!confirm?.active && <Button
-              disabled={m.isPending}
-              onClick={() => {
-                if (confirm) m.mutate(confirm);
-              }}
-            >
-              Confirmar
-            </Button>}
+            {!confirm?.active && (
+              <Button
+                disabled={m.isPending}
+                onClick={() => {
+                  if (confirm) m.mutate(confirm);
+                }}
+              >
+                Confirmar
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

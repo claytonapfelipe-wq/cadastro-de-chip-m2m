@@ -111,6 +111,30 @@ export function CompanyFinance({
               </div>
             ))}
           </div>
+          <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["Custo do estoque identificado", formatBRL(d.stockCost ?? 0)],
+              ["Equivalente mensal • clientes", formatBRL(d.monthly ?? 0)],
+              ["Descontos do mês já deduzidos", formatBRL(d.discounts ?? 0)],
+              ["Custo em cancelamento", formatBRL(d.pendingCost ?? 0)],
+              ["Linhas ativas sem receita • exceto revendas", d.unpaidLines],
+              ["Cadastros habilitados sem serviço", d.noEquipment],
+              ["Clientes desativados com linha ativa", d.inactiveOwners],
+            ].map(([label, value]) => (
+              <div className="rounded-lg border p-3" key={label}>
+                {label}
+                <strong className="block text-lg">{value}</strong>
+              </div>
+            ))}
+          </div>
+          {!!d.inactiveOwners && (
+            <a className="block text-destructive underline" href="/clientes?status=inativos">
+              Revisar clientes desativados com linhas ativas
+            </a>
+          )}
+          {!!d.pendingMissing && (
+            <p>{d.pendingMissing} linhas em cancelamento sem custo informado.</p>
+          )}
           {t.incomplete && (
             <div
               role="status"
@@ -176,6 +200,7 @@ export function CompanyFinance({
             <div>
               <h3 className="font-semibold">Custos do mês</h3>
               <Line name="Linhas ativas, inclusive sem titular" value={d.cost} />
+              <Line name="Linhas em cancelamento" value={d.pendingCost ?? 0} />
               <Line name="Cancelamentos efetivados" value={d.cancel} />
               <Line name="Reativações efetivadas" value={d.resume} />
               <p className="my-2 text-xs text-muted-foreground">

@@ -1,7 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { operationPin, requireSupabaseAuth } from "./pin-middleware";
-import { customerSchema, customerFilter, assignmentSchema, holderChangeSchema } from "@/lib/customer-rules";
+import {
+  customerSchema,
+  customerFilter,
+  assignmentSchema,
+  holderChangeSchema,
+} from "@/lib/customer-rules";
 export async function safeOperation<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -35,10 +40,25 @@ export const saveCustomerFn = createServerFn({ method: "POST" })
   );
 export const customerActiveFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string; revision: number; active: boolean; reviewed?: Record<string,number> }) =>
-    z
-      .object({ id: z.string().uuid(), revision: z.number().int().positive(), active: z.boolean(), reviewed:z.record(z.string().uuid(),z.number().int()).optional() })
-      .parse(i),
+  .inputValidator(
+    (i: {
+      id: string;
+      revision: number;
+      active: boolean;
+      reason?: string | undefined;
+      balance?: string | undefined;
+      reviewed?: Record<string, number>;
+    }) =>
+      z
+        .object({
+          id: z.string().uuid(),
+          revision: z.number().int().positive(),
+          active: z.boolean(),
+          reason: z.string().max(250).optional(),
+          balance: z.string().optional(),
+          reviewed: z.record(z.string().uuid(), z.number().int()).optional(),
+        })
+        .parse(i),
   )
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -84,10 +104,42 @@ export const assignmentSearchFn = createServerFn({ method: "GET" })
     ),
   );
 
-export const changeHolderFn=createServerFn({method:"POST"}).middleware([operationPin("assignment")]).inputValidator((i:z.input<typeof holderChangeSchema>)=>holderChangeSchema.parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).changeHolder(context.supabase,context.userId,data)));
-export const linkedLinesFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string;page:number})=>z.object({id:z.string().uuid(),page:z.number().int().min(0).max(100000)}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).linkedLines(context.supabase,context.userId,data.id,data.page)));
+export const changeHolderFn = createServerFn({ method: "POST" })
+  .middleware([operationPin("assignment")])
+  .inputValidator((i: z.input<typeof holderChangeSchema>) => holderChangeSchema.parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).changeHolder(context.supabase, context.userId, data),
+    ),
+  );
+export const linkedLinesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string; page: number }) =>
+    z.object({ id: z.string().uuid(), page: z.number().int().min(0).max(100000) }).parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).linkedLines(
+        context.supabase,
+        context.userId,
+        data.id,
+        data.page,
+      ),
+    ),
+  );
 
-export const customerIdentityFn=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).inputValidator((i:{id:string})=>z.object({id:z.string().uuid()}).parse(i)).handler(({data,context})=>safeOperation(async()=>(await import("./customers.server")).customerIdentity(context.supabase,context.userId,data.id)));
+export const customerIdentityFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { id: string }) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).customerIdentity(
+        context.supabase,
+        context.userId,
+        data.id,
+      ),
+    ),
+  );
 
 /** Contadores do topo da tela de Clientes. */
 export const clientesResumoFn = createServerFn({ method: "GET" })
@@ -99,6 +151,10 @@ export const clientesResumoFn = createServerFn({ method: "GET" })
       return data as unknown as {
         total: number;
         ativos: number;
+        carteira: number;
+        alertas: number;
+        reativados: number;
+        desativados: number;
         chips: number;
         rastreadores: number;
         airtags: number;
@@ -119,10 +175,13 @@ export const imeiEmUsoFn = createServerFn({ method: "GET" })
   )
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { data: r, error } = await context.supabase.rpc("imei_em_uso" as never, {
-        p_imei: data.imei,
-        p_chip: data.chip ?? null,
-      } as never);
+      const { data: r, error } = await context.supabase.rpc(
+        "imei_em_uso" as never,
+        {
+          p_imei: data.imei,
+          p_chip: data.chip ?? null,
+        } as never,
+      );
       if (error) throw new Error(error.message);
       return r as unknown as {
         em_uso: number;
@@ -146,11 +205,14 @@ export const claimEditFn = createServerFn({ method: "POST" })
   )
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { data: r, error } = await context.supabase.rpc("claim_edit" as never, {
-        p_kind: data.kind,
-        p_id: data.id,
-        p_actor: context.userId,
-      } as never);
+      const { data: r, error } = await context.supabase.rpc(
+        "claim_edit" as never,
+        {
+          p_kind: data.kind,
+          p_id: data.id,
+          p_actor: context.userId,
+        } as never,
+      );
       if (error) throw new Error(error.message);
       return r as unknown as {
         livre: boolean;
@@ -170,11 +232,14 @@ export const releaseEditFn = createServerFn({ method: "POST" })
   )
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { error } = await context.supabase.rpc("release_edit" as never, {
-        p_kind: data.kind,
-        p_id: data.id,
-        p_actor: context.userId,
-      } as never);
+      const { error } = await context.supabase.rpc(
+        "release_edit" as never,
+        {
+          p_kind: data.kind,
+          p_id: data.id,
+          p_actor: context.userId,
+        } as never,
+      );
       if (error) throw new Error(error.message);
       return { ok: true };
     }),
@@ -188,9 +253,12 @@ export const editingNowFn = createServerFn({ method: "GET" })
   )
   .handler(({ data, context }) =>
     safeOperation(async () => {
-      const { data: r, error } = await context.supabase.rpc("edit_locks_now" as never, {
-        p_kind: data.kind ?? null,
-      } as never);
+      const { data: r, error } = await context.supabase.rpc(
+        "edit_locks_now" as never,
+        {
+          p_kind: data.kind ?? null,
+        } as never,
+      );
       if (error) throw new Error(error.message);
       return r as unknown as {
         kind: string;
@@ -205,16 +273,23 @@ export const editingNowFn = createServerFn({ method: "GET" })
 
 export const availableStockFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { supplier: string; carrier: string | null; q: string; page: number; status?: "ativo" | "aguardando_ativacao" | "urgente" }) =>
-    z
-      .object({
-        supplier: z.string().uuid(),
-        carrier: z.string().uuid().nullable(),
-        status: z.enum(["ativo", "aguardando_ativacao", "urgente"]).optional(),
-        q: z.string().regex(/^\d{0,32}$/),
-        page: z.number().int().min(0).max(100000),
-      })
-      .parse(i),
+  .inputValidator(
+    (i: {
+      supplier: string;
+      carrier: string | null;
+      q: string;
+      page: number;
+      status?: "ativo" | "aguardando_ativacao" | "urgente";
+    }) =>
+      z
+        .object({
+          supplier: z.string().uuid(),
+          carrier: z.string().uuid().nullable(),
+          status: z.enum(["ativo", "aguardando_ativacao", "urgente"]).optional(),
+          q: z.string().regex(/^\d{0,32}$/),
+          page: z.number().int().min(0).max(100000),
+        })
+        .parse(i),
   )
   .handler(({ context, data }) =>
     safeOperation(async () =>
@@ -235,13 +310,61 @@ export const customerMonthlyTotalFn = createServerFn({ method: "GET" })
   .inputValidator((i: { id: string }) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(({ data, context }) =>
     safeOperation(async () =>
-      (await import("./customers.server")).customerMonthlyTotal(context.supabase, context.userId, data.id),
+      (await import("./customers.server")).customerMonthlyTotal(
+        context.supabase,
+        context.userId,
+        data.id,
+      ),
     ),
   );
 
-export const cancelCustomerLineFn = createServerFn({method:"POST"})
+export const cancelCustomerLineFn = createServerFn({ method: "POST" })
   .middleware([operationPin("carrier")])
-  .inputValidator((i:{chip:string;customer:string;revision:number;reason:string})=>
-    z.object({chip:z.string().uuid(),customer:z.string().uuid(),revision:z.number().int().positive(),reason:z.string().trim().min(1).max(200)}).parse(i))
-  .handler(({data,context})=>safeOperation(async()=>
-    (await import("./customers.server")).cancelCustomerLine(context.supabase,context.userId,data)));
+  .inputValidator((i: { chip: string; customer: string; revision: number; reason: string }) =>
+    z
+      .object({
+        chip: z.string().uuid(),
+        customer: z.string().uuid(),
+        revision: z.number().int().positive(),
+        reason: z.string().trim().min(1).max(200),
+      })
+      .parse(i),
+  )
+  .handler(({ data, context }) =>
+    safeOperation(async () =>
+      (await import("./customers.server")).cancelCustomerLine(
+        context.supabase,
+        context.userId,
+        data,
+      ),
+    ),
+  );
+
+import { portfolio, prices } from "../customer-prices";
+export const portfolioFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((id: string) => z.string().uuid().parse(id))
+  .handler(async ({ context, data }) => {
+    const r = await context.supabase.rpc("customer_portfolio" as never, { p_id: data } as never);
+    if (r.error) throw Error("Falha ao consultar planos.");
+    return portfolio.parse(r.data);
+  });
+export const pricesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: z.input<typeof prices>) => prices.parse(i))
+  .handler(async ({ context, data: d }) => {
+    const r = await context.supabase.rpc(
+      "update_customer_prices" as never,
+      {
+        p_id: d.id,
+        p_items: d.items,
+        p_months: d.months,
+        p_due: d.due,
+        p_discount: d.discount,
+        p_percent: d.percent,
+      } as never,
+    );
+    if (r.error)
+      throw Error("Confira as datas, valores e vínculos. Atualize o cadastro antes de repetir.");
+    return true;
+  });

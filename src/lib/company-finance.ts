@@ -3,6 +3,14 @@ import { z } from "zod";
 const amount = z.number().int().nonnegative();
 export const financeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 export const companyFinanceSchema = z.object({
+  stockCost: amount.optional(),
+  monthly: amount.optional(),
+  discounts: amount.optional(),
+  pendingCost: amount.optional(),
+  pendingMissing: amount.optional(),
+  inactiveOwners: amount.optional(),
+  unpaidLines: amount.optional(),
+  noEquipment: amount.optional(),
   candidates: amount,
   savings: amount,
   unknownSavings: amount,
@@ -33,7 +41,7 @@ export const companyFinanceSchema = z.object({
 export function consolidate(d: z.infer<typeof companyFinanceSchema>) {
   const registered = d.issued + d.manual + d.installments;
   const revenue = d.chipRevenue + d.tagRevenue + d.forecast + registered;
-  const expenses = d.cost + d.cancel + d.resume;
+  const expenses = d.cost + (d.pendingCost ?? 0) + d.cancel + d.resume;
   const balance = revenue - expenses;
   return {
     registered,
@@ -41,6 +49,6 @@ export function consolidate(d: z.infer<typeof companyFinanceSchema>) {
     expenses,
     balance,
     margin: revenue ? balance / revenue : null,
-    incomplete: !!(d.free || d.missingCost || d.missingPrice || d.missingFees),
+    incomplete: !!(d.free || d.pendingMissing || d.missingCost || d.missingPrice || d.missingFees),
   };
 }

@@ -31,6 +31,7 @@ export function reportSections(d: Data): Section[] {
       "Custos",
       [
         ["Linhas ativas", d.cost],
+        ["Linhas em cancelamento", d.pendingCost ?? 0],
         ["Cancelamentos efetivados", d.cancel],
         ["Reativações efetivadas", d.resume],
       ],

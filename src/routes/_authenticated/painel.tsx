@@ -489,7 +489,7 @@ function Painel() {
           </div>
           <Grade cartoes={[
             { titulo: "Clientes cadastrados", ajuda: "Todos os clientes", valor: extra.clientes.total, Icone: Building2, cor: "", fundo: "", borda: "", to: "/clientes" },
-            { titulo: "Clientes ativos", ajuda: "Cadastro ativo", valor: extra.clientes.ativos, Icone: CheckCircle2, cor: "", fundo: "", borda: "", to: "/clientes" },
+            { titulo: "Cadastros habilitados", ajuda: "Inclui clientes em conferência", valor: extra.clientes.ativos, Icone: CheckCircle2, cor: "", fundo: "", borda: "", to: "/clientes" },
             { titulo: "Clientes inativos", ajuda: "Cadastro inativo", valor: extra.clientes.inativos, Icone: ShieldOff, cor: "", fundo: "", borda: "" },
             { titulo: "Novos clientes — 7 dias", ajuda: "Últimos sete dias corridos", valor: extra.clientes.ultimos7, Icone: Plus, cor: "", fundo: "", borda: "" },
             { titulo: "Novos clientes — 30 dias", ajuda: "Últimos trinta dias corridos", valor: extra.clientes.ultimos30, Icone: Plus, cor: "", fundo: "", borda: "" },
