@@ -65,7 +65,7 @@ export const customerSchema = z
   .refine((v) => !v.id || !!v.revision, "Atualize o cliente antes de editar.");
 export const customerFilter = z.object({
   q: z.string().max(100).default(""),
-  status: z.enum(["todos", "ativos", "inativos", "carteira", "conferencia"]).default("todos"),
+  status: z.enum(["todos", "ativos", "inativos", "carteira", "conferencia", "modalidade"]).default("todos"),
   sort: z.enum(["nome", "nome_desc", "atualizado"]).default("nome"),
   page: z.number().int().min(0).max(100000).default(0),
 });
@@ -142,6 +142,7 @@ export const customerRow = z.object({
   active: z.boolean(),
   revision: z.number(),
   chip_count: z.number(),
+  pending_modes: z.number().optional(),
   live_lines: z.number().optional(),
   has_service: z.boolean().optional(),
   stopped_at: z.string().nullish(),
@@ -161,6 +162,7 @@ export const CUSTOMER_ACTIONS: Record<string, string> = {
   cliente_editado: "Cliente editado",
   cliente_inativado: "Cliente inativado",
   cliente_reativado: "Cliente reativado",
+  piloto_whmcs: "Importação assistida WHMCS • piloto",
   plano_atualizado: "Plano e desconto atualizados",
   motivo_desativacao: "Motivo e situação financeira da desativação",
   chip_vinculado: "Chip vinculado",

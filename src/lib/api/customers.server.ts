@@ -115,7 +115,7 @@ export async function linkedLines(c: DB, u: string, id: string, page: number) {
   await requireActiveUser(c, u);
   // O limite da relação é aplicado por chip, sem uma chamada extra por linha.
   const result = await c.from("chips")
-    .select("id,revision,client_id,reseller_id,msisdn,iccid,status,notes,cancellation_effective_at,sale_cents,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_cents,plan_start,plan_due,cost_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
+    .select("id,revision,client_id,reseller_id,carriers(name),msisdn,iccid,status,notes,cancellation_effective_at,sale_cents,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_cents,plan_start,plan_due,cost_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
     .eq("client_id", id)
     .in("chip_history.action", ["chip_vinculado", "chip_transferido"])
     .order("created_at", { referencedTable: "chip_history", ascending: false })

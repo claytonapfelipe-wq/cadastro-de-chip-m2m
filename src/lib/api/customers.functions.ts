@@ -152,6 +152,7 @@ export const clientesResumoFn = createServerFn({ method: "GET" })
         total: number;
         ativos: number;
         carteira: number;
+        pending_modes: number;
         alertas: number;
         reativados: number;
         desativados: number;

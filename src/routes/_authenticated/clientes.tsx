@@ -127,6 +127,15 @@ function CustomersPage() {
           {c.stop_reason} {c.stop_balance}
         </p>
       )}
+      {!!c.pending_modes && (
+        <button
+          type="button"
+          className="block text-xs font-semibold text-amber-800 underline dark:text-amber-300"
+          onClick={() => setDetails(c)}
+        >
+          Conferir modalidade ({c.pending_modes})
+        </button>
+      )}
       {!c.active && !!c.live_lines && (
         <p className="text-xs text-destructive">
           Atenção! {c.live_lines} linha(s) ativa(s) gerando custo potencial. Confira o destino.
@@ -253,6 +262,24 @@ function CustomersPage() {
           )}
         </div>
       )}
+      {!!resumo.data?.pending_modes && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"
+        >
+          <span>
+            <strong>Propriedade do rastreador a confirmar</strong> · Linhas ativas pendentes de
+            verificação: {resumo.data.pending_modes}
+          </span>
+          <Button
+            variant="outline"
+            className="text-foreground"
+            onClick={() => patch({ status: "modalidade", q: "" })}
+          >
+            Revisar rastreadores
+          </Button>
+        </div>
+      )}
       <nav aria-label="Carteira de clientes" className="flex flex-wrap gap-2">
         {(
           [
@@ -279,6 +306,15 @@ function CustomersPage() {
           </Button>
         ))}
       </nav>
+      {f.status === "modalidade" && (
+        <p>
+          Filtro de modalidade ativo. Abra “Conferir modalidade” e use “Gerenciar” na linha para
+          confirmar compra ou locação.{" "}
+          <button className="underline" onClick={() => patch({ status: "todos" })}>
+            Limpar filtro
+          </button>
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         Ativos têm linha ou AirTag ativa. Cadastros habilitados sem serviço ativo ficam em
         conferência. Para buscar em toda a base, selecione Todos.

@@ -9,7 +9,7 @@ const date = z
   .refine((v) => isValid(parseISO(v)), "Data inválida.");
 export const planSchema = z
   .object({
-    mode: z.enum(["compra", "locacao"]),
+    mode: z.enum(["compra", "locacao", "pendente"]),
     months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]),
     start: date,
     due: date,
@@ -37,4 +37,16 @@ export function projected(line: PlanRow & { sale_cents: number | null }, month: 
   return nextDue(line.plan_due, line.plan_months, month + "-01").slice(0, 7) === month
     ? (line.plan_cents ?? 0)
     : 0;
+}
+
+// Guidance only. Never infer title or the obligation to return equipment from price.
+export function ownershipHint(monthly: number, carrier = "") {
+  if (/\binternacional\b/i.test(carrier))
+    return "Chip internacional. Geralmente é compra. Confira o contrato do veículo.";
+  if (monthly === 3990)
+    return "R$ 39,90 pode ser compra com chip internacional ou locação por indicação da Star Proteção Veicular.";
+  if (monthly >= 2500 && monthly <= 3500) return "Faixa habitual de compra. Confira o contrato.";
+  if (monthly > 3990 && monthly <= 4990) return "Verifique se é compra com chip internacional.";
+  if (monthly === 5990 || monthly === 7990) return "Valor habitual de locação regional sem indicação. Confira se o chip é comum.";
+  return "Verifique o contrato antes de escolher compra ou locação.";
 }

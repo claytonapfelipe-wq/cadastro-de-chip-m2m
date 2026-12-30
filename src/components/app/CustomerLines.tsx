@@ -1,6 +1,6 @@
-import {decide} from "@/lib/decision";
+import { decide } from "@/lib/decision";
 import { LineStatus, billable } from "./LineStatus";
-import { nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
+import { ownershipHint, nextDue, periods, type Period, type PlanRow } from "@/lib/service-plan";
 import { todayBR } from "@/lib/chip-rules";
 import { parseMoney } from "@/lib/money";
 import { ChipIssues } from "./ChipIssues";
@@ -222,7 +222,9 @@ export function CustomerLines({
                     Compra · Rastreador do cliente
                   </span>
                 ) : (
-                  <Badge variant="outline">Modalidade a confirmar</Badge>
+                  <Badge className="bg-amber-100 text-amber-900">
+                    Não informado — conferir posteriormente
+                  </Badge>
                 )}
               </div>
               {billable(l, customer.active) && l.plan_months && l.plan_due && (
@@ -504,6 +506,8 @@ export function CustomerLines({
   );
 }
 export type AssignmentChip = PlanRow & {
+  carriers?: { name: string } | null;
+  carrier_name?: string;
   status: string;
   id: string;
   revision: number;
@@ -573,7 +577,9 @@ export function AssignmentDialog({
   const [sale, setSale] = useState(
     moneyToInput(editing ? (chip.plan_cents ?? chip.sale_cents) : chip.sale_cents),
   );
-  const [mode, setMode] = useState(editing ? (chip.tracker_mode ?? "") : "");
+  const [mode, setMode] = useState(
+    editing ? (chip.tracker_mode ?? (chip.plan_months ? "pendente" : "")) : "",
+  );
   const [months, setMonths] = useState<Period>(((editing && chip.plan_months) || 1) as Period);
   const [start, setStart] = useState(editing ? (chip.plan_start ?? "") : todayBR());
   const [first, setFirst] = useState(editing ? (chip.plan_due ?? "") : "");
@@ -608,8 +614,8 @@ export function AssignmentDialog({
         }
       : {}),
     sale,
-    ...(!legacy && (mode === "compra" || mode === "locacao")
-      ? { plan: { mode: mode as "compra" | "locacao", months, start, due } }
+    ...(!legacy && (mode === "compra" || mode === "locacao" || mode === "pendente")
+      ? { plan: { mode: mode as "compra" | "locacao" | "pendente", months, start, due } }
       : {}),
     currentSale: Boolean(chip.sale_cents),
     confirm: true as const,
@@ -828,8 +834,8 @@ export function AssignmentDialog({
         <fieldset className="space-y-2">
           {chip.status === "aguardando_ativacao" && !editing && (
             <p className="rounded-lg bg-accent p-3 text-sm">
-              Ao confirmar o vínculo, a linha ficará ativa no sistema com a data de hoje
-              {" "}({formatLocalDate(todayBR())}). Confirme a ativação com a operadora.
+              Ao confirmar o vínculo, a linha ficará ativa no sistema com a data de hoje (
+              {formatLocalDate(todayBR())}). Confirme a ativação com a operadora.
             </p>
           )}
           <legend className="font-semibold">Modalidade do equipamento</legend>
@@ -837,7 +843,7 @@ export function AssignmentDialog({
             <p>Confirme o destino do rastreador da Carblock antes da transferência.</p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
-            {(["compra", "locacao"] as const).map((value) => (
+            {(["compra", "locacao", "pendente"] as const).map((value) => (
               <label
                 key={value}
                 className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 ${mode === value ? "border-blue-600 bg-blue-50 text-blue-950" : ""}`}
@@ -849,14 +855,30 @@ export function AssignmentDialog({
                   onChange={() => setMode(value)}
                 />
                 <span>
-                  <strong>{value === "compra" ? "Compra" : "Locação"}</strong>
+                  <strong>
+                    {value === "pendente"
+                      ? "Não informado"
+                      : value === "compra"
+                        ? "Compra"
+                        : "Locação"}
+                  </strong>
                   <span className="block text-xs">
-                    {value === "compra" ? "Rastreador do cliente" : "Rastreador da Carblock"}
+                    {value === "pendente"
+                      ? "Conferir posteriormente"
+                      : value === "compra"
+                        ? "Rastreador do cliente"
+                        : "Rastreador da Carblock"}
                   </span>
                 </span>
               </label>
             ))}
           </div>
+          {mode === "pendente" && (
+            <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
+              Confirme a propriedade antes de solicitar devolução.{" "}
+              {ownershipHint(typeof cents === "number" ? Math.round(cents / months) : 0, chip.carrier_name ?? chip.carriers?.name)}
+            </p>
+          )}
           {mode === "locacao" && (
             <p className="rounded-lg bg-blue-50 p-2 text-sm text-blue-900">
               Solicitar devolução ao encerrar o serviço.
@@ -953,9 +975,7 @@ export function AssignmentDialog({
             disabled={m.isPending || !id}
             onClick={async () => {
               if (!legacy && (!mode || !start || !due || due < start)) {
-                setError(
-                  "Selecione Compra ou Locação e confira as datas de ativação e vencimento.",
-                );
+                setError("Selecione a modalidade e confira as datas de ativação e vencimento.");
                 return;
               }
               const r = assignmentSchema.safeParse(data);
@@ -968,11 +988,37 @@ export function AssignmentDialog({
                 return;
               }
               setError("");
-              if(!editing){
-                const name = target?.id===id ? target.name : created?.id===id ? created.name : options.data?.rows.find(c=>c.id===id)?.name;
-                if(!name){setError("Selecione o cliente novamente.");return;}
-                if(!await decide((moving?"Transferir":"Vincular")+" a linha "+(chip.msisdn||chip.iccid)+" para "+name+"?",
-                  ["ICCID "+chip.iccid,plate&&"Placa "+plate,"Valor contratado R$ "+sale,moving&&"A linha sairá do titular atual.",chip.status==="aguardando_ativacao"&&"A linha será ativada hoje."].filter(Boolean).join(" · ")))return;
+              if (!editing) {
+                const name =
+                  target?.id === id
+                    ? target.name
+                    : created?.id === id
+                      ? created.name
+                      : options.data?.rows.find((c) => c.id === id)?.name;
+                if (!name) {
+                  setError("Selecione o cliente novamente.");
+                  return;
+                }
+                if (
+                  !(await decide(
+                    (moving ? "Transferir" : "Vincular") +
+                      " a linha " +
+                      (chip.msisdn || chip.iccid) +
+                      " para " +
+                      name +
+                      "?",
+                    [
+                      "ICCID " + chip.iccid,
+                      plate && "Placa " + plate,
+                      "Valor contratado R$ " + sale,
+                      moving && "A linha sairá do titular atual.",
+                      chip.status === "aguardando_ativacao" && "A linha será ativada hoje.",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  ))
+                )
+                  return;
               }
               m.mutate();
             }}
