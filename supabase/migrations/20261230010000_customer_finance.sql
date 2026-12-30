@@ -83,7 +83,7 @@ begin
  off_cents:=case when p_percent then round(total::numeric*p_discount/10000) else p_discount end;
  if total is null or off_cents>=total or (select count(distinct id) from jsonb_to_recordset(p_items) x(id uuid))<>jsonb_array_length(p_items) then raise invalid_parameter_value; end if;
  perform set_config('app.plan_edit','yes',true);
- perform set_config('app.chip_action','plano_atualizado',true);
+ perform set_config('app.chip_action','chip_editado',true);
  for item in select * from jsonb_to_recordset(p_items) x(id uuid,kind text,revision int,gross int) order by id loop
   if item.gross is null or item.gross<=0 then raise invalid_parameter_value; end if;
   cumulative:=cumulative+item.gross;
@@ -198,3 +198,15 @@ begin
  return result;
 end $function$
 ;
+alter table public.customers add column stopped_at timestamptz, add column stop_reason text, add column stop_balance text;
+create function public.stop_customer(p_id uuid,p_revision int,p_lines jsonb,p_reason text,p_balance text)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or not public.is_active_user(auth.uid()) then raise insufficient_privilege; end if;
+ if coalesce(length(trim(p_reason)),0) not between 1 and 250 or p_balance is null or p_balance not in ('A conferir','Quitado','Em aberto','Protesto') then raise invalid_parameter_value; end if;
+ perform public.deactivate_reviewed_customer(p_id,p_revision,p_lines);
+ update public.customers set stop_reason=trim(p_reason),stop_balance=p_balance,stopped_at=now() where id=p_id;
+ perform public.customer_event(p_id,null,'motivo_desativacao',null,jsonb_build_object('motivo',trim(p_reason),'situacao',p_balance));
+end $$;
+revoke all on function public.stop_customer(uuid,int,jsonb,text,text) from public,anon;
+grant execute on function public.stop_customer(uuid,int,jsonb,text,text) to authenticated;
