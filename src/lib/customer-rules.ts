@@ -163,6 +163,7 @@ export const CUSTOMER_ACTIONS: Record<string, string> = {
   cliente_inativado: "Cliente inativado",
   cliente_reativado: "Cliente reativado",
   lote_whmcs_02: "Importação assistida WHMCS • lote 02",
+  lote_whmcs_03: "Importação assistida WHMCS • lote 03",
   piloto_whmcs: "Importação assistida WHMCS • piloto",
   plano_atualizado: "Plano e desconto atualizados",
   motivo_desativacao: "Motivo e situação financeira da desativação",
