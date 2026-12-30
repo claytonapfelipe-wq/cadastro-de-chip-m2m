@@ -164,6 +164,7 @@ begin
  select jsonb_build_object(
    'discounts',(select coalesce(sum(gross_cents-amount),0) from due_plans where payable and gross_cents>amount),
    'monthly',(select coalesce(round(sum(amount::numeric/coalesce(months,1))),0) from plans),
+   'stockCost',coalesce(sum(cost_cents) filter(where operational_review='emEstoque' and client_id is null and reseller_id is null),0),
    'pendingCost',(select coalesce(sum(cost_cents),0) from public.chips where status='em_cancelamento'),
    'pendingMissing',(select count(*) from public.chips where status='em_cancelamento' and coalesce(cost_cents,0)=0),
    'inactiveOwners',count(distinct client_id) filter(where not customer_active),
