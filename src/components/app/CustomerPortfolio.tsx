@@ -1,3 +1,4 @@
+import { plural } from "@/lib/utils";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -36,8 +37,10 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
     >
       <h3 className="font-semibold">Resumo financeiro do cliente</h3>
       <p>
-        {chips} linhas ativas · {data.trackers} rastreadores · {items.length - chips} AirTags ·{" "}
-        {data.cancelled} linhas canceladas vinculadas
+        {plural(chips, "linha ativa", "linhas ativas")} ·{" "}
+        {plural(data.trackers, "rastreador", "rastreadores")} ·{" "}
+        {plural(items.length - chips, "AirTag")} ·{" "}
+        {plural(data.cancelled, "linha cancelada vinculada", "linhas canceladas vinculadas")}
       </p>
       {data.cancelled > 0 && (
         <a href="/reativacao" className="text-primary underline">
