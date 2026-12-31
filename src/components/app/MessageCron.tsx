@@ -56,6 +56,19 @@ export function MessageCron() {
     [phone, setPhone] = useState(""),
     [client, setClient] = useState(""),
     [when, setWhen] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const original = useRef(fresh);
+  async function openEditor(next: typeof fresh) {
+    if (
+      draft !== original.current &&
+      !(await decide("Descartar alterações?", "As alterações ainda não salvas serão perdidas."))
+    )
+      return;
+    original.current = next;
+    edit(next);
+    nameInput.current?.focus();
+    nameInput.current?.scrollIntoView({ block: "center" });
+  }
   const area = useRef<HTMLTextAreaElement>(null);
   const q = useQuery({
     queryKey: ["cron-wa", filter, page],
@@ -74,7 +87,15 @@ export function MessageCron() {
         setFilter("");
         setPage(0);
       }
-      if (x.op === "save") edit(fresh);
+      if (x.op === "save") {
+        if (!x.id || x.id === draft.id) {
+          original.current = fresh;
+          edit(fresh);
+        }
+        toast.success(
+          x.name + (x.active ? " · Modelo salvo e ativo" : " · Modelo salvo e inativo"),
+        );
+      }
       void cache.invalidateQueries({ queryKey: ["cron-wa"] });
     },
   });
@@ -210,7 +231,7 @@ export function MessageCron() {
             onSubmit={async (e) => {
               e.preventDefault();
               if (
-                draft.id &&
+                original.current.active &&
                 !draft.active &&
                 !(await decide(
                   "Salvar modelo inativo?",
@@ -228,6 +249,7 @@ export function MessageCron() {
                 required
                 maxLength={90}
                 className={field}
+                ref={nameInput}
                 value={draft.name}
                 onChange={(e) => edit({ ...draft, name: e.target.value })}
               />
@@ -308,14 +330,24 @@ export function MessageCron() {
               </label>
             )}
             <Button disabled={m.isPending || invalid || draft.body.length > 2000}>
-              Salvar modelo
+              {draft.id ? "Salvar alterações" : "Criar modelo"}
             </Button>{" "}
-            <Button variant="outline" type="button" onClick={() => edit(fresh)}>
-              Novo modelo
+            <Button
+              variant="outline"
+              type="button"
+              disabled={m.isPending}
+              onClick={() => openEditor(fresh)}
+            >
+              {draft.id ? "Cancelar edição" : "Limpar campos"}
             </Button>
           </form>
           <div className={card}>
-            <h2 className="font-semibold text-lg">Modelos de mensagem</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-lg">Modelos de mensagem</h2>
+              <Button disabled={m.isPending} onClick={() => openEditor(fresh)}>
+                + Novo modelo
+              </Button>
+            </div>
             <p>Ativar libera o uso do modelo. Em Programar, selecione um ou vários clientes.</p>
             {d.models.map((x) => (
               <div
@@ -328,17 +360,48 @@ export function MessageCron() {
                     {kinds[x.kind]} · {x.active ? "Ativo" : "Inativo"}
                   </p>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      edit(x);
-                      area.current?.scrollIntoView({ block: "center" });
-                    }}
+                    disabled={m.isPending}
+                    onClick={() => openEditor(x)}
                   >
                     Editar
                   </Button>
+                  {x.kind !== "fatura" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={m.isPending}
+                      onClick={async () => {
+                        if (draft.id === x.id && draft !== original.current) {
+                          toast.warning("Salve ou cancele a edição antes de alterar o status.");
+                          return;
+                        }
+                        if (
+                          x.active &&
+                          !(await decide(
+                            "Desativar " + x.name + "?",
+                            "Os agendamentos pendentes deste modelo serão cancelados.",
+                          ))
+                        )
+                          return;
+                        if (
+                          !x.active &&
+                          x.kind === "equipe" &&
+                          !(await decide(
+                            "Ativar alertas da equipe?",
+                            "As inscrições existentes neste modelo voltarão a valer.",
+                          ))
+                        )
+                          return;
+                        m.mutate({ ...x, op: "save", active: !x.active });
+                      }}
+                    >
+                      {x.active ? "Desativar" : "Ativar"}
+                    </Button>
+                  )}
                   {x.active && (
                     <Button
                       size="sm"
