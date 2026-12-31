@@ -333,6 +333,15 @@ export function MessageCampaign({
   const selected = new Set(marked);
   const ready = new Set(ids);
   const skipped = marked.length - ids.length;
+  const resellerPhones = new Set(
+    clients
+      .filter((c) => c.kind === "revendedor" && eligible(c))
+      .map((c) => messagingPhone(c.phone ?? "")),
+  );
+  const shared = new Set(
+    marked.filter((id) => resellerPhones.has(messagingPhone(contacts.get(id)?.phone ?? ""))),
+  );
+  const sharedCount = ids.filter((id) => shared.has(id)).length;
   const draft = {
     mixed,
     model: model?.id ?? "",
@@ -466,6 +475,25 @@ export function MessageCampaign({
               Limpar seleção
             </Button>
           </div>
+          {audience === "cliente" && sharedCount > 0 && (
+            <div className="rounded-lg border p-3 space-y-2">
+              <p>
+                {sharedCount} número(s) da seleção também estão no cadastro de revendedores. Se já
+                incluiu essas pessoas em outra campanha, retire os números repetidos antes da
+                prévia.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  reset();
+                  select(marked.filter((id) => !shared.has(id)));
+                }}
+              >
+                Retirar números de revendedores
+              </Button>
+            </div>
+          )}
           {marked.length > 0 && (
             <div role="status" className="rounded-lg bg-muted p-3">
               <strong>

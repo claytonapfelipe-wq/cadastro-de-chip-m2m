@@ -137,3 +137,24 @@ it("marca os 14 revendedores sem telefone e aproveita as correções sem perder 
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
   view.unmount();
 });
+
+it("retira também as cópias de um WhatsApp já selecionado entre revendedores", () => {
+  const clients = ["cliente", "cliente", "cliente", "revendedor"].map((kind, i) => ({
+    kind,
+    id: String(i),
+    name: "Pessoa " + i,
+    phone: i === 2 ? "5541999999998" : i === 3 ? "(41) 99999-9999" : "5541999999999",
+    email: "teste@example.com",
+  }));
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MessageCampaign models={[]} clients={clients} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Selecionar todos os clientes"));
+  expect(screen.getByText("Visualizar mensagens (2)")).toBeTruthy();
+  fireEvent.click(screen.getByText("Retirar números de revendedores"));
+  expect(screen.getByText("Visualizar mensagens (1)")).toBeTruthy();
+  expect(screen.getByLabelText(/Pessoa 2/)).toBeChecked();
+  view.unmount();
+});
