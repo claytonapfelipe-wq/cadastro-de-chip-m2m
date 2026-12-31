@@ -263,6 +263,8 @@ export function MessageCampaign({
 }) {
   const call = useServerFn(campaignFn),
     cache = useQueryClient();
+  const [audience, setAudience] = useState(preset?.kind ?? "cliente");
+  const group = audience === "revendedor" ? "revendedores" : "clientes";
   const [model, pick] = useState<Model | undefined>(preset),
     [title, name] = useState(preset?.name ?? ""),
     [body, write] = useState(preset?.body ?? ""),
@@ -306,7 +308,7 @@ export function MessageCampaign({
     !!messagingPhone(c.phone ?? "") && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
   const results = clients.filter(
     (c) =>
-      c.kind === "cliente" &&
+      c.kind === audience &&
       [c.name, c.phone, c.email].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
   const draft = { model: model?.id ?? "", revision: model?.revision ?? 0, ids, body, subject };
@@ -331,7 +333,26 @@ export function MessageCampaign({
                 />
               </label>
               <label className="block">
-                Modelo de cliente
+                Público
+                <select
+                  className={field}
+                  value={audience}
+                  onChange={(e) => {
+                    reset();
+                    select([]);
+                    find("");
+                    pick(undefined);
+                    write("");
+                    setSubject("");
+                    setAudience(e.target.value);
+                  }}
+                >
+                  <option value="cliente">Clientes</option>
+                  <option value="revendedor">Revendedores</option>
+                </select>
+              </label>
+              <label className="block">
+                Modelo para {group}
                 <select
                   className={field}
                   value={model?.id ?? ""}
@@ -345,7 +366,7 @@ export function MessageCampaign({
                 >
                   <option value="">Selecione um modelo ativo</option>
                   {models
-                    .filter((m) => m.kind === "cliente" && m.active)
+                    .filter((m) => m.kind === audience && m.active)
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -382,12 +403,14 @@ export function MessageCampaign({
               )}
             </>
           )}{" "}
-          <h3 className="font-semibold">Destinatários · {ids.length} selecionados</h3>
+          <h3 className="font-semibold">
+            Destinatários · {group} · {ids.length} selecionados
+          </h3>
           <input
             type="search"
             className={field}
             placeholder="Buscar nome, WhatsApp ou e-mail"
-            aria-label="Buscar clientes"
+            aria-label={"Buscar " + group}
             value={search}
             onChange={(e) => find(e.target.value)}
           />
@@ -409,7 +432,7 @@ export function MessageCampaign({
                 select(next);
               }}
             >
-              {search.trim() ? "Selecionar todos do filtro" : "Selecionar todos os clientes"}
+              {search.trim() ? "Selecionar todos do filtro" : "Selecionar todos os " + group}
             </Button>
             <Button
               size="sm"
@@ -426,6 +449,12 @@ export function MessageCampaign({
             A seleção do filtro mantém um cadastro por WhatsApp e exige e-mail. Confira os
             destinatários autorizados.
           </p>
+          {audience === "revendedor" && results.some((c) => !eligible(c)) && (
+            <p role="status">
+              Em Revendedores, confira o telefone com DDD e o e-mail dos cadastros marcados para
+              revisão.
+            </p>
+          )}
           <div className="max-h-64 overflow-auto divide-y">
             {results.map((c) => (
               <label key={c.id} className="block py-2 break-words">
@@ -440,7 +469,8 @@ export function MessageCampaign({
                 />{" "}
                 {c.name}
                 <span className="block text-xs ml-5">
-                  {c.phone} · {c.email} {!eligible(c) && " · Revisar contato"}
+                  {c.phone || "WhatsApp ausente ou inválido"} · {c.email || "Sem e-mail"}{" "}
+                  {!eligible(c) && " · Revisar contato"}
                 </span>
               </label>
             ))}
@@ -458,9 +488,7 @@ export function MessageCampaign({
         </div>
         <div className={box}>
           <h2 className="text-lg font-semibold">Revisar e programar</h2>
-          {!row && (
-            <p>Selecione os clientes e gere as prévias. Nenhuma mensagem sai nessa etapa.</p>
-          )}
+          {!row && <p>Selecione os {group} e gere as prévias. Nenhuma mensagem sai nessa etapa.</p>}
           {row && (
             <>
               <label className="block">
@@ -524,7 +552,7 @@ export function MessageCampaign({
                     onClick={async () => {
                       if (
                         await decide(
-                          "Agendar para " + ids.length + " clientes?",
+                          "Agendar para " + ids.length + " " + group + "?",
                           title +
                             " · WhatsApp + e-mail · " +
                             (date.replace("T", " ") || "Próximo horário permitido"),
@@ -570,7 +598,7 @@ export function MessageCampaign({
               <strong>{x.title}</strong> · {x.author} ·{" "}
               {new Date(x.due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
               <p>
-                {x.total} clientes · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
+                {x.total} destinatários · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
                 {x.errors} a revisar · {x.cancelled} canceladas
               </p>
               {x.pending > 0 && (

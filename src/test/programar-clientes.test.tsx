@@ -36,3 +36,33 @@ it("programa pelo modelo com seleção individual, todos, filtro e exclusão de 
   expect(screen.getByText("Visualizar mensagens (1)")).toBeTruthy();
   view.unmount();
 });
+
+it("seleciona somente revendedores com os dois contatos", () => {
+  const model = {
+    id: "r",
+    kind: "revendedor",
+    active: true,
+    name: "Resumo",
+    revision: 1,
+    subject: "Resumo",
+    body: "Olá!",
+  };
+  const clients = ["Loja A", "Loja B", "Sem telefone", "Cliente"].map((name, i) => ({
+    id: String(i),
+    name,
+    kind: i === 3 ? "cliente" : "revendedor",
+    phone: i === 2 ? null : "554199999999" + i,
+    email: "teste@example.com",
+  }));
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MessageCampaign preset={model} models={[model]} clients={clients} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByLabelText(/Cliente/)).toBeNull();
+  fireEvent.click(screen.getByText("Selecionar todos os revendedores"));
+  expect(screen.getByText("Visualizar mensagens (2)")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText(/Loja A/));
+  expect(screen.getByText("Visualizar mensagens (1)")).toBeTruthy();
+  view.unmount();
+});

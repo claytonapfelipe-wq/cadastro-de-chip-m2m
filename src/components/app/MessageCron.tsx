@@ -348,7 +348,10 @@ export function MessageCron() {
                 + Novo modelo
               </Button>
             </div>
-            <p>Ativar libera o uso do modelo. Em Programar, selecione um ou vários clientes.</p>
+            <p>
+              Ativar libera o uso do modelo. Em Programar, selecione um ou vários destinatários do
+              público do modelo.
+            </p>
             {d.models.map((x) => (
               <div
                 key={x.id}
@@ -565,21 +568,22 @@ export function MessageCron() {
                 .filter((x) => x.active && (tab !== "Alertas" || x.kind === "equipe"))
                 .map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.name}
+                    {kinds[x.kind]} · {x.name}
                   </option>
                 ))}
             </select>
           </label>
-          {tab === "Programar" && selected?.kind === "cliente" && (
-            <MessageCampaign
-              key={selected.id + selected.revision}
-              clients={d.clients ?? []}
-              models={d.models}
-              preset={selected}
-            />
-          )}
+          {tab === "Programar" &&
+            (selected?.kind === "cliente" || selected?.kind === "revendedor") && (
+              <MessageCampaign
+                key={selected.id + selected.revision}
+                clients={d.clients ?? []}
+                models={d.models}
+                preset={selected}
+              />
+            )}
           {selected &&
-            selected.kind !== "cliente" &&
+            selected.kind === "equipe" &&
             (tab !== "Alertas" || selected.kind === "equipe") && (
               <form
                 className="space-y-3"
