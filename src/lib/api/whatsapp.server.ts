@@ -1,4 +1,4 @@
-import { verifyWappfly } from "./wappfly.server";
+import { verifyWappfly, sendWappflyTest } from "./wappfly.server";
 import { evolution } from "./evolution.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -28,7 +28,9 @@ export async function whatsappConnection(
   const to = secrets["CARBLOCK_WA_TEST_NUMBER"]?.trim();
   const validPhone = phone && /^[1-9]\d{9,14}$/.test(phone);
   const validTo = to && to !== phone && /^[1-9]\d{9,14}$/.test(to);
-  const active = secrets["CARBLOCK_WA_PROVIDER"]?.trim() || "zernio";
+  const active =
+    secrets["CARBLOCK_WA_PROVIDER"]?.trim() ||
+    (secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim() ? "wappfly" : "zernio");
   const evo = active === "evolution";
   const fly = active === "wappfly";
   const flyToken = secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim();
@@ -37,6 +39,8 @@ export async function whatsappConnection(
     evo,
     fly,
     provider: active,
+    queued: false,
+    usage: null as Awaited<ReturnType<typeof verifyWappfly>> | null,
     qr: "",
     hasUrl: !!secrets["CARBLOCK_EVO_URL"],
     open,
@@ -60,16 +64,35 @@ export async function whatsappConnection(
   };
   if (provider !== active) throw Error("Provedor alterado. Atualize a página.");
   if (fly) {
-    if (operation !== "verify") throw Error("Wappfly disponível somente para verificação.");
+    if (operation === "connect") throw Error("Faça o pareamento no painel Wappfly.");
     if (!validPhone || !flyToken) throw Error("Confira o número e o token Wappfly no Vault.");
-    try {
-      await verifyWappfly(flyToken, phone);
-    } catch (e) {
+    if (operation === "test" && (!validTo || !open || expected !== to.slice(-4)))
+      throw Error("Verifique o horário e o destinatário de teste.");
+    const usage = await verifyWappfly(flyToken, phone).catch(async (e) => {
       await log("verification_failed", phone);
       throw e;
+    });
+    const verified = { ...status, usage, number: "+" + phone, accepted: false };
+    if (operation === "verify") {
+      await log("verified", phone);
+      return verified;
     }
-    await log("verified", phone);
-    return { ...status, number: "+" + phone, accepted: false };
+    if (!usage.left) throw Error("Cota da Wappfly esgotada.");
+    if (!validTo || !(await log("test_start", to)))
+      throw Error("Confira o horário e aguarde cinco minutos entre testes.");
+    const result = await sendWappflyTest(flyToken, to);
+    const accepted = result === "sent" || result === "queued";
+    await log(
+      accepted ? "test_accepted" : result === "refused" ? "test_refused" : "test_unknown",
+      to,
+    );
+    if (!accepted)
+      throw Error(
+        result === "refused"
+          ? "Teste recusado. Confira o e-mail verificado e a cota da Wappfly."
+          : "Resultado incerto. Confira o celular antes de repetir.",
+      );
+    return { ...verified, accepted, queued: result === "queued" };
   }
   if (evo) {
     if (!validPhone) throw Error("Confira o número financeiro.");

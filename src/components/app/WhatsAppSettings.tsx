@@ -149,50 +149,63 @@ export function WhatsAppSettings() {
           <p>Depois volte e clique em Verificar conexão.</p>
         </div>
       )}
-      {s.fly ? (
+      {s.fly && (
         <div className="border-t pt-4 space-y-2">
-          <h3 className="font-semibold">Plano gratuito · 50 solicitações a cada 30 dias</h3>
+          <h3 className="font-semibold">
+            {check.data?.usage
+              ? check.data.usage.plan +
+                " · " +
+                check.data.usage.left +
+                " de " +
+                check.data.usage.limit +
+                " solicitações disponíveis na verificação"
+              : "Wappfly · Verifique a conexão para consultar a cota"}
+          </h3>
           <p>
             No painel da Wappfly, selecione Show QR e leia o código em Aparelhos conectados no
             WhatsApp Business. Salve o token no Vault e clique em Atualizar e Verificar conexão.
           </p>
-          <p>
-            Mensagens recebidas e enviadas consomem a cota. Envio pelo Chip M2M ainda indisponível.
-          </p>
-        </div>
-      ) : (
-        <div className="border-t pt-4 space-y-2">
-          <h3 className="font-semibold">
-            Mensagem de teste {s.recipient && "· final " + s.recipient}
-          </h3>
-          <p>
-            {s.evo
-              ? "Mensagem de teste da CarBlock."
-              : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
-            Nenhum envio automático para clientes.
-          </p>
-          <p className="text-muted-foreground">
-            {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
-            Brasília. Intervalo mínimo de 5 minutos.
-          </p>
-          <Button
-            variant="outline"
-            disabled={!verified || !s.open || !s.recipient || check.isPending}
-            onClick={async () => {
-              if (
-                s.recipient &&
-                (await decide(
-                  "Enviar um teste para o final " + s.recipient + "?",
-                  "Confirme que é um celular interno autorizado. Pode haver tarifas do provedor.",
-                ))
-              )
-                check.mutate({ operation: "test", expected: s.recipient });
-            }}
-          >
-            Enviar teste interno
-          </Button>
+          <p>Mensagens recebidas e enviadas consomem a cota. Consultar a conexão é gratuito.</p>
         </div>
       )}
+      <div className="border-t pt-4 space-y-2">
+        <h3 className="font-semibold">
+          Mensagem de teste {s.recipient && "· final " + s.recipient}
+        </h3>
+        <p>
+          {s.evo || s.fly
+            ? "Mensagem de teste da CarBlock."
+            : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
+          Nenhum envio automático para clientes.
+        </p>
+        <p className="text-muted-foreground">
+          {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
+          Brasília. Intervalo mínimo de 5 minutos.
+        </p>
+        <Button
+          variant="outline"
+          disabled={
+            check.data?.usage?.left === 0 ||
+            check.data?.accepted ||
+            !verified ||
+            !s.open ||
+            !s.recipient ||
+            check.isPending
+          }
+          onClick={async () => {
+            if (
+              s.recipient &&
+              (await decide(
+                "Enviar um teste para o final " + s.recipient + "?",
+                "Confirme que é um celular interno autorizado. Pode haver tarifas do provedor.",
+              ))
+            )
+              check.mutate({ operation: "test", expected: s.recipient });
+          }}
+        >
+          Enviar teste interno
+        </Button>
+      </div>
       {check.isPending && <p role="status">Consultando {vendor}…</p>}
       {check.error && (
         <p role="alert" className="text-destructive">
@@ -200,7 +213,11 @@ export function WhatsAppSettings() {
         </p>
       )}
       {check.data?.accepted && (
-        <p role="status">Teste aceito pela {vendor}. Confira a entrega no celular.</p>
+        <p role="status">
+          {check.data.queued
+            ? "Teste na fila da Wappfly. Aguarde sem reenviar."
+            : "Teste aceito pela " + vendor + ". Confira a entrega no celular."}
+        </p>
       )}
     </section>
   );

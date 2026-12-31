@@ -2,12 +2,14 @@ import { it, vi, expect, afterEach } from "vitest";
 import { verifyWappfly } from "@/lib/api/wappfly.server";
 import { whatsappConnection } from "@/lib/api/whatsapp.server";
 const phone = "554100001111";
+const session = { id: 8, phone_jid: phone + ":33@s.whatsapp.net", status: "connected" };
+const user = { quota: 50, requests_left: 49, plan: { name: "Free" } };
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 it("confere número e estado com duas leituras manuais", async () => {
   const req = vi.fn(async (url: string) =>
-    Response.json(url.endsWith("/me") ? { jid: phone + "@s.whatsapp.net" } : { connected: true }),
+    Response.json(url.endsWith("/me") ? { session, user } : session),
   );
   vi.stubGlobal("fetch", req);
   await verifyWappfly("secret", phone);
@@ -41,3 +43,49 @@ it("não consulta fora da verificação e bloqueia envio", async () => {
   ).rejects.toThrow();
   expect(req).not.toHaveBeenCalled();
 });
+it.each(["sent", "queued", "failed", "wrong", "empty", "unknown"])(
+  "teste interno %s",
+  async (mode) => {
+    const caller = { rpc: async () => ({ data: true }) } as never;
+    const admin = {
+      rpc: async (name: string) => ({
+        data:
+          name === "carblock_wa_config"
+            ? {
+                open: true,
+                credentials: {
+                  CARBLOCK_WAPPFLY_TOKEN: "secret",
+                  CARBLOCK_WA_NUMBER: phone,
+                  CARBLOCK_WA_TEST_NUMBER: "554199991234",
+                },
+              }
+            : true,
+      }),
+    } as never;
+    const req = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/me"))
+        return Response.json({
+          session,
+          user: { ...user, requests_left: mode === "empty" ? 0 : 49 },
+        });
+      if (url.endsWith("/status"))
+        return Response.json({ ...session, id: mode === "wrong" ? 7 : 8 });
+      expect(url).toBe("https://wappfly.com/api/messages/send");
+      expect(JSON.parse(String(init.body)).to).toBe("554199991234@s.whatsapp.net");
+      if (mode === "queued") return Response.json({ queued: true }, { status: 202 });
+      if (mode === "failed") return Response.json({ status: "failed" }, { status: 502 });
+      if (mode === "unknown") return Response.json({});
+      return Response.json({ sent: true, status: "sent", wa_msg_id: "example" });
+    });
+    vi.stubGlobal("fetch", req);
+    const result = whatsappConnection(caller, admin, "id", "test", "1234", "wappfly");
+    if (mode === "sent" || mode === "queued")
+      expect(await result).toMatchObject({
+        accepted: true,
+        queued: mode === "queued",
+        usage: { left: 49 },
+      });
+    else await expect(result).rejects.toThrow();
+    expect(req).toHaveBeenCalledTimes(mode === "wrong" || mode === "empty" ? 2 : 3);
+  },
+);
