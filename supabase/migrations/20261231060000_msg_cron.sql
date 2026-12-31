@@ -1,6 +1,10 @@
 create schema cb_msg;
 revoke all on schema cb_msg from public,anon,authenticated,service_role;
-create extension http with schema cb_msg;
+create extension http with schema extensions;
+do $$declare f regprocedure; begin
+ for f in select objid::regprocedure from pg_depend where classid='pg_proc'::regclass and refclassid='pg_extension'::regclass and refobjid=(select oid from pg_extension where extname='http') and deptype='e'
+ loop execute format('revoke execute on function %s from public,anon,authenticated,service_role',f); end loop;
+end $$;
 
 create table cb_msg.settings(
  singleton boolean primary key default true check(singleton),
@@ -69,7 +73,7 @@ revoke all on function public.msg_admin(uuid,jsonb) from public,anon,authenticat
 grant execute on function public.msg_admin(uuid,jsonb) to service_role;
 
 create function cb_msg.finish(q cb_msg.queue) returns void language plpgsql as $$
-declare token text; sender text; r cb_msg.http_response; d jsonb; outcome text:='failed'; reason text:='Confira a Wappfly e o número financeiro.'; posted boolean:=false;
+declare token text; sender text; r extensions.http_response; d jsonb; outcome text:='failed'; reason text:='Confira a Wappfly e o número financeiro.'; posted boolean:=false;
 begin
  select decrypted_secret into token from vault.decrypted_secrets where name='CARBLOCK_WAPPFLY_TOKEN';
  select decrypted_secret into sender from vault.decrypted_secrets where name='CARBLOCK_WA_NUMBER';
@@ -77,14 +81,14 @@ begin
  reason:='Confira horário, provedor e token.';
  else
  perform set_config('http.curlopt_timeout_ms','10000',true);
- select * into r from cb_msg.http(('GET','https://wappfly.com/api/me',array[cb_msg.http_header('X-API-Token',token)],null,null)::cb_msg.http_request);
+ select * into r from extensions.http(('GET','https://wappfly.com/api/me',array[extensions.http_header('X-API-Token',token)],null,null)::extensions.http_request);
  if r.status=200 then d:=r.content::jsonb; end if;
  if d#>>'{session,status}'='connected' and (d#>>'{session,phone_jid}') ~ ('^'||sender||'(:[0-9]+)?@s[.]whatsapp[.]net$') and sender~'^[0-9]{10,15}$' then
  if coalesce((d#>>'{user,requests_left}')::int,0)<1 then reason:='Cota indisponível.';
  elsif not exists(select from public.customers c where id=q.customer and active and stopped_at is null and cb_msg.phone(c)=q.phone) or not coalesce(public.is_active_admin(q.actor),false) then reason:='Confira cadastro, número e responsável.';
  elsif cb_msg.allowed(clock_timestamp()) then
  posted:=true;
- select * into r from cb_msg.http(('POST','https://wappfly.com/api/messages/send',array[cb_msg.http_header('X-API-Token',token)],'application/json',jsonb_build_object('to',q.phone||'@s.whatsapp.net','text',q.body)::text)::cb_msg.http_request);
+ select * into r from extensions.http(('POST','https://wappfly.com/api/messages/send',array[extensions.http_header('X-API-Token',token)],'application/json',jsonb_build_object('to',q.phone||'@s.whatsapp.net','text',q.body)::text)::extensions.http_request);
  d:=r.content::jsonb;
  if r.status=200 and d->>'sent'='true' and d->>'status'='sent' and length(d->>'wa_msg_id')>0 then outcome:='sent'; reason:='Aceita pelo WhatsApp. Entrega não confirmada.';
  elsif r.status=202 and d->>'queued'='true' then outcome:='queued'; reason:='Na fila da Wappfly. Confira antes de repetir.';
