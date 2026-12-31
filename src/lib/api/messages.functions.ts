@@ -1,6 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "./pin-middleware";
+const model = z.object({
+  id: z.string().uuid(),
+  revision: z.number().int(),
+  name: z.string().trim().min(1).max(90),
+  kind: z.enum(["cliente", "revendedor", "equipe", "fatura"]),
+  subject: z
+    .string()
+    .trim()
+    .min(1)
+    .max(160)
+    .regex(/^[^\r\n]+$/),
+  body: z.string().trim().min(1).max(2000),
+  active: z.boolean(),
+});
 const input = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("list"),
@@ -10,24 +24,50 @@ const input = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("settings"),
     enabled: z.boolean(),
+    days: z.array(z.number().int().min(1).max(5)).min(1).max(5),
     gap: z.number().int().min(3).max(120),
     start: z.string().regex(/^\d\d:\d\d$/),
     end: z.string().regex(/^\d\d:\d\d$/),
   }),
   z.object({
     op: z.literal("add"),
-    customer: z.string().uuid(),
+    recipient: z.string().uuid(),
+    model: z.string().uuid(),
+    revision: z.number().int(),
+    email: z.string().email(),
+    subject: z.string().max(200),
     phone: z.string().regex(/^55\d{10,11}$/),
     body: z.string().trim().min(1).max(2000),
     consent: z.literal(true),
-    date: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+      .nullable(),
+  }),
+  model.partial({ id: true, revision: true }).extend({ op: z.literal("save") }),
+  z.object({
+    op: z.literal("alert"),
+    model: z.string().uuid(),
+    recipient: z.string().uuid(),
+    phone: z.string().regex(/^55\d{10,11}$/),
+    enabled: z.boolean(),
   }),
   z.object({ op: z.literal("cancel"), id: z.string().uuid() }),
 ]);
-const client = z.object({ id: z.string(), name: z.string(), phone: z.string() });
+const client = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string().nullish(),
+  email: z.string().nullish(),
+  kind: z.string(),
+  vars: z.record(z.string(), z.string().nullable()),
+});
 const output = z.object({
+  models: z.array(model),
+  alerts: z.array(z.object({ model: z.string(), staff: z.string(), phone: z.string() })),
   settings: z.object({
     enabled: z.boolean(),
+    days: z.array(z.number().int().min(1).max(5)).min(1).max(5),
     start_at: z.string(),
     end_at: z.string(),
     gap: z.number(),
@@ -40,6 +80,8 @@ const output = z.object({
       z.object({
         id: z.string(),
         client: z.string(),
+        email: z.string().nullable(),
+        subject: z.string().nullable(),
         phone: z.string(),
         due: z.string(),
         state: z.string(),
@@ -66,8 +108,7 @@ export const messagesFn = createServerFn({ method: "POST" })
         context.userId,
         "status",
       );
-      if (!["wapi", "wappfly"].includes(status.provider))
-        throw Error("Provedor sem agendamento configurado.");
+      if (status.provider !== "wapi") throw Error("Confira a conexão da W-API.");
       await whatsappConnection(
         context.supabase,
         supabaseAdmin,
@@ -84,8 +125,8 @@ export const messagesFn = createServerFn({ method: "POST" })
     if (result.error)
       throw Error(
         result.error.code === "23505"
-          ? "Mensagem já agendada para este telefone e horário."
-          : "Não foi possível concluir. Confira o cliente, a data futura, os horários e o estado da mensagem.",
+          ? "Nome de modelo ou agendamento já existente."
+          : "Atualize a página e confira os contatos, o modelo, as variáveis e o horário.",
       );
     return output.parse(result.data);
   });

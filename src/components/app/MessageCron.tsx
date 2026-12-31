@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { messagesFn } from "@/lib/api/messages.functions";
@@ -7,18 +7,36 @@ import { Button } from "@/components/ui/button";
 const labels: Record<string, string> = {
   pending: "Agendadas",
   sending: "Em processamento",
-  sent: "Enviadas",
+  sent: "Aceitas nos dois canais",
   queued: "Na fila do provedor",
   failed: "Com erro",
   unknown: "A conferir",
   cancelled: "Canceladas",
 };
 const date = (s: string) => new Date(s).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
-const templates = [
-  "",
-  "Olá, {{nome}}! Aqui é a equipe CarBlock. Podemos confirmar o melhor horário para a instalação?",
-  "Olá, {{nome}}! Precisamos conversar sobre a atualização do seu plano de rastreamento. Pode nos responder por aqui?",
-];
+const kinds = {
+  cliente: "Clientes",
+  revendedor: "Revendedores",
+  equipe: "Equipe",
+  fatura: "Faturas e pagamentos",
+};
+type Kind = keyof typeof kinds;
+const fresh = {
+  name: "",
+  kind: "cliente" as Kind,
+  subject: "",
+  body: "",
+  active: false,
+  id: undefined as string | undefined,
+  revision: undefined as number | undefined,
+};
+const counts = ["chips_total", "chips_ativos", "veiculos_ativos", "cancelamentos", "reativacoes"];
+const keys = {
+  cliente: ["cliente_nome", ...counts],
+  revendedor: ["revendedor_nome", "competencia", "veiculos_entrada", "veiculos_saida", ...counts],
+  equipe: ["colaborador_nome", "cancelamentos", "reativacoes"],
+  fatura: ["cliente_nome", "fatura_valor", "fatura_vencimento", "link_pagamento"],
+};
 const field = "block border rounded-lg p-2 bg-background w-full my-1";
 const card = "rounded-2xl border bg-card p-5 space-y-3";
 export function MessageCron() {
@@ -26,9 +44,13 @@ export function MessageCron() {
     cache = useQueryClient();
   const [filter, setFilter] = useState(""),
     [page, setPage] = useState(0),
-    [body, setBody] = useState(""),
+    [tab, show] = useState("Modelos"),
+    [draft, edit] = useState(fresh),
+    [model, pick] = useState(""),
+    [phone, setPhone] = useState(""),
     [client, setClient] = useState(""),
     [when, setWhen] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
   const q = useQuery({
     queryKey: ["cron-wa", filter, page],
     queryFn: () => call({ data: { op: "list", filter, page } }),
@@ -40,243 +62,547 @@ export function MessageCron() {
     retry: false,
     onSuccess: (_, x) => {
       if (x.op === "add") {
-        setBody("");
+        show("Histórico");
         setWhen("");
         setClient("");
         setFilter("");
         setPage(0);
       }
+      if (x.op === "save") edit(fresh);
       void cache.invalidateQueries({ queryKey: ["cron-wa"] });
     },
   });
   const d = q.data;
   if (!d) return <p>{q.error?.message ?? "Consultando fila…"}</p>;
   const s = d.settings,
-    c = d.clients?.find((x) => x.id === client),
-    text = body.replaceAll("{{nome}}", () => c?.name ?? "").trim();
+    selected = d.models.find((x) => x.id === model && x.active),
+    people = (d.clients ?? []).filter((x) => x.kind === selected?.kind),
+    c = people.find((x) => x.id === client),
+    dest = c?.kind === "equipe" ? phone : c?.phone,
+    email = c?.email;
+  const render = (v = "") => v.replace(/\{\{(\w+)\}\}/g, (all, key) => c?.vars[key] || all);
+  const text = render(selected?.body),
+    subject = render(selected?.subject);
+  const valid = !!(
+    c &&
+    email &&
+    /^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(email) &&
+    dest &&
+    /^55\d{10,11}$/.test(dest) &&
+    text &&
+    text.length <= 2000 &&
+    subject.length <= 200 &&
+    !/[{}]/.test(text + subject)
+  );
+  const allowed = ["empresa_nome", "data_atual", ...keys[draft.kind]];
+  const invalid = /[{}]/.test(
+    (draft.subject + draft.body).replace(/\{\{(\w+)\}\}/g, (all, key) =>
+      allowed.includes(key) ? "" : all,
+    ),
+  );
   const total = filter
     ? (d.counts?.[filter] ?? 0)
     : Object.values(d.counts ?? {}).reduce((a, b) => a + b, 0);
   return (
     <section className="space-y-4 text-sm">
-      <div className={card}>
-        <h2 className="font-semibold text-lg">
-          Agendamentos de WhatsApp · {s.enabled ? "Ativos" : "Pausados"}
-        </h2>
-        <p>
-          Última execução do cron · {d.last ? date(d.last) : "aguardando"} · Horário de Brasília
-        </p>
-        <p>
-          Segunda a sexta, exceto feriados do calendário de avisos. Fora da janela, a mensagem
-          aguarda o próximo horário permitido. O horário agendado é o primeiro possível. Revise os
-          atrasados antes de retomar.
-        </p>
-        <form
-          key={JSON.stringify(s)}
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget),
-              start = String(f.get("start")),
-              end = String(f.get("end")),
-              enabled = f.has("enabled"),
-              gap = Number(f.get("gap"));
-            if (
-              await decide(
-                enabled ? "Ativar envios pelo WhatsApp?" : "Salvar com a fila pausada?",
-                enabled
-                  ? "Mensagens já agendadas poderão sair automaticamente. Confirme que o teste interno funcionou."
-                  : "Os agendamentos serão mantidos.",
+      <div className="flex flex-wrap gap-2">
+        {["Modelos", "Programar", "Alertas", "Horários", "Histórico"].map((x) => (
+          <Button
+            key={x}
+            variant={x === tab ? "default" : "outline"}
+            onClick={() => {
+              show(x);
+              m.reset();
+            }}
+          >
+            {x}
+          </Button>
+        ))}
+      </div>
+      <p className="font-semibold">
+        WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Intervalo de{" "}
+        {s.gap} min
+      </p>
+      {tab === "Modelos" && (
+        <div className="grid xl:grid-cols-[minmax(330px,2fr)_3fr] gap-4 items-start">
+          <form
+            className={card}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                draft.id &&
+                !draft.active &&
+                !(await decide(
+                  "Salvar modelo inativo?",
+                  "Os agendamentos pendentes deste modelo serão cancelados.",
+                ))
               )
-            )
-              m.mutate({ op: "settings", start, end, enabled, gap });
-          }}
-        >
-          {(["start", "end"] as const).map((k) => (
-            <label key={k}>
-              {k === "start" ? "Início" : "Fim"}
+                return;
+              m.mutate({ ...draft, op: "save" });
+            }}
+          >
+            <h2 className="font-semibold text-lg">{draft.id ? "Editar modelo" : "Novo modelo"}</h2>
+            <label className="block">
+              Nome
               <input
                 required
+                maxLength={90}
                 className={field}
-                name={k}
-                type="time"
-                min="09:00"
-                max="18:00"
-                defaultValue={(k === "start" ? s.start_at : s.end_at).slice(0, 5)}
+                value={draft.name}
+                onChange={(e) => edit({ ...draft, name: e.target.value })}
               />
             </label>
-          ))}
-          <label>
-            Intervalo em minutos
-            <input
-              className={field}
-              name="gap"
-              required
-              type="number"
-              min={3}
-              max={120}
-              defaultValue={s.gap}
-            />
-          </label>
-          <label>
-            <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> Ativar cron de
-            envios
-          </label>
-          <Button disabled={m.isPending}>Salvar horários</Button>
-        </form>
-        <small>Janela de 15 minutos ou mais, entre 9h e 18h. Intervalo de 3 a 120 minutos.</small>
-      </div>
-      <form
-        className={card}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!c || !text) return;
-          const form = e.currentTarget;
-          const data = {
-            op: "add" as const,
-            customer: c.id,
-            phone: c.phone,
-            date: when,
-            body: text,
-            consent: true as const,
-          };
-          if (
-            await decide(
-              "Agendar para " + c.name + "?",
-              "+" + c.phone + " · " + when.replace("T", " ") + " (Brasília)\n" + text,
-            )
-          )
-            m.mutate(data, { onSuccess: () => form.reset() });
-        }}
-      >
-        <h3 className="font-semibold">Programar mensagem individual</h3>
-        <div className="grid gap-3 md:grid-cols-2">
-          <label>
-            Cliente e WhatsApp
-            <select
-              required
-              className={field}
-              value={client}
-              onChange={(e) => setClient(e.target.value)}
-            >
-              <option value="">Selecione um cliente</option>
-              {d.clients?.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} · +{x.phone}
-                </option>
+            <label className="block">
+              Função
+              <select
+                className={field}
+                disabled={!!draft.id}
+                value={draft.kind}
+                onChange={(e) => edit({ ...draft, kind: e.target.value as Kind })}
+              >
+                {Object.entries(kinds).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              Assunto do e-mail
+              <input
+                required
+                maxLength={160}
+                className={field}
+                value={draft.subject}
+                onChange={(e) => edit({ ...draft, subject: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              Mensagem para os dois canais
+              <textarea
+                ref={area}
+                required
+                rows={10}
+                maxLength={2000}
+                className={field}
+                value={draft.body}
+                onChange={(e) => edit({ ...draft, body: e.target.value })}
+              />
+            </label>
+            <p>Inserir variável no cursor</p>
+            <div className="flex flex-wrap gap-1">
+              {allowed.map((k) => (
+                <button
+                  className="rounded-full border px-2 py-1 text-xs hover:bg-muted"
+                  type="button"
+                  key={k}
+                  onClick={() => {
+                    const a = area.current!;
+                    const token = "{{" + k + "}}",
+                      i = a.selectionStart;
+                    edit({
+                      ...draft,
+                      body: draft.body.slice(0, i) + token + draft.body.slice(a.selectionEnd),
+                    });
+                    requestAnimationFrame(() => {
+                      a.focus();
+                      a.setSelectionRange(i + token.length, i + token.length);
+                    });
+                  }}
+                >
+                  {"{{" + k + "}}"}
+                </button>
               ))}
+            </div>
+            {invalid && <p className="text-destructive">Revise as variáveis desta função.</p>}
+            {draft.kind === "fatura" ? (
+              <p>Rascunho até a integração com o faturamento.</p>
+            ) : (
+              <label className="block">
+                <input
+                  type="checkbox"
+                  checked={draft.active}
+                  onChange={(e) => edit({ ...draft, active: e.target.checked })}
+                />{" "}
+                Modelo ativo
+              </label>
+            )}
+            <Button disabled={m.isPending || invalid || draft.body.length > 2000}>
+              Salvar modelo
+            </Button>{" "}
+            <Button variant="outline" type="button" onClick={() => edit(fresh)}>
+              Novo modelo
+            </Button>
+          </form>
+          <div className={card}>
+            <h2 className="font-semibold text-lg">Modelos de mensagem</h2>
+            <p>Ativar libera o uso do modelo. Para programar, selecione um destinatário por vez.</p>
+            {d.models.map((x) => (
+              <div
+                key={x.id}
+                className="flex flex-wrap justify-between items-center gap-2 border-t pt-3"
+              >
+                <div>
+                  <strong>{x.name}</strong>
+                  <p className="text-xs">
+                    {kinds[x.kind]} · {x.active ? "Ativo" : "Inativo"}
+                  </p>
+                </div>
+                <div className="flex gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      edit(x);
+                      area.current?.scrollIntoView({ block: "center" });
+                    }}
+                  >
+                    Editar
+                  </Button>
+                  {x.active && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        pick(x.id);
+                        setClient("");
+                        setPhone("");
+                        show("Programar");
+                      }}
+                    >
+                      Programar
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {tab === "Horários" && (
+        <div className={card}>
+          <h2 className="font-semibold text-lg">
+            Agendamentos · {s.enabled ? "Ativos" : "Pausados"}
+          </h2>
+          <p>
+            Última execução do cron · {d.last ? date(d.last) : "aguardando"} · Horário de Brasília
+          </p>
+          <p>
+            Segunda a sexta, exceto feriados do calendário de avisos. Fora da janela, a mensagem
+            aguarda o próximo horário permitido. O horário agendado é o primeiro possível. Revise os
+            atrasados antes de retomar.
+          </p>
+          <form
+            key={JSON.stringify(s)}
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget),
+                start = String(f.get("start")),
+                end = String(f.get("end")),
+                enabled = f.has("enabled"),
+                gap = Number(f.get("gap"));
+              if (
+                await decide(
+                  enabled ? "Ativar WhatsApp e e-mail?" : "Salvar com a fila pausada?",
+                  enabled
+                    ? "Mensagens já agendadas poderão sair automaticamente. Confirme que o teste interno funcionou."
+                    : "Os agendamentos serão mantidos.",
+                )
+              )
+                m.mutate({
+                  op: "settings",
+                  start,
+                  end,
+                  enabled,
+                  gap,
+                  days: f.getAll("day").map(Number),
+                });
+            }}
+          >
+            <fieldset className="w-full">
+              <legend>Dias úteis permitidos · selecione pelo menos um</legend>
+              {["Seg", "Ter", "Qua", "Qui", "Sex"].map((x, i) => (
+                <label key={x} className="mr-4">
+                  <input
+                    type="checkbox"
+                    name="day"
+                    value={i + 1}
+                    defaultChecked={s.days.includes(i + 1)}
+                  />{" "}
+                  {x}
+                </label>
+              ))}
+            </fieldset>
+            {(["start", "end"] as const).map((k) => (
+              <label key={k}>
+                {k === "start" ? "Início" : "Fim"}
+                <input
+                  required
+                  className={field}
+                  name={k}
+                  type="time"
+                  min="09:00"
+                  max="18:00"
+                  defaultValue={(k === "start" ? s.start_at : s.end_at).slice(0, 5)}
+                />
+              </label>
+            ))}
+            <label>
+              Intervalo em minutos
+              <input
+                className={field}
+                name="gap"
+                required
+                type="number"
+                min={3}
+                max={120}
+                defaultValue={s.gap}
+              />
+            </label>
+            <label>
+              <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> Ativar cron de
+              envios
+            </label>
+            <Button disabled={m.isPending}>Salvar horários</Button>
+          </form>
+        </div>
+      )}
+      {(tab === "Programar" || tab === "Alertas") && (
+        <div className={card}>
+          <h2 className="font-semibold text-lg">
+            {tab === "Alertas" ? "Resumo diário de pendências" : "Programar mensagem"}
+          </h2>
+          {tab === "Alertas" && (
+            <>
+              <p>
+                Ative um modelo de equipe. Cada colaborador inscrito recebe um resumo por dia
+                permitido se houver chips em cancelamento ou com reativação solicitada.
+              </p>
+              {d.alerts.map((a) => (
+                <div key={a.staff + a.model}>
+                  {d.models.find((x) => x.id === a.model)?.name} ·{" "}
+                  {d.clients?.find((x) => x.kind === "equipe" && x.id === a.staff)?.name} ·{" "}
+                  {a.phone}{" "}
+                  <Button
+                    variant="outline"
+                    disabled={m.isPending}
+                    onClick={() =>
+                      m.mutate({
+                        op: "alert",
+                        recipient: a.staff,
+                        phone: a.phone,
+                        model: a.model,
+                        enabled: false,
+                      })
+                    }
+                  >
+                    Desativar
+                  </Button>
+                </div>
+              ))}
+            </>
+          )}
+          <label className="block">
+            Modelo ativo
+            <select
+              className={field}
+              value={model}
+              onChange={(e) => {
+                pick(e.target.value);
+                setClient("");
+                setPhone("");
+              }}
+            >
+              <option value="">Escolha o modelo</option>
+              {d.models
+                .filter((x) => x.active && (tab !== "Alertas" || x.kind === "equipe"))
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
             </select>
           </label>
-          <label>
-            Data e hora de Brasília
-            <input
-              className={field}
-              type="datetime-local"
-              required
-              value={when}
-              onChange={(e) => setWhen(e.target.value)}
-            />
-          </label>
+          {selected && (tab !== "Alertas" || selected.kind === "equipe") && (
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (
+                  !valid ||
+                  !dest ||
+                  !email ||
+                  !(await decide(
+                    tab === "Alertas" ? "Ativar resumo diário?" : "Agendar nos dois canais?",
+                    c?.name + " · +" + dest + " · " + email,
+                  ))
+                )
+                  return;
+                if (tab === "Alertas")
+                  m.mutate({ op: "alert", recipient: client, model, phone: dest, enabled: true });
+                else
+                  m.mutate({
+                    op: "add",
+                    recipient: client,
+                    model,
+                    revision: selected.revision,
+                    phone: dest,
+                    email,
+                    date: when || null,
+                    body: text,
+                    subject,
+                    consent: true,
+                  });
+              }}
+            >
+              <label className="block">
+                Destinatário
+                <select
+                  required
+                  className={field}
+                  value={client}
+                  onChange={(e) => {
+                    setClient(e.target.value);
+                    setPhone("");
+                  }}
+                >
+                  <option value="">Escolha o cadastro</option>
+                  {people.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name} · {x.email || "Sem e-mail"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {c?.kind === "equipe" && (
+                <label>
+                  WhatsApp com 55 e DDD
+                  <input
+                    className={field}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                  />
+                </label>
+              )}
+              {tab === "Programar" && (
+                <label className="block">
+                  Data e hora de Brasília · vazio para o próximo horário permitido
+                  <input
+                    className={field}
+                    type="datetime-local"
+                    value={when}
+                    onChange={(e) => setWhen(e.target.value)}
+                  />
+                </label>
+              )}
+              {c && (
+                <>
+                  <p>
+                    +{dest} · {email}
+                  </p>
+                  <p>
+                    Dados de hoje. Veículos contam placas distintas em chips ativos. Agendamentos
+                    individuais preservam a prévia.
+                  </p>
+                  <div className="bg-muted rounded-lg p-4 whitespace-pre-wrap break-words">
+                    <strong>{subject}</strong>
+                    <p>{text}</p>
+                  </div>
+                  {!valid && (
+                    <p className="text-destructive">
+                      Confira telefone, e-mail e variáveis antes de agendar.
+                    </p>
+                  )}
+                  <label className="block">
+                    <input
+                      key={client + model + tab + when + dest + email + text}
+                      required
+                      type="checkbox"
+                    />{" "}
+                    Confirmei os contatos e a autorização para os dois canais.
+                  </label>
+                  <Button disabled={!valid || m.isPending}>
+                    {tab === "Alertas" ? "Ativar resumo diário" : "Revisar e agendar"}
+                  </Button>
+                </>
+              )}
+            </form>
+          )}
         </div>
-        <label>
-          Modelo
-          <select className={field} onChange={(e) => setBody(e.target.value)}>
-            {templates.map((t, i) => (
-              <option key={i} value={t}>
-                {["Texto livre", "Agendar instalação", "Atualização do plano"][i]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <textarea
-          aria-label="Mensagem"
-          className={field}
-          required
-          maxLength={2000}
-          rows={3}
-          value={body}
-          placeholder="Escreva a mensagem. Use {{nome}} para inserir o nome do cliente."
-          onChange={(e) => setBody(e.target.value)}
-        />
-        {c && text && (
-          <p className="whitespace-pre-wrap break-words bg-muted p-3 rounded-lg">{text}</p>
-        )}
-        <label className="block">
-          <input required type="checkbox" key={client + when + body} /> Confirmei o número e a
-          autorização do cliente para este aviso.
-        </label>
-        <Button disabled={m.isPending || !text || text.length > 2000 || /[{}]/.test(text)}>
-          Revisar e agendar
-        </Button>
-      </form>
+      )}
       <p role="status" className="sticky bottom-2 bg-card text-primary">
         {m.error?.message ??
           (m.isSuccess ? "Alteração registrada." : m.isPending ? "Salvando…" : "")}
       </p>
-      <div className={card}>
-        <h3 className="font-semibold">Fila e histórico</h3>
-        <div className="flex gap-2 flex-wrap">
-          {Object.entries({ "": "Todas", ...labels }).map(([k, v]) => (
-            <Button
-              key={k}
-              variant={filter === k ? "default" : "outline"}
-              size="sm"
-              onClick={() => {
-                setFilter(k);
-                setPage(0);
-              }}
-            >
-              {v}{" "}
-              {k ? (d.counts?.[k] ?? 0) : Object.values(d.counts ?? {}).reduce((a, b) => a + b, 0)}
-            </Button>
-          ))}
-        </div>
-        {!total && <p>Nenhuma mensagem nesta seleção.</p>}
-        {d.rows?.map((r) => (
-          <article className="border-t pt-3 space-y-1" key={r.id}>
-            <strong>
-              {r.client} · +{r.phone}
-            </strong>
-            <p>
-              Agendada para {date(r.due)} por {r.author}
-            </p>
-            <p
-              className={
-                ["failed", "unknown"].includes(r.state) ? "text-destructive" : "text-primary"
-              }
-            >
-              {labels[r.state]} {r.attempted && " · " + date(r.attempted)} {r.detail}
-            </p>
-            <details>
-              <summary>Ver mensagem</summary>
-              <p className="whitespace-pre-wrap break-words">{r.body}</p>
-            </details>
-            {r.state === "pending" && (
+      {tab === "Histórico" && (
+        <div className={card}>
+          <h3 className="font-semibold">Fila e histórico</h3>
+          <div className="flex gap-2 flex-wrap">
+            {Object.entries({ "": "Todas", ...labels }).map(([k, v]) => (
               <Button
-                disabled={m.isPending}
-                variant="outline"
+                key={k}
+                variant={filter === k ? "default" : "outline"}
                 size="sm"
-                onClick={async () => {
-                  if (await decide("Cancelar agendamento?", r.client + " · " + date(r.due)))
-                    m.mutate({ op: "cancel", id: r.id });
+                onClick={() => {
+                  setFilter(k);
+                  setPage(0);
                 }}
               >
-                Cancelar agendamento
+                {v}{" "}
+                {k
+                  ? (d.counts?.[k] ?? 0)
+                  : Object.values(d.counts ?? {}).reduce((a, b) => a + b, 0)}
               </Button>
-            )}
-          </article>
-        ))}
-        <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>
-          Anterior
-        </Button>{" "}
-        <Button
-          variant="outline"
-          disabled={(page + 1) * 25 >= total}
-          onClick={() => setPage(page + 1)}
-        >
-          Próxima
-        </Button>
-      </div>
+            ))}
+          </div>
+          {!total && <p>Nenhuma mensagem nesta seleção.</p>}
+          {d.rows?.map((r) => (
+            <article className="border-t pt-3 space-y-1" key={r.id}>
+              <strong>
+                {r.client} · +{r.phone} · {r.email}
+              </strong>
+              <p>
+                Agendada para {date(r.due)} por {r.author}
+              </p>
+              <p
+                className={
+                  ["failed", "unknown"].includes(r.state) ? "text-destructive" : "text-primary"
+                }
+              >
+                {labels[r.state]} {r.attempted && " · " + date(r.attempted)} {r.detail}
+              </p>
+              <details>
+                <summary>Ver mensagem</summary>
+                <strong>{r.subject}</strong>
+                <p className="whitespace-pre-wrap break-words">{r.body}</p>
+              </details>
+              {r.state === "pending" && (
+                <Button
+                  disabled={m.isPending}
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    if (await decide("Cancelar agendamento?", r.client + " · " + date(r.due)))
+                      m.mutate({ op: "cancel", id: r.id });
+                  }}
+                >
+                  Cancelar agendamento
+                </Button>
+              )}
+            </article>
+          ))}
+          <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>
+            Anterior
+          </Button>{" "}
+          <Button
+            variant="outline"
+            disabled={(page + 1) * 25 >= total}
+            onClick={() => setPage(page + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
