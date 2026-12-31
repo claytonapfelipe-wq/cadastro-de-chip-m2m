@@ -177,8 +177,20 @@ export function MessageCron() {
   const allowed = [
     "empresa_nome",
     "data_atual",
-    ...keys[draft.kind],
-    ...(draft.line_event ? ["linha", "iccid", "imei", "veiculo", "placa", "taxa", "prazo"] : []),
+    ...(draft.kind === "equipe" && draft.line_event
+      ? ["colaborador_nome", "data_envio"]
+      : keys[draft.kind]),
+    ...(draft.line_event
+      ? [
+          "linha",
+          "iccid",
+          "imei",
+          "veiculo",
+          "placa",
+          ...(draft.kind === "equipe" ? [] : ["taxa"]),
+          "prazo",
+        ]
+      : []),
     ...(draft.line_event ? [] : (catalog.data ?? []))
       .filter((x) => x.kind === draft.kind && x.active)
       .map((x) => x.code),
@@ -527,7 +539,8 @@ export function MessageCron() {
         <BellRules people={(d.clients ?? []).filter((c) => c.kind === "equipe")} />
       )}
       {(tab === "Programar" ||
-        (tab === "Alertas" && d.models.some((x) => x.kind === "equipe" && x.active))) && (
+        (tab === "Alertas" &&
+          d.models.some((x) => x.kind === "equipe" && !x.line_event && x.active))) && (
         <div className={card}>
           <h2 className="font-semibold text-lg">
             {tab === "Alertas" ? "Resumo diário de pendências" : "Programar mensagem"}

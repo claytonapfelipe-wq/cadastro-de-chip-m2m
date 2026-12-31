@@ -5,8 +5,10 @@ const rule = z.object({
   staff: z.string().uuid(),
   phone: z.string().regex(/^55[1-9]\d{9,10}$/),
   categories: z
-    .array(z.enum(["conferencia", "reativacao", "ativacao", "estoque", "tarefa", "aviso"]))
-    .max(6),
+    .array(
+      z.enum(["conferencia", "reativacao", "ativacao", "estoque", "tarefa", "aviso", "linhas"]),
+    )
+    .max(7),
   revision: z.number().int(),
 });
 export type BellRule = z.infer<typeof rule>;

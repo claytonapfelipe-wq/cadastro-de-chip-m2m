@@ -6,6 +6,7 @@ import { bellFn, type BellRule } from "@/lib/api/bell.functions";
 import { Button } from "@/components/ui/button";
 import { decide } from "@/lib/decision";
 const labels = {
+  linhas: "Equipe · Envio, conferência e conclusão de cancelamentos e reativações",
   conferencia: "Conferência de cancelamento",
   reativacao: "Reativação de chips",
   ativacao: "Prazo de ativação",
@@ -48,6 +49,24 @@ export function BellRules({
   return (
     <div className="border rounded-2xl bg-card p-5 space-y-4">
       <h2 className="text-lg font-semibold">Alertas do sino</h2>
+      {list.data && (
+        <div className="rounded-lg bg-muted p-3">
+          <strong>Avisos de linhas para toda a equipe</strong>
+          <p>
+            Todos os inscritos recebem os mesmos avisos de novas operações. Confirme o WhatsApp de
+            cada colaborador e mantenha a opção Equipe marcada.
+          </p>
+          <p>
+            Faltam configurar:{" "}
+            {people
+              .filter(
+                (p) => !list.data.some((r) => r.staff === p.id && r.categories.includes("linhas")),
+              )
+              .map((p) => p.name)
+              .join(", ") || "ninguém"}
+          </p>
+        </div>
+      )}
       <p>
         Escolha quem recebe os avisos do sistema pelo WhatsApp e pelo e-mail cadastrado. As
         notificações usam os horários da fila. Pendências resolvidas antes do envio são descartadas.
@@ -63,6 +82,7 @@ export function BellRules({
                 edit(
                   list.data?.find((x) => x.staff === e.target.value) ?? {
                     ...empty,
+                    categories: ["linhas"],
                     staff: e.target.value,
                   },
                 )
