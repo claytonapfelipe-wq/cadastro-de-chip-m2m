@@ -276,7 +276,7 @@ export function MessageCampaign({
     [title, name] = useState(preset?.name ?? ""),
     [body, write] = useState(preset?.body ?? ""),
     [subject, setSubject] = useState(preset?.subject ?? ""),
-    [ids, select] = useState<string[]>([]),
+    [marked, select] = useState<string[]>([]),
     [search, find] = useState(""),
     [date, when] = useState(""),
     [index, view] = useState(0),
@@ -318,6 +318,19 @@ export function MessageCampaign({
       matches(c.kind) &&
       [c.name, c.phone, c.email].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
+  const contacts = new Map(clients.filter((c) => matches(c.kind)).map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  const ids = marked.filter((id) => {
+    const contact = contacts.get(id);
+    if (!contact || !eligible(contact)) return false;
+    const phone = messagingPhone(contact.phone ?? "");
+    if (seen.has(phone)) return false;
+    seen.add(phone);
+    return true;
+  });
+  const selected = new Set(marked);
+  const ready = new Set(ids);
+  const skipped = marked.length - ids.length;
   const draft = {
     mixed,
     model: model?.id ?? "",
@@ -419,7 +432,7 @@ export function MessageCampaign({
             </>
           )}{" "}
           <h3 className="font-semibold">
-            Destinatários · {group} · {ids.length} selecionados
+            Destinatários · {group} · {marked.length} selecionados
           </h3>
           <input
             type="search"
@@ -435,16 +448,7 @@ export function MessageCampaign({
               variant="outline"
               onClick={() => {
                 reset();
-                const numbers = new Set(
-                  clients.filter((c) => ids.includes(c.id)).map((c) => c.phone),
-                );
-                const next = [...ids];
-                for (const x of results)
-                  if (eligible(x) && !numbers.has(x.phone)) {
-                    numbers.add(x.phone);
-                    next.push(x.id);
-                  }
-                select(next);
+                select([...new Set([...marked, ...results.map((c) => c.id)])]);
               }}
             >
               {search.trim() ? "Selecionar todos do filtro" : "Selecionar todos os " + group}
@@ -460,10 +464,22 @@ export function MessageCampaign({
               Limpar seleção
             </Button>
           </div>
-          <p className="text-xs">
-            A seleção do filtro mantém um cadastro por WhatsApp e exige e-mail. Confira os
-            destinatários autorizados.
-          </p>
+          {marked.length > 0 && (
+            <div role="status" className="rounded-lg bg-muted p-3">
+              <strong>
+                {ids.length} prontos para envio · {skipped} fora do envio
+              </strong>
+              {skipped > 0 && (
+                <p>
+                  Somente contatos com WhatsApp e e-mail válidos entram na prévia e no agendamento.
+                  Cada WhatsApp recebe uma vez.
+                </p>
+              )}
+              {ids.length === 0 && (
+                <p>Nenhum contato pronto. Corrija os dados indicados abaixo e volte a esta aba.</p>
+              )}
+            </div>
+          )}
           {mixed && (
             <div className="rounded-lg bg-muted p-3">
               <p>
@@ -475,14 +491,14 @@ export function MessageCampaign({
                 return (
                   <p key={kind}>
                     {kind === "cliente" ? "Clientes" : "Revendedores"} ·{" "}
-                    {all.filter((c) => ids.includes(c.id)).length} de {all.length} selecionados ·{" "}
+                    {all.filter((c) => ready.has(c.id)).length} de {all.length} prontos ·{" "}
                     {all.filter((c) => !eligible(c)).length} com contato incompleto ou inválido
                   </p>
                 );
               })}
             </div>
           )}
-          {audience !== "cliente" && results.some((c) => !eligible(c)) && (
+          {results.some((c) => c.kind === "revendedor" && !eligible(c)) && (
             <p role="status">
               Em Revendedores, confira o telefone com DDD e o e-mail dos cadastros marcados para
               revisão.
@@ -490,22 +506,39 @@ export function MessageCampaign({
           )}
           <div className="max-h-64 overflow-auto divide-y">
             {results.map((c) => (
-              <label key={c.id} className="block py-2 break-words">
-                <input
-                  type="checkbox"
-                  disabled={!eligible(c) && !ids.includes(c.id)}
-                  checked={ids.includes(c.id)}
-                  onChange={(e) => {
-                    reset();
-                    select(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id));
-                  }}
-                />{" "}
-                {c.name} {mixed && " · " + c.kind}
-                <span className="block text-xs ml-5">
-                  {c.phone || "WhatsApp ausente ou inválido"} · {c.email || "Sem e-mail"}{" "}
-                  {!eligible(c) && " · Revisar contato"}
-                </span>
-              </label>
+              <div key={c.id} className="py-2 break-words">
+                <label className="block">
+                  <input
+                    type="checkbox"
+
+                    checked={selected.has(c.id)}
+                    onChange={(e) => {
+                      reset();
+                      select(
+                        e.target.checked ? [...marked, c.id] : marked.filter((x) => x !== c.id),
+                      );
+                    }}
+                  />{" "}
+                  {c.name} {mixed && " · " + c.kind}
+                  <span className="block text-xs ml-5">
+                    {c.phone || "WhatsApp ausente ou inválido"} · {c.email || "Sem e-mail"}{" "}
+                    {!eligible(c) && " · Revisar contato"}
+                    {selected.has(c.id) &&
+                      !ready.has(c.id) &&
+                      (eligible(c) ? " · WhatsApp repetido, fora do envio" : " · Fora do envio")}
+                  </span>
+                </label>
+                {c.kind === "revendedor" && !eligible(c) && (
+                  <a
+                    className="ml-5 text-xs underline text-primary"
+                    href={"/revendedores/" + encodeURIComponent(c.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Corrigir cadastro em outra aba
+                  </a>
+                )}
+              </div>
             ))}
           </div>
           <Button
@@ -585,8 +618,9 @@ export function MessageCampaign({
                     onClick={async () => {
                       if (
                         await decide(
-                          "Agendar para " + ids.length + " " + group + "?",
+                          "Agendar para " + ids.length + " destinatários?",
                           title +
+                            (skipped ? " · " + skipped + " fora do envio" : "") +
                             " · WhatsApp + e-mail · " +
                             (date.replace("T", " ") || "Próximo horário permitido"),
                         )

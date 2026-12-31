@@ -37,7 +37,7 @@ it("programa pelo modelo com seleção individual, todos, filtro e exclusão de 
   view.unmount();
 });
 
-it("seleciona somente revendedores com os dois contatos", () => {
+it("só inclui na prévia revendedores com os dois contatos", () => {
   const model = {
     id: "r",
     kind: "revendedor",
@@ -86,5 +86,51 @@ it("junta clientes e revendedores sem incluir equipe ou repetir WhatsApp", () =>
   expect(screen.queryByLabelText(/Pessoa 2/)).toBeNull();
   fireEvent.change(screen.getByLabelText("Público"), { target: { value: "cliente" } });
   expect(screen.getByText("Visualizar mensagens (0)")).toBeTruthy();
+  view.unmount();
+});
+
+it("marca os 14 revendedores sem telefone e aproveita as correções sem perder a seleção", () => {
+  const model = {
+    id: "ano",
+    kind: "revendedor",
+    active: true,
+    name: "Feliz Ano Novo",
+    revision: 1,
+    subject: "Boas festas",
+    body: "Olá!",
+  };
+  const clients = Array.from({ length: 14 }, (_, i) => ({
+    id: String(i),
+    name: "Loja " + i,
+    kind: "revendedor",
+    phone: "",
+    email: "loja" + i + "@example.com",
+  }));
+  const cache = new QueryClient();
+  const form = () => (
+    <QueryClientProvider client={cache}>
+      <MessageCampaign models={[model]} clients={[...clients]} />
+    </QueryClientProvider>
+  );
+  const view = render(form());
+  fireEvent.change(screen.getByLabelText("Público"), { target: { value: "revendedor" } });
+  fireEvent.change(screen.getByLabelText("Modelo para revendedores"), { target: { value: "ano" } });
+  const all = screen.getByText("Selecionar todos os revendedores");
+  fireEvent.click(all);
+  fireEvent.click(all);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(14);
+  expect(screen.getByText("0 prontos para envio · 14 fora do envio")).toBeTruthy();
+  expect(screen.getByText("Visualizar mensagens (0)")).toBeDisabled();
+  expect(screen.getAllByRole("link", { name: "Corrigir cadastro em outra aba" })).toHaveLength(14);
+  clients[0].phone = "(41) 99999-9999";
+  clients[1].phone = "5541999999999";
+  view.rerender(form());
+  expect(screen.getByText("1 prontos para envio · 13 fora do envio")).toBeTruthy();
+  expect(screen.getByText("Visualizar mensagens (1)")).toBeEnabled();
+  clients.forEach((c, i) => (c.phone = String(5541999900000 + i)));
+  view.rerender(form());
+  expect(screen.getByText("Visualizar mensagens (14)")).toBeEnabled();
+  fireEvent.click(screen.getByText("Limpar seleção"));
+  expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
   view.unmount();
 });
