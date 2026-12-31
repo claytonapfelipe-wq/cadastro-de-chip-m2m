@@ -1,0 +1,142 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { requireActiveAdmin } from "./core.server";
+import { z } from "zod";
+
+type DB = SupabaseClient<Database>;
+const credentials = z.object({ open: z.boolean(), credentials: z.record(z.string(), z.string()) });
+const endpoint = "https://zernio.com/api/v1/";
+export async function whatsappConnection(
+  caller: DB,
+  admin: DB,
+  actor: string,
+  operation: "connect" | "status" | "verify" | "test",
+  expected?: string,
+) {
+  await requireActiveAdmin(caller, actor);
+  const config = await admin.rpc("carblock_wa_config" as never, { actor } as never);
+  const parsed = credentials.safeParse(config.data);
+  if (config.error || !parsed.success)
+    throw Error("Não foi possível consultar a configuração protegida.");
+  const { open, credentials: secrets } = parsed.data;
+  const profile = secrets["CARBLOCK_ZERNIO_PROFILE"]?.trim();
+  const token = secrets["CARBLOCK_ZERNIO_KEY"]?.trim();
+  const phone = secrets["CARBLOCK_WA_NUMBER"]?.trim();
+  const to = secrets["CARBLOCK_WA_TEST_NUMBER"]?.trim();
+  const validPhone = phone && /^[1-9]\d{9,14}$/.test(phone);
+  const validTo = to && to !== phone && /^[1-9]\d{9,14}$/.test(to);
+  const status = {
+    open,
+    authUrl: "",
+    hasProfile: !!profile && /^[a-f0-9]{24}$/i.test(profile),
+    hasToken: !!token,
+    hasPhone: !!validPhone,
+    recipient: validTo ? to.slice(-4) : null,
+  };
+  if (operation === "status") return { ...status, number: "", accepted: false };
+  if (!validPhone || !token || !profile || !status.hasProfile)
+    throw Error("Complete a configuração no Supabase Vault.");
+  const log = async (event_name: string, destination: string) => {
+    const result = await admin.rpc(
+      "carblock_wa_log" as never,
+      { actor, event_name, destination: destination.slice(-4) } as never,
+    );
+    if (result.error)
+      throw Error("Falha de auditoria. Confira o histórico antes de repetir a operação.");
+    return result.data === true;
+  };
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+
+  async function read(path: string) {
+    const r = await fetch(endpoint + path, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    if (!r?.ok) return null;
+    return r.json().catch(() => null);
+  }
+  if (operation === "connect") {
+    const query = new URLSearchParams({
+      profileId: profile,
+      onboarding: "business_app",
+      signup: "hosted",
+      expectedPhoneNumber: "+" + phone,
+    });
+    const result = await read("connect/whatsapp?" + query);
+    const url = z.string().url().safeParse(result?.authUrl);
+    if (
+      !url.success ||
+      !["https://zernio.com", "https://www.zernio.com"].includes(new URL(url.data).origin)
+    )
+      throw Error("Não foi possível iniciar a autorização. Confira a chave e o perfil da Zernio.");
+    await log("connect_start", phone);
+    return { ...status, authUrl: url.data, number: "", accepted: false };
+  }
+  const list = await read(
+    "accounts?" +
+      new URLSearchParams({ profileId: profile, platform: "whatsapp", status: "connected" }),
+  );
+  const account = z
+    .object({
+      _id: z.string().min(1),
+      platform: z.literal("whatsapp"),
+      isActive: z.literal(true),
+      profileId: z.union([z.literal(profile), z.object({ _id: z.literal(profile) })]),
+    })
+    .safeParse(list?.accounts?.length === 1 ? list.accounts[0] : null);
+  if (!account.success) {
+    await log("verification_failed", phone);
+    throw Error(
+      "A Zernio não confirmou uma única conta WhatsApp ativa. Confira o perfil e conclua a autorização.",
+    );
+  }
+  const accountId = account.data._id;
+  const info = await read("whatsapp/number-info?" + new URLSearchParams({ accountId }));
+  const number = info?.phone?.display_phone_number;
+  if (
+    typeof number !== "string" ||
+    number.replace(/\D/g, "") !== phone ||
+    info.phone.status !== "CONNECTED" ||
+    info.phone.health_status?.can_send_message === "BLOCKED" ||
+    info.waba?.health_status?.can_send_message === "BLOCKED"
+  ) {
+    await log("verification_failed", phone);
+    throw Error(
+      "A Meta não confirmou o número financeiro conectado e disponível. Confira o canal na Zernio.",
+    );
+  }
+  const verified = { ...status, number: "+" + phone, accepted: false };
+  if (operation === "verify") {
+    await log("verified", phone);
+    return verified;
+  }
+  if (!validTo || !open || !expected || expected !== to.slice(-4))
+    throw Error("Verifique o horário e o destinatário de teste.");
+  if (!(await log("test_start", to)))
+    throw Error(
+      "Envio bloqueado. Respeite o horário comercial e aguarde cinco minutos entre testes.",
+    );
+  const response = await fetch("https://api.zernio.com/v2/messages", {
+    method: "POST",
+    redirect: "error",
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      accountId,
+      to: "+" + to,
+      template: { name: "hello_world", language: "en_US", components: [] },
+    }),
+  }).catch(() => null);
+  const body = await response?.json().catch(() => null);
+  const accepted = !!response?.ok && !!body?.messageId;
+  const refused = response && response.status >= 400 && response.status < 500;
+  await log(accepted ? "test_accepted" : refused ? "test_refused" : "test_unknown", to);
+  if (!accepted)
+    throw Error(
+      refused
+        ? "A Zernio recusou o teste. Confira o destinatário autorizado, o modelo hello_world e a permissão de envio."
+        : "Resultado incerto. Verifique o celular antes de repetir.",
+    );
+  return { ...verified, accepted: true };
+}

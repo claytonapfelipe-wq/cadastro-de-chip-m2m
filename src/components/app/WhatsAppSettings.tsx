@@ -1,0 +1,143 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { whatsappFn } from "@/lib/api/whatsapp.functions";
+import { Button } from "@/components/ui/button";
+import { decide } from "@/lib/decision";
+
+export function WhatsAppSettings() {
+  const call = useServerFn(whatsappFn);
+  const status = useQuery({
+    queryKey: ["whatsapp-config"],
+    queryFn: () => call({ data: { operation: "status" } }),
+    retry: false,
+    refetchInterval: 60000,
+  });
+  const check = useMutation({
+    mutationFn: (data: { operation: "connect" | "verify" | "test"; expected?: string }) =>
+      call({ data }),
+    retry: false,
+  });
+  const s = status.data;
+  if (!s) return <p role="status">{status.error?.message ?? "Consultando configuração…"}</p>;
+  const ready = s.hasPhone && s.hasToken && s.hasProfile;
+  const verified = ready && check.data?.number && check.data.recipient === s.recipient;
+  return (
+    <section className="max-w-2xl rounded-2xl border bg-card p-5 space-y-4 text-sm">
+      <div>
+        <h2 className="font-semibold text-lg">WhatsApp do financeiro</h2>
+        <p className="text-muted-foreground">
+          Zernio · API oficial da Meta · Somente testes internos
+        </p>
+      </div>
+      <p role="status" className="rounded-lg bg-muted p-3 font-medium">
+        {verified
+          ? "Número verificado · " + check.data?.number
+          : ready
+            ? "Credenciais cadastradas · verificação pendente"
+            : "Configuração pendente"}
+      </p>
+      <p>
+        Cadastre os dados do financeiro no Vault do Supabase. Somente o servidor consulta os
+        valores.
+      </p>
+      <ul className="divide-y">
+        {[
+          ["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile],
+          ["CARBLOCK_WA_NUMBER", "WhatsApp Business com DDI e DDD, somente dígitos", s.hasPhone],
+          ["CARBLOCK_ZERNIO_KEY", "Chave de API da Zernio", s.hasToken],
+          [
+            "CARBLOCK_WA_TEST_NUMBER",
+            "Celular interno com DDI e DDD, somente dígitos",
+            !!s.recipient,
+          ],
+        ].map(([key, description, ok]) => (
+          <li key={String(key)} className="py-2 flex flex-wrap justify-between gap-2">
+            <div>
+              <strong className="block">{description}</strong>
+              <code className="text-xs">{key}</code>
+            </div>
+            <span>{ok ? "Cadastrado" : "Pendente"}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          onClick={() => {
+            check.reset();
+            void status.refetch();
+          }}
+        >
+          Atualizar
+        </Button>
+        <Button
+          disabled={!ready || check.isPending}
+          onClick={() => check.mutate({ operation: "connect" })}
+        >
+          Conectar WhatsApp Business
+        </Button>
+        <Button
+          disabled={!ready || check.isPending}
+          onClick={() => check.mutate({ operation: "verify" })}
+        >
+          Verificar conexão
+        </Button>
+      </div>
+      {check.data?.authUrl && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <p>
+            Selecione a opção de manter o WhatsApp Business no celular. Se for solicitada a exclusão
+            da conta ou migração do número, interrompa o processo.
+          </p>
+          <a
+            className="font-semibold text-primary underline"
+            href={check.data.authUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Autorizar na Zernio e na Meta ↗
+          </a>
+          <p>Depois volte e clique em Verificar conexão.</p>
+        </div>
+      )}
+      <div className="border-t pt-4 space-y-2">
+        <h3 className="font-semibold">
+          Mensagem de teste {s.recipient && "· final " + s.recipient}
+        </h3>
+        <p>
+          Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta. Nenhum envio
+          automático para clientes.
+        </p>
+        <p className="text-muted-foreground">
+          {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
+          Brasília. Intervalo mínimo de 5 minutos.
+        </p>
+        <Button
+          variant="outline"
+          disabled={!verified || !s.open || !s.recipient || check.isPending}
+          onClick={async () => {
+            if (
+              s.recipient &&
+              (await decide(
+                "Enviar um teste para o final " + s.recipient + "?",
+                "Confirme que é um celular interno autorizado. Pode haver tarifas da Zernio e da Meta.",
+              ))
+            )
+              check.mutate({ operation: "test", expected: s.recipient });
+          }}
+        >
+          Enviar teste interno
+        </Button>
+      </div>
+      {check.isPending && <p role="status">Consultando a Zernio…</p>}
+      {check.error && (
+        <p role="alert" className="text-destructive">
+          {check.error.message}
+        </p>
+      )}
+      {check.data?.accepted && (
+        <p role="status">Teste aceito pela Zernio. Confira a entrega no celular.</p>
+      )}
+    </section>
+  );
+}
