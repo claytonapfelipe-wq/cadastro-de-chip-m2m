@@ -211,13 +211,21 @@ type Model = {
   body: string;
   subject: string;
 };
-export function MessageCampaign({ clients, models }: { clients: Contact[]; models: Model[] }) {
+export function MessageCampaign({
+  clients,
+  models,
+  preset,
+}: {
+  clients: Contact[];
+  models: Model[];
+  preset?: Model;
+}) {
   const call = useServerFn(campaignFn),
     cache = useQueryClient();
-  const [model, pick] = useState<Model>(),
-    [title, name] = useState(""),
-    [body, write] = useState(""),
-    [subject, setSubject] = useState(""),
+  const [model, pick] = useState<Model | undefined>(preset),
+    [title, name] = useState(preset?.name ?? ""),
+    [body, write] = useState(preset?.body ?? ""),
+    [subject, setSubject] = useState(preset?.subject ?? ""),
     [ids, select] = useState<string[]>([]),
     [search, find] = useState(""),
     [date, when] = useState(""),
@@ -226,6 +234,7 @@ export function MessageCampaign({ clients, models }: { clients: Contact[]; model
     [request, key] = useState("");
   const list = useQuery({
     queryKey: ["campaigns"],
+    enabled: !preset,
     queryFn: async () => (await call({ data: { op: "list" } })).campaigns,
     refetchInterval: 30000,
   });
@@ -268,67 +277,72 @@ export function MessageCampaign({ clients, models }: { clients: Contact[]; model
         className="grid gap-4 xl:grid-cols-2 items-start min-w-0"
       >
         <div className={box}>
-          <h2 className="text-lg font-semibold">Nova campanha</h2>
-          <label className="block">
-            Nome da campanha
-            <input
-              className={field}
-              maxLength={100}
-              value={title}
-              onChange={(e) => name(e.target.value)}
-            />
-          </label>
-          <label className="block">
-            Modelo de cliente
-            <select
-              className={field}
-              value={model?.id ?? ""}
-              onChange={(e) => {
-                reset();
-                const m = models.find((x) => x.id === e.target.value);
-                pick(m);
-                write(m?.body ?? "");
-                setSubject(m?.subject ?? "");
-              }}
-            >
-              <option value="">Selecione um modelo ativo</option>
-              {models
-                .filter((m) => m.kind === "cliente" && m.active)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          {model && (
+          {!preset && (
             <>
-              <p>
-                Edite o texto desta campanha sem alterar o modelo. Desativar o modelo cancela os
-                envios pendentes.
-              </p>
+              {" "}
+              <h2 className="text-lg font-semibold">Nova campanha</h2>
               <label className="block">
-                Assunto do e-mail
+                Nome da campanha
                 <input
                   className={field}
-                  value={subject}
-                  maxLength={160}
-                  onChange={(e) => {
-                    reset();
-                    setSubject(e.target.value);
-                  }}
+                  maxLength={100}
+                  value={title}
+                  onChange={(e) => name(e.target.value)}
                 />
               </label>
-              <Editor
-                value={body}
-                onChange={(v) => {
-                  reset();
-                  write(v);
-                }}
-              />
+              <label className="block">
+                Modelo de cliente
+                <select
+                  className={field}
+                  value={model?.id ?? ""}
+                  onChange={(e) => {
+                    reset();
+                    const m = models.find((x) => x.id === e.target.value);
+                    pick(m);
+                    write(m?.body ?? "");
+                    setSubject(m?.subject ?? "");
+                  }}
+                >
+                  <option value="">Selecione um modelo ativo</option>
+                  {models
+                    .filter((m) => m.kind === "cliente" && m.active)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {model && (
+                <>
+                  <p>
+                    Edite o texto desta campanha sem alterar o modelo. Desativar o modelo cancela os
+                    envios pendentes.
+                  </p>
+                  <label className="block">
+                    Assunto do e-mail
+                    <input
+                      className={field}
+                      value={subject}
+                      maxLength={160}
+                      onChange={(e) => {
+                        reset();
+                        setSubject(e.target.value);
+                      }}
+                    />
+                  </label>
+                  <Editor
+                    value={body}
+                    onChange={(v) => {
+                      reset();
+                      write(v);
+                    }}
+                  />
+                </>
+              )}
             </>
-          )}
-          <h3 className="font-semibold">Clientes · {ids.length} selecionados</h3>
+          )}{" "}
+          <h3 className="font-semibold">Destinatários · {ids.length} selecionados</h3>
           <input
             type="search"
             className={field}
@@ -355,7 +369,7 @@ export function MessageCampaign({ clients, models }: { clients: Contact[]; model
                 select(next);
               }}
             >
-              Selecionar válidos do filtro
+              {search.trim() ? "Selecionar todos do filtro" : "Selecionar todos os clientes"}
             </Button>
             <Button
               size="sm"
@@ -487,7 +501,7 @@ export function MessageCampaign({ clients, models }: { clients: Contact[]; model
                         });
                     }}
                   >
-                    Agendar campanha
+                    {preset ? "Programar mensagens" : "Agendar campanha"}
                   </Button>
                 </>
               )}
@@ -506,34 +520,36 @@ export function MessageCampaign({ clients, models }: { clients: Contact[]; model
           </p>
         </div>
       </fieldset>
-      <div className={box}>
-        <h3 className="font-semibold">Campanhas recentes</h3>
-        {list.error?.message}
-        {list.data?.length === 0 && "Nenhuma campanha registrada."}
-        {list.data?.map((x) => (
-          <article className="border-t pt-3" key={x.id}>
-            <strong>{x.title}</strong> · {x.author} ·{" "}
-            {new Date(x.due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-            <p>
-              {x.total} clientes · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
-              {x.errors} a revisar · {x.cancelled} canceladas
-            </p>
-            {x.pending > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={mutate.isPending}
-                onClick={async () => {
-                  if (await decide("Cancelar os envios pendentes?", x.title))
-                    mutate.mutate({ op: "cancel", id: x.id });
-                }}
-              >
-                Cancelar pendentes
-              </Button>
-            )}
-          </article>
-        ))}
-      </div>
+      {!preset && (
+        <div className={box}>
+          <h3 className="font-semibold">Campanhas recentes</h3>
+          {list.error?.message}
+          {list.data?.length === 0 && "Nenhuma campanha registrada."}
+          {list.data?.map((x) => (
+            <article className="border-t pt-3" key={x.id}>
+              <strong>{x.title}</strong> · {x.author} ·{" "}
+              {new Date(x.due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+              <p>
+                {x.total} clientes · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
+                {x.errors} a revisar · {x.cancelled} canceladas
+              </p>
+              {x.pending > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={mutate.isPending}
+                  onClick={async () => {
+                    if (await decide("Cancelar os envios pendentes?", x.title))
+                      mutate.mutate({ op: "cancel", id: x.id });
+                  }}
+                >
+                  Cancelar pendentes
+                </Button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

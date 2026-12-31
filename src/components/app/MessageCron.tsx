@@ -1,3 +1,4 @@
+import { BellRules } from "./BellRules";
 import { MessageCampaign, TestMessage } from "./MessageCampaign";
 import { MessageVariables, PrintPreview } from "./MessageVariables";
 import { variablesFn } from "@/lib/api/variables.functions";
@@ -300,7 +301,7 @@ export function MessageCron() {
           </form>
           <div className={card}>
             <h2 className="font-semibold text-lg">Modelos de mensagem</h2>
-            <p>Ativar libera o uso do modelo. Para programar, selecione um destinatário por vez.</p>
+            <p>Ativar libera o uso do modelo. Em Programar, selecione um ou vários clientes.</p>
             {d.models.map((x) => (
               <div
                 key={x.id}
@@ -431,7 +432,11 @@ export function MessageCron() {
           </form>
         </div>
       )}
-      {(tab === "Programar" || tab === "Alertas") && (
+      {tab === "Alertas" && (
+        <BellRules people={(d.clients ?? []).filter((c) => c.kind === "equipe")} />
+      )}
+      {(tab === "Programar" ||
+        (tab === "Alertas" && d.models.some((x) => x.kind === "equipe" && x.active))) && (
         <div className={card}>
           <h2 className="font-semibold text-lg">
             {tab === "Alertas" ? "Resumo diário de pendências" : "Programar mensagem"}
@@ -487,126 +492,136 @@ export function MessageCron() {
                 ))}
             </select>
           </label>
-          {selected && (tab !== "Alertas" || selected.kind === "equipe") && (
-            <form
-              className="space-y-3"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (
-                  !valid ||
-                  !dest ||
-                  !email ||
-                  !(await decide(
-                    tab === "Alertas" ? "Ativar resumo diário?" : "Agendar nos dois canais?",
-                    c?.name + " · +" + dest + " · " + email,
-                  ))
-                )
-                  return;
-                if (tab === "Alertas")
-                  m.mutate({ op: "alert", recipient: client, model, phone: dest, enabled: true });
-                else
-                  m.mutate({
-                    op: "add",
-                    recipient: client,
-                    model,
-                    revision: selected.revision,
-                    phone: dest,
-                    email,
-                    date: when || null,
-                    body: text,
-                    subject,
-                    consent: true,
-                  });
-              }}
-            >
-              <label className="block">
-                Destinatário
-                <select
-                  required
-                  className={field}
-                  value={client}
-                  onChange={(e) => {
-                    setClient(e.target.value);
-                    setPhone("");
-                  }}
-                >
-                  <option value="">Escolha o cadastro</option>
-                  {people.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name} · {x.email || "Sem e-mail"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {c?.kind === "equipe" && (
-                <label>
-                  WhatsApp com 55 e DDD
-                  <input
-                    className={field}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                  />
-                </label>
-              )}
-              {tab === "Programar" && (
-                <label className="block">
-                  Data e hora de Brasília · vazio para o próximo horário permitido
-                  <input
-                    className={field}
-                    type="datetime-local"
-                    value={when}
-                    onChange={(e) => setWhen(e.target.value)}
-                  />
-                </label>
-              )}
-              {c && (
-                <>
-                  <p>
-                    +{dest} · {email}
-                  </p>
-                  <p>
-                    Dados de hoje. Veículos contam placas distintas em chips ativos. Agendamentos
-                    individuais preservam a prévia.
-                  </p>
-                  <div className="bg-muted rounded-lg p-4 whitespace-pre-wrap break-words">
-                    <strong>{subject}</strong>
-                    <p>{text}</p>
-                  </div>
-                  {text.length > 2000 && (
-                    <div>
-                      <p>
-                        Mensagem com {text.length} caracteres. O limite é 2.000. Reduza a lista ou
-                        salve o relatório para compartilhar manualmente.
-                      </p>
-                      <PrintPreview value={subject + "\n\n" + text} />
-                    </div>
-                  )}
-                  {values.isFetching ? (
-                    <p>Carregando dados do cadastro…</p>
-                  ) : values.error ? (
-                    <p role="alert">Não foi possível conferir os dados.</p>
-                  ) : (
-                    !valid && (
-                      <p className="text-destructive">
-                        Confira telefone, e-mail e variáveis antes de agendar.
-                      </p>
-                    )
-                  )}
-                  <label className="block">
-                    <input
-                      key={client + model + tab + when + dest + email + text}
-                      required
-                      type="checkbox"
-                    />{" "}
-                    Confirmei os contatos e a autorização para os dois canais.
-                  </label>
-                  <Button disabled={!valid || m.isPending}>
-                    {tab === "Alertas" ? "Ativar resumo diário" : "Revisar e agendar"}
-                  </Button>
-                </>
-              )}
-            </form>
+          {tab === "Programar" && selected?.kind === "cliente" && (
+            <MessageCampaign
+              key={selected.id + selected.revision}
+              clients={d.clients ?? []}
+              models={d.models}
+              preset={selected}
+            />
           )}
+          {selected &&
+            selected.kind !== "cliente" &&
+            (tab !== "Alertas" || selected.kind === "equipe") && (
+              <form
+                className="space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (
+                    !valid ||
+                    !dest ||
+                    !email ||
+                    !(await decide(
+                      tab === "Alertas" ? "Ativar resumo diário?" : "Agendar nos dois canais?",
+                      c?.name + " · +" + dest + " · " + email,
+                    ))
+                  )
+                    return;
+                  if (tab === "Alertas")
+                    m.mutate({ op: "alert", recipient: client, model, phone: dest, enabled: true });
+                  else
+                    m.mutate({
+                      op: "add",
+                      recipient: client,
+                      model,
+                      revision: selected.revision,
+                      phone: dest,
+                      email,
+                      date: when || null,
+                      body: text,
+                      subject,
+                      consent: true,
+                    });
+                }}
+              >
+                <label className="block">
+                  Destinatário
+                  <select
+                    required
+                    className={field}
+                    value={client}
+                    onChange={(e) => {
+                      setClient(e.target.value);
+                      setPhone("");
+                    }}
+                  >
+                    <option value="">Escolha o cadastro</option>
+                    {people.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name} · {x.email || "Sem e-mail"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {c?.kind === "equipe" && (
+                  <label>
+                    WhatsApp com 55 e DDD
+                    <input
+                      className={field}
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </label>
+                )}
+                {tab === "Programar" && (
+                  <label className="block">
+                    Data e hora de Brasília · vazio para o próximo horário permitido
+                    <input
+                      className={field}
+                      type="datetime-local"
+                      value={when}
+                      onChange={(e) => setWhen(e.target.value)}
+                    />
+                  </label>
+                )}
+                {c && (
+                  <>
+                    <p>
+                      +{dest} · {email}
+                    </p>
+                    <p>
+                      Dados de hoje. Veículos contam placas distintas em chips ativos. Agendamentos
+                      individuais preservam a prévia.
+                    </p>
+                    <div className="bg-muted rounded-lg p-4 whitespace-pre-wrap break-words">
+                      <strong>{subject}</strong>
+                      <p>{text}</p>
+                    </div>
+                    {text.length > 2000 && (
+                      <div>
+                        <p>
+                          Mensagem com {text.length} caracteres. O limite é 2.000. Reduza a lista ou
+                          salve o relatório para compartilhar manualmente.
+                        </p>
+                        <PrintPreview value={subject + "\n\n" + text} />
+                      </div>
+                    )}
+                    {values.isFetching ? (
+                      <p>Carregando dados do cadastro…</p>
+                    ) : values.error ? (
+                      <p role="alert">Não foi possível conferir os dados.</p>
+                    ) : (
+                      !valid && (
+                        <p className="text-destructive">
+                          Confira telefone, e-mail e variáveis antes de agendar.
+                        </p>
+                      )
+                    )}
+                    <label className="block">
+                      <input
+                        key={client + model + tab + when + dest + email + text}
+                        required
+                        type="checkbox"
+                      />{" "}
+                      Confirmei os contatos e a autorização para os dois canais.
+                    </label>
+                    <Button disabled={!valid || m.isPending}>
+                      {tab === "Alertas" ? "Ativar resumo diário" : "Revisar e agendar"}
+                    </Button>
+                  </>
+                )}
+              </form>
+            )}
         </div>
       )}
       <p role="status" className="sticky bottom-2 bg-card text-primary">
