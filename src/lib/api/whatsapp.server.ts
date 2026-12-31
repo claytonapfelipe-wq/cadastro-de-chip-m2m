@@ -46,7 +46,8 @@ export async function whatsappConnection(
     );
     if (response.error && outcome)
       throw Error("Falha ao registrar o retorno. Confira a Wappfly antes de repetir.");
-    return typeof response.data === "string" ? response.data : null;
+    const value: unknown = response.data;
+    return typeof value === "string" ? value : null;
   }
   const status = {
     lastTest: fly && operation === "status" ? await testResult() : null,
