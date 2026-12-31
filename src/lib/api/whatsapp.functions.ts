@@ -12,7 +12,7 @@ export const whatsappFn = createServerFn({ method: "POST" })
       z
         .object({
           operation: z.enum(["connect", "status", "verify", "test"]),
-          provider: z.enum(["zernio", "evolution"]).optional(),
+          provider: z.enum(["zernio", "evolution", "wappfly"]).optional(),
           expected: z
             .string()
             .regex(/^\d{4}$/)

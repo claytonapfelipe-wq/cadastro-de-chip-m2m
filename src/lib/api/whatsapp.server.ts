@@ -1,3 +1,4 @@
+import { verifyWappfly } from "./wappfly.server";
 import { evolution } from "./evolution.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -29,9 +30,13 @@ export async function whatsappConnection(
   const validTo = to && to !== phone && /^[1-9]\d{9,14}$/.test(to);
   const active = secrets["CARBLOCK_WA_PROVIDER"]?.trim() || "zernio";
   const evo = active === "evolution";
-  if (!evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
+  const fly = active === "wappfly";
+  const flyToken = secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim();
+  if (!fly && !evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
   const status = {
     evo,
+    fly,
+    provider: active,
     qr: "",
     hasUrl: !!secrets["CARBLOCK_EVO_URL"],
     open,
@@ -39,7 +44,7 @@ export async function whatsappConnection(
     hasProfile: evo
       ? !!secrets["CARBLOCK_EVO_INSTANCE"]
       : !!profile && /^[a-f0-9]{24}$/i.test(profile),
-    hasToken: evo ? !!secrets["CARBLOCK_EVO_KEY"] : !!token,
+    hasToken: fly ? !!flyToken : evo ? !!secrets["CARBLOCK_EVO_KEY"] : !!token,
     hasPhone: !!validPhone,
     recipient: validTo ? to.slice(-4) : null,
   };
@@ -54,6 +59,18 @@ export async function whatsappConnection(
     return result.data === true;
   };
   if (provider !== active) throw Error("Provedor alterado. Atualize a página.");
+  if (fly) {
+    if (operation !== "verify") throw Error("Wappfly disponível somente para verificação.");
+    if (!validPhone || !flyToken) throw Error("Confira o número e o token Wappfly no Vault.");
+    try {
+      await verifyWappfly(flyToken, phone);
+    } catch (e) {
+      await log("verification_failed", phone);
+      throw e;
+    }
+    await log("verified", phone);
+    return { ...status, number: "+" + phone, accepted: false };
+  }
   if (evo) {
     if (!validPhone) throw Error("Confira o número financeiro.");
     if (operation === "test" && (!validTo || !open || expected !== to.slice(-4)))

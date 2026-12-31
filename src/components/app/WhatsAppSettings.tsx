@@ -15,7 +15,7 @@ export function WhatsAppSettings() {
   });
   const check = useMutation({
     mutationFn: (data: { operation: "connect" | "verify" | "test"; expected?: string }) =>
-      call({ data: { ...data, provider: status.data?.evo ? "evolution" : "zernio" } }),
+      call({ data: { ...data, provider: status.data?.provider ?? "zernio" } }),
     gcTime: 0,
     retry: false,
   });
@@ -29,11 +29,11 @@ export function WhatsAppSettings() {
     return undefined;
   }, [data, reset]);
   if (!s) return <p role="status">{status.error?.message ?? "Consultando configuração…"}</p>;
-  const vendor = s.evo ? "Evolution API" : "Zernio";
-  const ready = (!s.evo || s.hasUrl) && s.hasPhone && s.hasToken && s.hasProfile;
+  const vendor = s.fly ? "Wappfly" : s.evo ? "Evolution API" : "Zernio";
+  const ready = (!s.evo || s.hasUrl) && s.hasPhone && s.hasToken && (s.fly || s.hasProfile);
   const verified =
     ready &&
-    check.data?.evo === s.evo &&
+    check.data?.provider === s.provider &&
     check.data?.number &&
     check.data.recipient === s.recipient;
   return (
@@ -41,9 +41,11 @@ export function WhatsAppSettings() {
       <div>
         <h2 className="font-semibold text-lg">WhatsApp do financeiro</h2>
         <p className="text-muted-foreground">
-          {s.evo
-            ? "Evolution API · Conexão não oficial por QR Code"
-            : "Zernio · API oficial da Meta"}{" "}
+          {s.fly
+            ? "Wappfly · Pareamento externo"
+            : s.evo
+              ? "Evolution API · Conexão não oficial por QR Code"
+              : "Zernio · API oficial da Meta"}{" "}
           · Somente testes internos
         </p>
       </div>
@@ -66,12 +68,12 @@ export function WhatsAppSettings() {
                 ["CARBLOCK_EVO_INSTANCE", "Instância dedicada", s.hasProfile],
               ]
             : []),
-          ...(s.evo
+          ...(s.evo || s.fly
             ? []
             : [["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile]]),
           ["CARBLOCK_WA_NUMBER", "WhatsApp Business com DDI e DDD, somente dígitos", s.hasPhone],
           [
-            s.evo ? "CARBLOCK_EVO_KEY" : "CARBLOCK_ZERNIO_KEY",
+            s.fly ? "CARBLOCK_WAPPFLY_TOKEN" : s.evo ? "CARBLOCK_EVO_KEY" : "CARBLOCK_ZERNIO_KEY",
             "Chave de API da " + vendor,
             s.hasToken,
           ],
@@ -100,12 +102,20 @@ export function WhatsAppSettings() {
         >
           Atualizar
         </Button>
-        <Button
-          disabled={!ready || check.isPending}
-          onClick={() => check.mutate({ operation: "connect" })}
-        >
-          {s.evo ? "Gerar QR Code" : "Conectar WhatsApp Business"}
-        </Button>
+        {s.fly ? (
+          <Button asChild>
+            <a href="https://wappfly.com/" target="_blank" rel="noopener noreferrer">
+              Abrir Wappfly
+            </a>
+          </Button>
+        ) : (
+          <Button
+            disabled={!ready || check.isPending}
+            onClick={() => check.mutate({ operation: "connect" })}
+          >
+            {s.evo ? "Gerar QR Code" : "Conectar WhatsApp Business"}
+          </Button>
+        )}
         <Button
           disabled={!ready || check.isPending}
           onClick={() => check.mutate({ operation: "verify" })}
@@ -122,7 +132,7 @@ export function WhatsAppSettings() {
           </p>
         </div>
       )}
-      {!s.evo && check.data?.authUrl && (
+      {!s.fly && !s.evo && check.data?.authUrl && (
         <div className="space-y-2 rounded-lg border p-3">
           <p>
             Selecione a opção de manter o WhatsApp Business no celular. Se for solicitada a exclusão
@@ -139,37 +149,50 @@ export function WhatsAppSettings() {
           <p>Depois volte e clique em Verificar conexão.</p>
         </div>
       )}
-      <div className="border-t pt-4 space-y-2">
-        <h3 className="font-semibold">
-          Mensagem de teste {s.recipient && "· final " + s.recipient}
-        </h3>
-        <p>
-          {s.evo
-            ? "Mensagem de teste da CarBlock."
-            : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
-          Nenhum envio automático para clientes.
-        </p>
-        <p className="text-muted-foreground">
-          {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
-          Brasília. Intervalo mínimo de 5 minutos.
-        </p>
-        <Button
-          variant="outline"
-          disabled={!verified || !s.open || !s.recipient || check.isPending}
-          onClick={async () => {
-            if (
-              s.recipient &&
-              (await decide(
-                "Enviar um teste para o final " + s.recipient + "?",
-                "Confirme que é um celular interno autorizado. Pode haver tarifas do provedor.",
-              ))
-            )
-              check.mutate({ operation: "test", expected: s.recipient });
-          }}
-        >
-          Enviar teste interno
-        </Button>
-      </div>
+      {s.fly ? (
+        <div className="border-t pt-4 space-y-2">
+          <h3 className="font-semibold">Plano gratuito · 50 solicitações a cada 30 dias</h3>
+          <p>
+            No painel da Wappfly, selecione Show QR e leia o código em Aparelhos conectados no
+            WhatsApp Business. Salve o token no Vault e clique em Atualizar e Verificar conexão.
+          </p>
+          <p>
+            Mensagens recebidas e enviadas consomem a cota. Envio pelo Chip M2M ainda indisponível.
+          </p>
+        </div>
+      ) : (
+        <div className="border-t pt-4 space-y-2">
+          <h3 className="font-semibold">
+            Mensagem de teste {s.recipient && "· final " + s.recipient}
+          </h3>
+          <p>
+            {s.evo
+              ? "Mensagem de teste da CarBlock."
+              : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
+            Nenhum envio automático para clientes.
+          </p>
+          <p className="text-muted-foreground">
+            {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
+            Brasília. Intervalo mínimo de 5 minutos.
+          </p>
+          <Button
+            variant="outline"
+            disabled={!verified || !s.open || !s.recipient || check.isPending}
+            onClick={async () => {
+              if (
+                s.recipient &&
+                (await decide(
+                  "Enviar um teste para o final " + s.recipient + "?",
+                  "Confirme que é um celular interno autorizado. Pode haver tarifas do provedor.",
+                ))
+              )
+                check.mutate({ operation: "test", expected: s.recipient });
+            }}
+          >
+            Enviar teste interno
+          </Button>
+        </div>
+      )}
       {check.isPending && <p role="status">Consultando {vendor}…</p>}
       {check.error && (
         <p role="alert" className="text-destructive">
