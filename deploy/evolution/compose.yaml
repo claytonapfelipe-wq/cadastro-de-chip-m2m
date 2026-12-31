@@ -1,0 +1,41 @@
+name: carblock-evolution
+services:
+  api:
+    image: evoapicloud/evolution-api:v2.4.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:18080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+    volumes: ["sessions:/evolution/instances"]
+    environment:
+      SERVER_URL: ${SERVER_URL:?}
+      AUTHENTICATION_API_KEY: ${API_SECRET:?}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://postgres:${DB_SECRET:?}@db:5432/evolution?schema=public
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379/6
+      TELEMETRY_ENABLED: "false"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_SECRET:?}
+      POSTGRES_DB: evolution
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+volumes:
+  sessions:
+  database:

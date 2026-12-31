@@ -4,10 +4,15 @@ import { requireSupabaseAuth } from "./pin-middleware";
 export const whatsappFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: { operation: "connect" | "status" | "verify" | "test"; expected?: string }) =>
+    (input: {
+      operation: "connect" | "status" | "verify" | "test";
+      expected?: string;
+      provider?: string;
+    }) =>
       z
         .object({
           operation: z.enum(["connect", "status", "verify", "test"]),
+          provider: z.enum(["zernio", "evolution"]).optional(),
           expected: z
             .string()
             .regex(/^\d{4}$/)
@@ -24,5 +29,6 @@ export const whatsappFn = createServerFn({ method: "POST" })
       context.userId,
       data.operation,
       data.expected,
+      data.provider,
     );
   });

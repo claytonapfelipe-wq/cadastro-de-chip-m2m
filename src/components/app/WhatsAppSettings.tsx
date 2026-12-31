@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { whatsappFn } from "@/lib/api/whatsapp.functions";
@@ -14,19 +15,36 @@ export function WhatsAppSettings() {
   });
   const check = useMutation({
     mutationFn: (data: { operation: "connect" | "verify" | "test"; expected?: string }) =>
-      call({ data }),
+      call({ data: { ...data, provider: status.data?.evo ? "evolution" : "zernio" } }),
+    gcTime: 0,
     retry: false,
   });
   const s = status.data;
+  const { reset, data } = check;
+  useEffect(() => {
+    if (data?.qr) {
+      const t = setTimeout(reset, 30000);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [data, reset]);
   if (!s) return <p role="status">{status.error?.message ?? "Consultando configuração…"}</p>;
-  const ready = s.hasPhone && s.hasToken && s.hasProfile;
-  const verified = ready && check.data?.number && check.data.recipient === s.recipient;
+  const vendor = s.evo ? "Evolution API" : "Zernio";
+  const ready = (!s.evo || s.hasUrl) && s.hasPhone && s.hasToken && s.hasProfile;
+  const verified =
+    ready &&
+    check.data?.evo === s.evo &&
+    check.data?.number &&
+    check.data.recipient === s.recipient;
   return (
     <section className="max-w-2xl rounded-2xl border bg-card p-5 space-y-4 text-sm">
       <div>
         <h2 className="font-semibold text-lg">WhatsApp do financeiro</h2>
         <p className="text-muted-foreground">
-          Zernio · API oficial da Meta · Somente testes internos
+          {s.evo
+            ? "Evolution API · Conexão não oficial por QR Code"
+            : "Zernio · API oficial da Meta"}{" "}
+          · Somente testes internos
         </p>
       </div>
       <p role="status" className="rounded-lg bg-muted p-3 font-medium">
@@ -42,9 +60,21 @@ export function WhatsAppSettings() {
       </p>
       <ul className="divide-y">
         {[
-          ["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile],
+          ...(s.evo
+            ? [
+                ["CARBLOCK_EVO_URL", "Servidor HTTPS", s.hasUrl],
+                ["CARBLOCK_EVO_INSTANCE", "Instância dedicada", s.hasProfile],
+              ]
+            : []),
+          ...(s.evo
+            ? []
+            : [["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile]]),
           ["CARBLOCK_WA_NUMBER", "WhatsApp Business com DDI e DDD, somente dígitos", s.hasPhone],
-          ["CARBLOCK_ZERNIO_KEY", "Chave de API da Zernio", s.hasToken],
+          [
+            s.evo ? "CARBLOCK_EVO_KEY" : "CARBLOCK_ZERNIO_KEY",
+            "Chave de API da " + vendor,
+            s.hasToken,
+          ],
           [
             "CARBLOCK_WA_TEST_NUMBER",
             "Celular interno com DDI e DDD, somente dígitos",
@@ -74,7 +104,7 @@ export function WhatsAppSettings() {
           disabled={!ready || check.isPending}
           onClick={() => check.mutate({ operation: "connect" })}
         >
-          Conectar WhatsApp Business
+          {s.evo ? "Gerar QR Code" : "Conectar WhatsApp Business"}
         </Button>
         <Button
           disabled={!ready || check.isPending}
@@ -83,7 +113,16 @@ export function WhatsAppSettings() {
           Verificar conexão
         </Button>
       </div>
-      {check.data?.authUrl && (
+      {s.evo && check.data?.qr && (
+        <div>
+          <img width="280" src={check.data.qr} alt="QR Code temporário de conexão" />
+          <p>
+            No WhatsApp Business, abra Aparelhos conectados, toque em Conectar um aparelho e leia o
+            código. Depois clique em Verificar conexão. Não compartilhe o código.
+          </p>
+        </div>
+      )}
+      {!s.evo && check.data?.authUrl && (
         <div className="space-y-2 rounded-lg border p-3">
           <p>
             Selecione a opção de manter o WhatsApp Business no celular. Se for solicitada a exclusão
@@ -105,8 +144,10 @@ export function WhatsAppSettings() {
           Mensagem de teste {s.recipient && "· final " + s.recipient}
         </h3>
         <p>
-          Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta. Nenhum envio
-          automático para clientes.
+          {s.evo
+            ? "Mensagem de teste da CarBlock."
+            : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
+          Nenhum envio automático para clientes.
         </p>
         <p className="text-muted-foreground">
           {s.open ? "Horário permitido" : "Fora do horário"} · Dias úteis, das 9h às 18h de
@@ -120,7 +161,7 @@ export function WhatsAppSettings() {
               s.recipient &&
               (await decide(
                 "Enviar um teste para o final " + s.recipient + "?",
-                "Confirme que é um celular interno autorizado. Pode haver tarifas da Zernio e da Meta.",
+                "Confirme que é um celular interno autorizado. Pode haver tarifas do provedor.",
               ))
             )
               check.mutate({ operation: "test", expected: s.recipient });
@@ -129,14 +170,14 @@ export function WhatsAppSettings() {
           Enviar teste interno
         </Button>
       </div>
-      {check.isPending && <p role="status">Consultando a Zernio…</p>}
+      {check.isPending && <p role="status">Consultando {vendor}…</p>}
       {check.error && (
         <p role="alert" className="text-destructive">
           {check.error.message}
         </p>
       )}
       {check.data?.accepted && (
-        <p role="status">Teste aceito pela Zernio. Confira a entrega no celular.</p>
+        <p role="status">Teste aceito pela {vendor}. Confira a entrega no celular.</p>
       )}
     </section>
   );

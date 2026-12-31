@@ -1,3 +1,4 @@
+import { evolution } from "./evolution.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireActiveAdmin } from "./core.server";
@@ -12,6 +13,7 @@ export async function whatsappConnection(
   actor: string,
   operation: "connect" | "status" | "verify" | "test",
   expected?: string,
+  provider = "zernio",
 ) {
   await requireActiveAdmin(caller, actor);
   const config = await admin.rpc("carblock_wa_config" as never, { actor } as never);
@@ -25,17 +27,23 @@ export async function whatsappConnection(
   const to = secrets["CARBLOCK_WA_TEST_NUMBER"]?.trim();
   const validPhone = phone && /^[1-9]\d{9,14}$/.test(phone);
   const validTo = to && to !== phone && /^[1-9]\d{9,14}$/.test(to);
+  const active = secrets["CARBLOCK_WA_PROVIDER"]?.trim() || "zernio";
+  const evo = active === "evolution";
+  if (!evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
   const status = {
+    evo,
+    qr: "",
+    hasUrl: !!secrets["CARBLOCK_EVO_URL"],
     open,
     authUrl: "",
-    hasProfile: !!profile && /^[a-f0-9]{24}$/i.test(profile),
-    hasToken: !!token,
+    hasProfile: evo
+      ? !!secrets["CARBLOCK_EVO_INSTANCE"]
+      : !!profile && /^[a-f0-9]{24}$/i.test(profile),
+    hasToken: evo ? !!secrets["CARBLOCK_EVO_KEY"] : !!token,
     hasPhone: !!validPhone,
     recipient: validTo ? to.slice(-4) : null,
   };
   if (operation === "status") return { ...status, number: "", accepted: false };
-  if (!validPhone || !token || !profile || !status.hasProfile)
-    throw Error("Complete a configuração no Supabase Vault.");
   const log = async (event_name: string, destination: string) => {
     const result = await admin.rpc(
       "carblock_wa_log" as never,
@@ -45,6 +53,15 @@ export async function whatsappConnection(
       throw Error("Falha de auditoria. Confira o histórico antes de repetir a operação.");
     return result.data === true;
   };
+  if (provider !== active) throw Error("Provedor alterado. Atualize a página.");
+  if (evo) {
+    if (!validPhone) throw Error("Confira o número financeiro.");
+    if (operation === "test" && (!validTo || !open || expected !== to.slice(-4)))
+      throw Error("Verifique o horário e o destinatário de teste.");
+    return { ...status, ...(await evolution(secrets, operation, phone, to, log)) };
+  }
+  if (!validPhone || !token || !profile || !status.hasProfile)
+    throw Error("Complete a configuração no Supabase Vault.");
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
 
   async function read(path: string) {
