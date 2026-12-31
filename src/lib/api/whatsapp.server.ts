@@ -6,7 +6,11 @@ import { requireActiveAdmin } from "./core.server";
 import { z } from "zod";
 
 type DB = SupabaseClient<Database>;
-const credentials = z.object({ open: z.boolean(), credentials: z.record(z.string(), z.string()) });
+const credentials = z.object({
+  personal: z.boolean().optional(),
+  open: z.boolean(),
+  credentials: z.record(z.string(), z.string()),
+});
 const endpoint = "https://zernio.com/api/v1/";
 export async function whatsappConnection(
   caller: DB,
@@ -38,6 +42,7 @@ export async function whatsappConnection(
   const status = {
     evo,
     fly,
+    personal: fly && parsed.data.personal === true,
     provider: active,
     queued: false,
     usage: null as Awaited<ReturnType<typeof verifyWappfly>> | null,
@@ -79,7 +84,7 @@ export async function whatsappConnection(
     }
     if (!usage.left) throw Error("Cota da Wappfly esgotada.");
     if (!validTo || !(await log("test_start", to)))
-      throw Error("Confira o horário e aguarde cinco minutos entre testes.");
+      throw Error("Aguarde cinco minutos entre testes e confira a autorização do destino.");
     const result = await sendWappflyTest(flyToken, to);
     const accepted = result === "sent" || result === "queued";
     await log(
