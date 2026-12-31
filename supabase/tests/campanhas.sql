@@ -38,13 +38,13 @@ begin
  assert (public.msg_campaign(u,'{"op":"list"}')#>>'{0,pending}')::int=n;
  assert (select count(*) from cb_msg.queue where campaign=cid and state='pending' and email is not null)=n;
  assert (public.msg_campaign(u,jsonb_build_object('op','cancel','id',cid))->>'count')::int=n;
- j:='{"op":"sample","body":"😊 teste","phone":"5541999999999","consent":true}';
+ j:='{"request":"8c83cfa4-b039-416f-becb-cd9b1e7f2b12","op":"sample","body":"😊 teste","phone":"5541999999999","consent":true}';
  begin
  perform public.msg_campaign(u,j||'{"phone":"123"}');
  raise exception 'phone';exception when invalid_parameter_value then null;end;
  assert public.msg_campaign(u,j)->>'state'='accepted';
  assert (select last_sample>=now() from cb_msg.settings where singleton);
- assert public.msg_campaign(u,j)->>'state'='wait';
+ assert public.msg_campaign(u,j)->>'state'='duplicate';
 end $$;
 select 'ok';
 rollback;

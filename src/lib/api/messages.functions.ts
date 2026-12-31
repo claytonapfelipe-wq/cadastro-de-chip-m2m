@@ -73,6 +73,17 @@ const output = z.object({
     gap: z.number(),
   }),
   last: z.string().nullable(),
+  recent: z
+    .array(
+      z.object({
+        id: z.string(),
+        client: z.string(),
+        state: z.string(),
+        detail: z.string().nullable(),
+        attempted: z.string(),
+      }),
+    )
+    .optional(),
   counts: z.record(z.string(), z.number()).nullable(),
   clients: z.array(client).nullable(),
   rows: z

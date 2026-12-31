@@ -1,3 +1,4 @@
+import { messagingPhone } from "@/lib/messaging-phone";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -38,6 +39,27 @@ function Editor({ value, onChange }: { value: string; onChange: (s: string) => v
     </div>
   );
 }
+import { toast } from "sonner";
+import { z } from "zod";
+function statusText(r: { state: string; mail: string | null; http: number | null }) {
+  const whatsapp: Record<string, string> = {
+    accepted: "aceito pela W-API. Entrega ainda não confirmada.",
+    offline: "não enviado. Confira a conexão.",
+    refused: "recusado pela W-API.",
+    invalid: "não enviado. Confira se o destino difere do remetente.",
+    mismatch: "não enviado. Número financeiro divergente.",
+    unknown: "resultado incerto. Confira antes de repetir.",
+    duplicate: "pedido já processado. Nenhum novo envio.",
+    wait: "não enviado. Aguarde o intervalo.",
+  };
+  return (
+    "WhatsApp · " +
+    (whatsapp[r.state] ?? "Falha de envio.") +
+    (r.http ? " HTTP " + r.http : "") +
+    "\nE-mail · " +
+    (r.mail ?? (r.state === "duplicate" || r.state === "wait" ? "não reenviado" : "não solicitado"))
+  );
+}
 function Sample({ body }: { body: string }) {
   const [email, setEmail] = useState("");
   const [phone, set] = useState(""),
@@ -45,6 +67,13 @@ function Sample({ body }: { body: string }) {
   const call = useServerFn(campaignFn);
   const cache = useQueryClient();
   const test = useMutation({
+    onSuccess: (r) => {
+      const message = statusText(r);
+      if (r.state === "accepted" && (!r.mail || r.mail === "aceito")) toast.success(message);
+      else toast.warning(message, { duration: 9000 });
+    },
+    onError: () =>
+      toast.error("Não foi possível confirmar o teste. Confira o histórico antes de repetir."),
     onSettled: () => {
       void cache.invalidateQueries({ queryKey: ["msg-samples"] });
     },
@@ -52,6 +81,7 @@ function Sample({ body }: { body: string }) {
       call({
         data: {
           op: "sample",
+          request: crypto.randomUUID(),
           phone: dest,
           body,
           consent: true,
@@ -60,14 +90,24 @@ function Sample({ body }: { body: string }) {
       }),
     retry: false,
   });
-  const digits = phone.replace(/\D/g, ""),
-    dest = [10, 11].includes(digits.length) ? "55" + digits : digits;
-  const state = test.data?.state;
+  const dest = messagingPhone(phone);
+  const issue = !dest
+    ? "Informe um WhatsApp brasileiro válido com DDD."
+    : email.trim() && !z.string().email().max(254).safeParse(email.trim()).success
+      ? "Corrija o e-mail ou deixe o campo vazio."
+      : !body.trim()
+        ? "Digite a mensagem."
+        : /[{}]/.test(body) || body.includes("[faltando ")
+          ? "Preencha as variáveis antes de enviar."
+          : body.length > 2000
+            ? "Limite de 2.000 caracteres."
+            : "";
   return (
     <div className="border-t pt-3 space-y-2">
       <h3 className="font-semibold">Teste pelo WhatsApp e e-mail opcional</h3>
       <p>
-        Disponível 24 horas, mesmo com a fila pausada. Aguarde pelo menos 5 minutos entre testes.
+        Disponível 24 horas, mesmo com a fila pausada. O intervalo das campanhas não se aplica aos
+        testes.
       </p>
       <label className="block">
         Celular de teste com DDD
@@ -76,9 +116,12 @@ function Sample({ body }: { body: string }) {
           className={field}
           type="tel"
           value={phone}
+          onBlur={() => {
+            if (dest) set(dest);
+          }}
           placeholder="(41) 99999-9999"
           onChange={(e) => {
-            set(e.target.value);
+            set(e.target.value.replace(/[\s().-]/g, "").replace(/^\+/, ""));
             allow(false);
             test.reset();
           }}
@@ -103,16 +146,18 @@ function Sample({ body }: { body: string }) {
         <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} /> Tenho
         autorização para enviar o teste aos destinos informados.
       </label>
+      {dest && (
+        <p>
+          Destino do WhatsApp · <strong>{dest}</strong>
+        </p>
+      )}
+      {issue && (
+        <p role="alert" className="text-destructive">
+          Não enviado · {issue}
+        </p>
+      )}
       <Button
-        disabled={
-          test.isPending ||
-          !consent ||
-          !/^55[1-9]\d{9,10}$/.test(dest) ||
-          !body.trim() ||
-          /[{}]/.test(body) ||
-          body.includes("[faltando ") ||
-          body.length > 2000
-        }
+        disabled={test.isPending || !consent || !!issue}
         onClick={async () => {
           if (
             await decide(
@@ -130,21 +175,17 @@ function Sample({ body }: { body: string }) {
       >
         {test.isPending ? "Enviando…" : "Enviar mensagem de teste"}
       </Button>
-      {test.data?.mail && (
-        <p role="status">E-mail · {test.data.mail}. Confira a caixa de entrada e o spam.</p>
+      {test.isPending && <p role="status">Aguardando resposta dos serviços…</p>}
+      {test.error && (
+        <p role="alert" className="text-destructive">
+          Sem confirmação. Confira os últimos testes antes de repetir. {test.error.message}
+        </p>
       )}
-      <p role="status">
-        {test.error?.message ||
-          (state === "accepted"
-            ? "Teste aceito pela W-API. Confirme o recebimento no celular."
-            : state === "wait"
-              ? "Aguarde o intervalo após o último envio."
-              : state === "unknown"
-                ? "Resultado incerto. Confira o celular antes de repetir."
-                : state
-                  ? "Teste não aceito. Verifique a conexão da W-API e o número."
-                  : "")}
-      </p>
+      {test.data && (
+        <p role="status" className="whitespace-pre-line rounded-lg p-3 bg-muted">
+          {statusText(test.data)}
+        </p>
+      )}
     </div>
   );
 }
@@ -262,8 +303,7 @@ export function MessageCampaign({
     view(0);
   }
   const eligible = (c: Contact) =>
-    /^55[1-9]\d{9,10}$/.test(c.phone ?? "") &&
-    /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
+    !!messagingPhone(c.phone ?? "") && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
   const results = clients.filter(
     (c) =>
       c.kind === "cliente" &&

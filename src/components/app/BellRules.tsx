@@ -1,3 +1,4 @@
+import { messagingPhone } from "@/lib/messaging-phone";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -43,7 +44,7 @@ export function BellRules({
     consent(false);
     save.reset();
   }
-  const phone = [10, 11].includes(rule.phone.length) ? "55" + rule.phone : rule.phone;
+  const phone = messagingPhone(rule.phone);
   return (
     <div className="border rounded-2xl bg-card p-5 space-y-4">
       <h2 className="text-lg font-semibold">Alertas do sino</h2>
@@ -81,6 +82,9 @@ export function BellRules({
               type="tel"
               className={field}
               value={rule.phone}
+              onBlur={() => {
+                if (phone) set({ ...rule, phone });
+              }}
               onChange={(e) => {
                 set({ ...rule, phone: e.target.value.replace(/\D/g, "") });
                 consent(false);

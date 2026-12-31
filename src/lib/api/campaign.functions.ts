@@ -1,3 +1,4 @@
+import { messagingPhone } from "@/lib/messaging-phone";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "./pin-middleware";
@@ -15,8 +16,12 @@ const input = z.discriminatedUnion("op", [
   z.object({ op: z.literal("cancel"), id }),
   z.object({
     op: z.literal("sample"),
+    request: id,
     email: z.string().email().max(254).optional(),
-    phone: z.string().regex(/^55[1-9]\d{9,10}$/),
+    phone: z
+      .string()
+      .transform(messagingPhone)
+      .pipe(z.string().regex(/^55[1-9]\d{9,10}$/)),
     body,
     consent: z.literal(true),
   }),
@@ -80,6 +85,10 @@ export const campaignFn = createServerFn({ method: "POST" })
           ? z.object({ rows: z.array(row), snapshot: z.string() }).parse(r.data)
           : null,
       state: data.op === "sample" ? z.object({ state: z.string() }).parse(r.data).state : "",
+      http:
+        data.op === "sample"
+          ? (z.object({ http: z.number().nullish() }).parse(r.data).http ?? null)
+          : null,
       mail:
         data.op === "sample"
           ? (z.object({ mail: z.string().nullish() }).parse(r.data).mail ?? null)

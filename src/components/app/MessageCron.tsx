@@ -1,8 +1,10 @@
+import { messagingPhone } from "@/lib/messaging-phone";
 import { BellRules } from "./BellRules";
 import { MessageCampaign, TestMessage } from "./MessageCampaign";
 import { MessageVariables, PrintPreview } from "./MessageVariables";
 import { variablesFn } from "@/lib/api/variables.functions";
-import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { messagesFn } from "@/lib/api/messages.functions";
@@ -77,6 +79,19 @@ export function MessageCron() {
     },
   });
   const d = q.data;
+  const lastSeen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!d?.recent) return;
+    const previous = lastSeen.current;
+    lastSeen.current = new Set(d.recent.map((x) => x.id));
+    if (!previous) return;
+    for (const x of d.recent) {
+      if (previous.has(x.id)) continue;
+      const message = x.client + " · " + (x.detail || labels[x.state]);
+      if (x.state === "sent") toast.success(message);
+      else toast.warning(message, { duration: 10000 });
+    }
+  }, [d?.recent]);
   const variables = useServerFn(variablesFn);
   const catalog = useQuery({
     queryKey: ["msg-vars"],
@@ -109,7 +124,7 @@ export function MessageCron() {
     selected = d.models.find((x) => x.id === model && x.active),
     people = (d.clients ?? []).filter((x) => x.kind === selected?.kind),
     c = people.find((x) => x.id === client),
-    dest = c?.kind === "equipe" ? phone : c?.phone,
+    dest = c?.kind === "equipe" ? messagingPhone(phone) : c?.phone,
     email = c?.email;
   const render = (v = "") =>
     v.replace(
@@ -555,10 +570,13 @@ export function MessageCron() {
                 </label>
                 {c?.kind === "equipe" && (
                   <label>
-                    WhatsApp com 55 e DDD
+                    WhatsApp com DDD
                     <input
                       className={field}
                       value={phone}
+                      onBlur={() => {
+                        if (dest) setPhone(dest);
+                      }}
                       onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
                     />
                   </label>
