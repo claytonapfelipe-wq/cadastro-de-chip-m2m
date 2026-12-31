@@ -312,7 +312,9 @@ export function MessageCampaign({
     view(0);
   }
   const eligible = (c: Contact) =>
-    !!messagingPhone(c.phone ?? "") && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
+    !!c.name.trim() &&
+    !!messagingPhone(c.phone ?? "") &&
+    /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
   const results = clients.filter(
     (c) =>
       matches(c.kind) &&
@@ -500,8 +502,8 @@ export function MessageCampaign({
           )}
           {results.some((c) => c.kind === "revendedor" && !eligible(c)) && (
             <p role="status">
-              Em Revendedores, confira o telefone com DDD e o e-mail dos cadastros marcados para
-              revisão.
+              Confira o e-mail e o número com DDD em Telefone ou Contato dos revendedores marcados
+              para revisão.
             </p>
           )}
           <div className="max-h-64 overflow-auto divide-y">
@@ -541,6 +543,9 @@ export function MessageCampaign({
               </div>
             ))}
           </div>
+          {marked.length > 0 && !model && (
+            <p role="status">Selecione um modelo ativo acima para liberar a prévia.</p>
+          )}
           <Button
             disabled={!model || !ids.length || !body.trim() || !subject.trim() || ids.length > 2000}
             onClick={() => {
