@@ -215,8 +215,8 @@ export function WhatsAppSettings() {
           Nenhum envio automático para clientes.
         </p>
         <p className="text-muted-foreground">
-          {s.personal
-            ? "Teste no celular particular disponível 24 horas, inclusive fins de semana e feriados."
+          {s.wapi || s.personal
+            ? "Teste interno disponível 24 horas, inclusive fins de semana e feriados."
             : (s.open ? "Horário permitido" : "Fora do horário") +
               " · Dias úteis, das 9h às 18h de Brasília."}{" "}
           Intervalo mínimo de 5 minutos.
@@ -225,9 +225,8 @@ export function WhatsAppSettings() {
           variant="outline"
           disabled={
             check.data?.usage?.left === 0 ||
-            check.data?.accepted ||
             !verified ||
-            !s.open ||
+            (!s.wapi && !s.open) ||
             !s.recipient ||
             check.isPending
           }

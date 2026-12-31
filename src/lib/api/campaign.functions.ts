@@ -15,6 +15,7 @@ const input = z.discriminatedUnion("op", [
   z.object({ op: z.literal("cancel"), id }),
   z.object({
     op: z.literal("sample"),
+    email: z.string().email().max(254).optional(),
     phone: z.string().regex(/^55[1-9]\d{9,10}$/),
     body,
     consent: z.literal(true),
@@ -79,9 +80,44 @@ export const campaignFn = createServerFn({ method: "POST" })
           ? z.object({ rows: z.array(row), snapshot: z.string() }).parse(r.data)
           : null,
       state: data.op === "sample" ? z.object({ state: z.string() }).parse(r.data).state : "",
+      mail:
+        data.op === "sample"
+          ? (z.object({ mail: z.string().nullish() }).parse(r.data).mail ?? null)
+          : null,
       count:
         data.op === "schedule" || data.op === "cancel"
           ? z.object({ count: z.number() }).parse(r.data).count
           : 0,
     };
+  });
+
+export const recentSamplesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { requireActiveAdmin } = await import("./core.server");
+    await requireActiveAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("audit_log")
+      .select("created_at,after_data")
+      .eq("entity_type", "whatsapp")
+      .eq("action", "amostra_whatsapp")
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) throw Error("Não foi possível consultar os testes.");
+    return (data ?? []).map((x) => {
+      const item = z
+        .object({
+          final: z.string().regex(/^\d{4}$/),
+          resultado: z.string(),
+          email: z.string().nullish(),
+        })
+        .parse(x.after_data);
+      return {
+        time: x.created_at,
+        phone: item.final,
+        state: item.resultado,
+        mail: item.email ?? null,
+      };
+    });
   });

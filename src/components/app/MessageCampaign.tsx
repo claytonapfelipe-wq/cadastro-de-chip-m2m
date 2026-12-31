@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { campaignFn } from "@/lib/api/campaign.functions";
+import { campaignFn, recentSamplesFn } from "@/lib/api/campaign.functions";
 import { decide } from "@/lib/decision";
 import { Button } from "@/components/ui/button";
 const field = "block w-full p-2 my-1 bg-background rounded-lg border";
@@ -39,12 +39,25 @@ function Editor({ value, onChange }: { value: string; onChange: (s: string) => v
   );
 }
 function Sample({ body }: { body: string }) {
+  const [email, setEmail] = useState("");
   const [phone, set] = useState(""),
     [consent, allow] = useState(false);
   const call = useServerFn(campaignFn);
+  const cache = useQueryClient();
   const test = useMutation({
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["msg-samples"] });
+    },
     mutationFn: (dest: string) =>
-      call({ data: { op: "sample", phone: dest, body, consent: true } }),
+      call({
+        data: {
+          op: "sample",
+          phone: dest,
+          body,
+          consent: true,
+          ...(email.trim() ? { email: email.trim() } : {}),
+        },
+      }),
     retry: false,
   });
   const digits = phone.replace(/\D/g, ""),
@@ -52,8 +65,10 @@ function Sample({ body }: { body: string }) {
   const state = test.data?.state;
   return (
     <div className="border-t pt-3 space-y-2">
-      <h3 className="font-semibold">Teste somente pelo WhatsApp</h3>
-      <p>Envio imediato, mesmo com a fila pausada. Aguarde pelo menos 5 minutos entre testes.</p>
+      <h3 className="font-semibold">Teste pelo WhatsApp e e-mail opcional</h3>
+      <p>
+        Disponível 24 horas, mesmo com a fila pausada. Aguarde pelo menos 5 minutos entre testes.
+      </p>
       <label className="block">
         Celular de teste com DDD
         <input
@@ -70,8 +85,23 @@ function Sample({ body }: { body: string }) {
         />
       </label>
       <label className="block">
+        E-mail de teste (opcional)
+        <input
+          type="email"
+          className={field}
+          value={email}
+          disabled={test.isPending}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            allow(false);
+            test.reset();
+          }}
+          placeholder="Deixe vazio para testar só o WhatsApp"
+        />
+      </label>
+      <label className="block">
         <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} /> Tenho
-        autorização para enviar o teste a este número.
+        autorização para enviar o teste aos destinos informados.
       </label>
       <Button
         disabled={
@@ -84,7 +114,15 @@ function Sample({ body }: { body: string }) {
           body.length > 2000
         }
         onClick={async () => {
-          if (await decide("Enviar um teste agora para +" + dest + "?", body)) {
+          if (
+            await decide(
+              "Enviar um teste agora para +" +
+                dest +
+                (email.trim() ? " e " + email.trim() : "") +
+                "?",
+              body,
+            )
+          ) {
             allow(false);
             test.mutate(dest);
           }
@@ -92,6 +130,9 @@ function Sample({ body }: { body: string }) {
       >
         {test.isPending ? "Enviando…" : "Enviar mensagem de teste"}
       </Button>
+      {test.data?.mail && (
+        <p role="status">E-mail · {test.data.mail}. Confira a caixa de entrada e o spam.</p>
+      )}
       <p role="status">
         {test.error?.message ||
           (state === "accepted"
@@ -108,6 +149,14 @@ function Sample({ body }: { body: string }) {
   );
 }
 export function TestMessage() {
+  const recent = useServerFn(recentSamplesFn);
+  const log = useQuery({
+    queryKey: ["msg-samples"],
+    queryFn: () => recent(),
+    refetchInterval: 30000,
+    retry: false,
+  });
+
   const [text, write] = useState("");
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -120,6 +169,28 @@ export function TestMessage() {
         <h3 className="font-semibold">Prévia</h3>
         <p className={bubble}>{text || "Sua mensagem aparecerá aqui."}</p>
         <Sample body={text} />
+        <div className="border-t pt-3 space-y-2">
+          <h3 className="font-semibold">Últimos testes da Mensageria</h3>
+          <p className="text-xs">
+            O aceite indica que o serviço recebeu o pedido. Confirme a entrega no destino.
+          </p>
+          {log.error?.message}
+          {log.data?.map((x) => (
+            <div key={x.time} className="text-xs border-t pt-2">
+              <p>
+                {new Date(x.time).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} ·
+                final {x.phone}
+              </p>
+              WhatsApp ·{" "}
+              {x.state === "accepted"
+                ? "aceito"
+                : x.state === "unknown"
+                  ? "a conferir"
+                  : "falha (" + x.state + ")"}{" "}
+              {x.mail && " | E-mail · " + x.mail}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

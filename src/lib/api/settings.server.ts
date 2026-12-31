@@ -62,10 +62,13 @@ export async function saveSettings(
   section: "notificacoes" | "email" | "firebase" | "tarefas" | "marca",
   value: Record<string, unknown>,
 ) {
-  const { error } = await caller.rpc("save_settings" as never, {
-    p_section: section,
-    p_value: value,
-  } as never);
+  const { error } = await caller.rpc(
+    "save_settings" as never,
+    {
+      p_section: section,
+      p_value: value,
+    } as never,
+  );
   if (error) fail(error);
 }
 
@@ -87,17 +90,23 @@ export async function registerDevice(
   platform: "web" | "android" | "ios",
   userAgent?: string,
 ) {
-  const { data, error } = await caller.rpc("register_push_device" as never, {
-    p_token: token,
-    p_platform: platform,
-    p_user_agent: userAgent ?? null,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "register_push_device" as never,
+    {
+      p_token: token,
+      p_platform: platform,
+      p_user_agent: userAgent ?? null,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as string;
 }
 
 export async function unregisterDevice(caller: DB, token: string) {
-  const { error } = await caller.rpc("unregister_push_device" as never, { p_token: token } as never);
+  const { error } = await caller.rpc(
+    "unregister_push_device" as never,
+    { p_token: token } as never,
+  );
   if (error) fail(error);
 }
 
@@ -206,9 +215,12 @@ export async function lerConfigPublica(): Promise<{
 
 /** Guarda a chave do serviço de e-mail no cofre do banco (nunca em tabela). */
 export async function setEmailSecret(caller: DB, secret: string) {
-  const { error } = await caller.rpc("set_email_provider_secret" as never, {
-    p_secret: secret,
-  } as never);
+  const { error } = await caller.rpc(
+    "set_email_provider_secret" as never,
+    {
+      p_secret: secret,
+    } as never,
+  );
   if (error) fail(error);
 }
 
@@ -220,9 +232,12 @@ export async function emailReach(caller: DB) {
 
 /** Dispara o resumo do dia para todos os colaboradores ativos. */
 export async function sendDailyDigest(caller: DB, userId: string) {
-  const { data, error } = await caller.rpc("daily_digest" as never, {
-    p_actor: userId,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "daily_digest" as never,
+    {
+      p_actor: userId,
+    } as never,
+  );
   if (error) fail(error);
   const fila = await caller.rpc("dispatch_email_queue" as never, { p_limit: 50 } as never);
   return {
@@ -230,7 +245,6 @@ export async function sendDailyDigest(caller: DB, userId: string) {
     disparo: fila.data,
   };
 }
-
 
 /** Situação do disparo de notificações, para a tela dizer a verdade. */
 export async function pushSetup(caller: DB, userId: string) {
@@ -251,12 +265,14 @@ export async function testPush(caller: DB, userId: string) {
   return enviarTeste(caller, userId);
 }
 
-
 /** Guarda a senha da caixa de e-mail no cofre (nunca em tabela). */
 export async function setSmtpPassword(caller: DB, senha: string) {
-  const { error } = await caller.rpc("set_smtp_password" as never, {
-    p_senha: senha,
-  } as never);
+  const { error } = await caller.rpc(
+    "set_smtp_password" as never,
+    {
+      p_senha: senha,
+    } as never,
+  );
   if (error) fail(error);
 }
 
@@ -284,24 +300,19 @@ export async function sendTestEmail(caller: DB, userId: string) {
   const destino = (perfil as { email?: string } | null)?.email;
   if (!destino) throw new AppError("Seu usuário não tem e-mail cadastrado.");
 
-  const { data, error } = await caller.rpc("queue_notification" as never, {
-    p_channel: "email",
-    p_title: "CarBlock — teste de e-mail",
-    p_body:
-      "Se você está lendo isto, o envio de e-mail da CarBlock está funcionando.\n\nEquipe CarBlock Rastreadores.",
-    p_data: { url: "/tarefas", tipo: "teste" },
-  } as never);
-  if (error) fail(error);
-  if (!data) throw new AppError("Nenhum destinatário ativo para receber o teste.");
-
-  const { data: fila, error: erroFila } = await caller.rpc(
-    "dispatch_email_queue" as never,
-    { p_limit: 5 } as never,
-  );
-  if (erroFila) fail(erroFila);
-  return { destino, ...(fila as unknown as { enviados: number; motivo?: string }) };
+  const { pedido } = await testSmtpConfig(caller, destino);
+  for (let i = 0; i < 10; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const r = await smtpTestResult(caller, pedido);
+    if (r.estado === "aguardando") continue;
+    return {
+      destino,
+      enviados: r.estado === "enviado" ? 1 : 0,
+      motivo: r.resposta ?? "Confira o resultado no e-mail.",
+    };
+  }
+  return { destino, enviados: 0, motivo: "Sem confirmação. Confira o e-mail antes de repetir." };
 }
-
 
 /** Configuração completa de SMTP, como a tela de e-mail mostra. */
 export async function smtpConfig(caller: DB) {
@@ -335,29 +346,37 @@ export async function saveSmtpConfig(
     password?: string | undefined;
   },
 ) {
-  const { data, error } = await caller.rpc("save_smtp_config" as never, {
-    p_value: value,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "save_smtp_config" as never,
+    {
+      p_value: value,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as { ok: boolean; senha_guardada: boolean; avisos: string[] };
 }
 
 export async function testSmtpConfig(caller: DB, to: string) {
-  const { data, error } = await caller.rpc("test_smtp_config" as never, {
-    p_to: to,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "test_smtp_config" as never,
+    {
+      p_to: to,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as { pedido: number; destino: string };
 }
 
 export async function smtpTestResult(caller: DB, request: number) {
-  const { data, error } = await caller.rpc("smtp_test_result" as never, {
-    p_request: request,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "smtp_test_result" as never,
+    {
+      p_request: request,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as { estado: string; codigo?: number; resposta?: string };
 }
-
 
 /** Estado da conta de serviço do Firebase (nunca devolve a chave). */
 export async function firebaseAccountStatus(caller: DB) {
@@ -374,13 +393,15 @@ export async function firebaseAccountStatus(caller: DB) {
 
 /** Recebe o JSON da conta de serviço e guarda cifrado no cofre. */
 export async function setFirebaseAccount(caller: DB, json: string) {
-  const { data, error } = await caller.rpc("set_firebase_service_account" as never, {
-    p_json: json,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "set_firebase_service_account" as never,
+    {
+      p_json: json,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as { ok: boolean; projeto: string; conta: string };
 }
-
 
 /** Configuração do app web do Firebase (chaves públicas). */
 export async function firebaseWebConfig(caller: DB) {
@@ -410,9 +431,12 @@ export async function saveFirebaseWebConfig(
     storageBucket?: string | undefined;
   },
 ) {
-  const { data, error } = await caller.rpc("save_firebase_web_config" as never, {
-    p_value: value,
-  } as never);
+  const { data, error } = await caller.rpc(
+    "save_firebase_web_config" as never,
+    {
+      p_value: value,
+    } as never,
+  );
   if (error) fail(error);
   return data as unknown as { ok: boolean; projeto: string };
 }
@@ -491,10 +515,13 @@ export function normMarca(v: Partial<Marca> | null | undefined): Marca {
 
 /** Grava a marca (só administrador: a RPC confere por dentro). */
 export async function saveMarca(caller: DB, value: Partial<Marca>) {
-  const { error } = await caller.rpc("save_settings" as never, {
-    p_section: "marca",
-    p_value: value,
-  } as never);
+  const { error } = await caller.rpc(
+    "save_settings" as never,
+    {
+      p_section: "marca",
+      p_value: value,
+    } as never,
+  );
   if (error) fail(error);
   return normMarca(value as Marca);
 }

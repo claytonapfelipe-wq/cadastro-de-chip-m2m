@@ -6,7 +6,7 @@ function setup(result: object) {
     data:
       name === "wa_config_v2"
         ? {
-            open: true,
+            open: false,
             personal: true,
             credentials: {
               CARBLOCK_WA_PROVIDER: "wapi",

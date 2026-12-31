@@ -61,7 +61,7 @@ export async function whatsappConnection(
     usage: null as Awaited<ReturnType<typeof verifyWappfly>> | null,
     qr: "",
     hasUrl: !!secrets["CARBLOCK_EVO_URL"],
-    open,
+    open: wapi || open,
     authUrl: "",
     hasProfile: wapi
       ? !!secrets["CARBLOCK_WAPI_INSTANCE"]
@@ -92,7 +92,7 @@ export async function whatsappConnection(
   if (wapi) {
     if (!validPhone || !status.hasToken || !status.hasProfile)
       throw Error("Complete os dados da W-API no Vault.");
-    if (operation === "test" && (!open || !validTo || expected !== to.slice(-4)))
+    if (operation === "test" && (!validTo || expected !== to.slice(-4)))
       throw Error("Confira autorização e destino do teste.");
     const response = await admin.rpc(
       "wa_wapi" as never,

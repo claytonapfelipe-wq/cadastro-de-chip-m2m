@@ -109,7 +109,7 @@ const DESCRICAO_ABA: Record<AbaId, string> = {
   notificacoes: "Quem recebe os avisos e o resumo diário",
   email: "Servidor, remetente, senha e teste de envio",
   whatsapp: "Conexão do financeiro e teste de envio",
-  mensageria:"Cron, horários e histórico do WhatsApp",
+  mensageria:"Programação e histórico de WhatsApp e e-mail",
   pwa: "Instalação no celular e notificação por push",
   tarefas: "O que o sistema cria sozinho e com que prazo",
   precos: "Tabela da empresa, custo e venda das linhas",
@@ -884,6 +884,7 @@ function CartaoSmtp() {
         await new Promise((res) => setTimeout(res, 1500));
         const st = await resultadoFn({ data: { request: r.pedido } });
         if (st.estado === "aguardando") continue;
+        if(st.estado==="incerto"){setResultado("Sem confirmação do servidor. Confira a caixa de entrada antes de repetir.");return;}
         if (st.estado === "enviado") {
           setResultado(
             `Enviado para ${r.destino}. Confira a caixa de entrada e o spam. ` +

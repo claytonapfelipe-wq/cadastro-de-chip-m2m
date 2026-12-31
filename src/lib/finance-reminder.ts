@@ -1,3 +1,4 @@
+import { plural } from "./utils";
 import { toast } from "sonner";
 import { portfolioFn } from "./api/customers.functions";
 import { formatMoney } from "./money";
@@ -13,8 +14,8 @@ export async function remindFinance(customer: string, months: Period) {
       const same = lines.every((i) => i.months === months && i.net > 0);
       const total = lines.reduce((sum, i) => sum + i.net, 0);
       description =
-        lines.length +
-        " veículo(s) · " +
+        plural(lines.length, "veículo") +
+        " · " +
         periods[months] +
         " pela tabela " +
         formatMoney(lines.length * vehiclePrice[months]) +
