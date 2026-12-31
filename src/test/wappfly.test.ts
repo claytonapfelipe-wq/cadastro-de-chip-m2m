@@ -72,7 +72,8 @@ it.each(["sent", "queued", "failed", "wrong", "empty", "unknown"])(
         return Response.json({ ...session, id: mode === "wrong" ? 7 : 8 });
       expect(url).toBe("https://wappfly.com/api/messages/send");
       expect(JSON.parse(String(init.body)).to).toBe("554199991234@s.whatsapp.net");
-      if (mode === "queued") return Response.json({ queued: true }, { status: 202 });
+      if (mode === "queued")
+        return Response.json({ queued: true, msg_id: "queued-1" }, { status: 202 });
       if (mode === "failed") return Response.json({ status: "failed" }, { status: 502 });
       if (mode === "unknown") return Response.json({});
       return Response.json({ sent: true, status: "sent", wa_msg_id: "example" });
@@ -89,3 +90,13 @@ it.each(["sent", "queued", "failed", "wrong", "empty", "unknown"])(
     expect(req).toHaveBeenCalledTimes(mode === "wrong" || mode === "empty" ? 2 : 3);
   },
 );
+it("guarda o ID da fila sem registrar a mensagem como enviada", async () => {
+  const { sendWappflyTest } = await import("@/lib/api/wappfly.server");
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ queued: true, msg_id: "queued-1" }, { status: 202 }),
+  );
+  expect(await sendWappflyTest("secret", phone)).toEqual({
+    state: "queued",
+    reference: "queued-1",
+  });
+});

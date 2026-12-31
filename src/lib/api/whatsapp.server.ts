@@ -39,7 +39,17 @@ export async function whatsappConnection(
   const fly = active === "wappfly";
   const flyToken = secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim();
   if (!fly && !evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
+  async function testResult(outcome: string | null = null, reference: string | null = null) {
+    const response = await admin.rpc(
+      "wa_test_result" as never,
+      { actor, outcome, reference } as never,
+    );
+    if (response.error && outcome)
+      throw Error("Falha ao registrar o retorno. Confira a Wappfly antes de repetir.");
+    return typeof response.data === "string" ? response.data : null;
+  }
   const status = {
+    lastTest: fly && operation === "status" ? await testResult() : null,
     evo,
     fly,
     personal: fly && parsed.data.personal === true,
@@ -85,11 +95,17 @@ export async function whatsappConnection(
     if (!usage.left) throw Error("Cota da Wappfly esgotada.");
     if (!validTo || !(await log("test_start", to)))
       throw Error("Aguarde cinco minutos entre testes e confira a autorização do destino.");
-    const result = await sendWappflyTest(flyToken, to);
+    const { state: result, reference } = await sendWappflyTest(flyToken, to);
     const accepted = result === "sent" || result === "queued";
-    await log(
-      accepted ? "test_accepted" : result === "refused" ? "test_refused" : "test_unknown",
-      to,
+    const lastTest = await testResult(
+      result === "queued"
+        ? "test_queued"
+        : accepted
+          ? "test_accepted"
+          : result === "refused"
+            ? "test_refused"
+            : "test_unknown",
+      reference,
     );
     if (!accepted)
       throw Error(
@@ -97,7 +113,7 @@ export async function whatsappConnection(
           ? "Teste recusado. Confira o e-mail verificado e a cota da Wappfly."
           : "Resultado incerto. Confira o celular antes de repetir.",
       );
-    return { ...verified, accepted, queued: result === "queued" };
+    return { ...verified, lastTest, accepted, queued: result === "queued" };
   }
   if (evo) {
     if (!validPhone) throw Error("Confira o número financeiro.");

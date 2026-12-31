@@ -16,6 +16,9 @@ export function WhatsAppSettings() {
   const check = useMutation({
     mutationFn: (data: { operation: "connect" | "verify" | "test"; expected?: string }) =>
       call({ data: { ...data, provider: status.data?.provider ?? "zernio" } }),
+    onSettled: () => {
+      void status.refetch();
+    },
     gcTime: 0,
     retry: false,
   });
@@ -29,6 +32,16 @@ export function WhatsAppSettings() {
     return undefined;
   }, [data, reset]);
   if (!s) return <p role="status">{status.error?.message ?? "Consultando configuração…"}</p>;
+  const outcomes: Record<string, string> = {
+    test_failed:
+      "A Wappfly registrou falha após colocar a mensagem na fila. Confira o destinatário e a sessão.",
+    test_queued:
+      "Na fila da Wappfly. Acompanhamento por até 30 minutos. Confira o histórico antes de repetir.",
+    test_delivered: "Entrega confirmada pela Wappfly.",
+    test_accepted: "Envio aceito. Entrega ainda não confirmada.",
+    test_unknown: "Resultado incerto. Confira a Wappfly antes de repetir.",
+    test_refused: "A Wappfly recusou o teste.",
+  };
   const vendor = s.fly ? "Wappfly" : s.evo ? "Evolution API" : "Zernio";
   const ready = (!s.evo || s.hasUrl) && s.hasPhone && s.hasToken && (s.fly || s.hasProfile);
   const verified =
@@ -215,7 +228,19 @@ export function WhatsAppSettings() {
           {check.error.message}
         </p>
       )}
-      {check.data?.accepted && (
+      {s.fly && s.lastTest && (
+        <p
+          role="status"
+          className={
+            ["test_failed", "test_refused"].includes(s.lastTest)
+              ? "text-destructive"
+              : "text-muted-foreground"
+          }
+        >
+          Último teste · {outcomes[s.lastTest]}
+        </p>
+      )}
+      {check.data?.accepted && (!s.fly || !s.lastTest || status.isFetching) && (
         <p role="status">
           {check.data.queued
             ? "Teste na fila da Wappfly. Aguarde sem reenviar."

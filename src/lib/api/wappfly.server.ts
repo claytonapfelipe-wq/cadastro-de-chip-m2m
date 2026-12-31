@@ -39,11 +39,14 @@ export async function sendWappflyTest(token: string, to: string) {
     signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
       to: to + "@s.whatsapp.net",
+      wait: 5,
       text: "Teste interno do WhatsApp financeiro da CarBlock.",
     }),
   }).catch(() => null);
   const data = await res?.json().catch(() => null);
-  if (res?.status === 202 && data?.queued === true) return "queued";
+  const reference =
+    typeof data?.msg_id === "string" && data.msg_id.length <= 200 ? data.msg_id : null;
+  if (res?.status === 202 && data?.queued === true) return { state: "queued", reference };
   if (
     res?.status === 200 &&
     data?.sent === true &&
@@ -51,11 +54,11 @@ export async function sendWappflyTest(token: string, to: string) {
     typeof data.wa_msg_id === "string" &&
     data.wa_msg_id
   )
-    return "sent";
+    return { state: "sent", reference };
   if (
     res &&
     ((res.status >= 400 && res.status < 500) || (res.status === 502 && data?.status === "failed"))
   )
-    return "refused";
-  return "unknown";
+    return { state: "refused", reference };
+  return { state: "unknown", reference };
 }
