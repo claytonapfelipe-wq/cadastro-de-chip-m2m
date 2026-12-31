@@ -9,6 +9,7 @@ do $$
 declare u uuid; m cb_msg.models; j jsonb; r jsonb; ids jsonb; cid uuid:=gen_random_uuid(); n int;
 begin
  select id into strict u from public.profiles where public.is_active_admin(id) limit 1;
+ assert strpos(pg_get_functiondef('public.msg_campaign(uuid,jsonb)'::regprocedure),'last_sample=clock_timestamp() where singleton is true;')>0;
  assert not has_function_privilege('authenticated','public.msg_campaign(uuid,jsonb)','execute');
  begin
  perform public.msg_campaign(null,'{"op":"list"}');
@@ -42,6 +43,7 @@ begin
  perform public.msg_campaign(u,j||'{"phone":"123"}');
  raise exception 'phone';exception when invalid_parameter_value then null;end;
  assert public.msg_campaign(u,j)->>'state'='accepted';
+ assert (select last_sample>=now() from cb_msg.settings where singleton);
  assert public.msg_campaign(u,j)->>'state'='wait';
 end $$;
 select 'ok';
