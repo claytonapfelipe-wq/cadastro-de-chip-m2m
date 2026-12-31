@@ -1,3 +1,4 @@
+import {MessageCron} from "@/components/app/MessageCron";
 import { WhatsAppSettings } from "@/components/app/WhatsAppSettings";
 import { MessageCircle } from "lucide-react";
 import {DeviceSecurity} from "@/components/app/DeviceSecurity";
@@ -93,6 +94,7 @@ const ABAS = [
   { id: "notificacoes", label: "Notificações", Icon: Bell },
   { id: "email", label: "E-mail", Icon: Mail },
   { id: "whatsapp", label: "WhatsApp", Icon: MessageCircle },
+  { id: "mensageria", label: "Mensageria", Icon: MessageCircle },
   { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
   { id: "tarefas", label: "Tarefas", Icon: ClipboardList },
   { id: "precos", label: "Preços", Icon: Coins },
@@ -106,7 +108,8 @@ const DESCRICAO_ABA: Record<AbaId, string> = {
   seguranca:"Dispositivos autorizados, sessões e histórico de acessos",
   notificacoes: "Quem recebe os avisos e o resumo diário",
   email: "Servidor, remetente, senha e teste de envio",
-  whatsapp: "Número do financeiro e teste da API oficial da Meta",
+  whatsapp: "Conexão do financeiro e teste de envio",
+  mensageria:"Cron, horários e histórico do WhatsApp",
   pwa: "Instalação no celular e notificação por push",
   tarefas: "O que o sistema cria sozinho e com que prazo",
   precos: "Tabela da empresa, custo e venda das linhas",
@@ -273,7 +276,7 @@ export function Configuracoes() {
         ))}
       </div>
 
-      {aba==="whatsapp" ? <WhatsAppSettings/> : aba==="seguranca" ? <DeviceSecurity/> : q.isPending ? (
+      {aba==="mensageria" ? <MessageCron/> : aba==="whatsapp" ? <WhatsAppSettings/> : aba==="seguranca" ? <DeviceSecurity/> : q.isPending ? (
         <Spinner label="Carregando configurações…" />
       ) : q.isError ? (
         <p role="alert" className="text-sm text-destructive">
