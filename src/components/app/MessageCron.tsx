@@ -1,3 +1,5 @@
+import { MessageVariables, PrintPreview } from "./MessageVariables";
+import { variablesFn } from "@/lib/api/variables.functions";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -73,6 +75,33 @@ export function MessageCron() {
     },
   });
   const d = q.data;
+  const variables = useServerFn(variablesFn);
+  const catalog = useQuery({
+    queryKey: ["msg-vars"],
+    queryFn: async () => (await variables({ data: { op: "list" } })).items,
+  });
+  const current = d?.models.find((x) => x.id === model && x.active);
+  const raw = current ? current.subject + "\n" + current.body : "";
+  const values = useQuery({
+    queryKey: ["msg-values", current?.kind, client, raw],
+    enabled:
+      !!client &&
+      tab === "Programar" &&
+      (current?.kind === "cliente" || current?.kind === "revendedor"),
+    gcTime: 0,
+    retry: false,
+    queryFn: async () =>
+      (
+        await variables({
+          data: {
+            op: "resolve",
+            kind: current?.kind === "cliente" ? "cliente" : "revendedor",
+            recipient: client,
+            body: raw,
+          },
+        })
+      ).values,
+  });
   if (!d) return <p>{q.error?.message ?? "Consultando fila…"}</p>;
   const s = d.settings,
     selected = d.models.find((x) => x.id === model && x.active),
@@ -80,7 +109,16 @@ export function MessageCron() {
     c = people.find((x) => x.id === client),
     dest = c?.kind === "equipe" ? phone : c?.phone,
     email = c?.email;
-  const render = (v = "") => v.replace(/\{\{(\w+)\}\}/g, (all, key) => c?.vars[key] || all);
+  const render = (v = "") =>
+    v.replace(
+      /\{\{(\w+)\}\}/g,
+      (all, key) =>
+        (Object.hasOwn(c?.vars ?? {}, key)
+          ? c?.vars[key]
+          : Object.hasOwn(values.data ?? {}, key)
+            ? values.data?.[key]
+            : null) || all,
+    );
   const text = render(selected?.body),
     subject = render(selected?.subject);
   const valid = !!(
@@ -92,9 +130,16 @@ export function MessageCron() {
     text &&
     text.length <= 2000 &&
     subject.length <= 200 &&
-    !/[{}]/.test(text + subject)
+    !/[{}]/.test(text + subject) &&
+    !(text + subject).includes("[faltando ") &&
+    !/[\r\n]/.test(subject)
   );
-  const allowed = ["empresa_nome", "data_atual", ...keys[draft.kind]];
+  const allowed = [
+    "empresa_nome",
+    "data_atual",
+    ...keys[draft.kind],
+    ...(catalog.data ?? []).filter((x) => x.kind === draft.kind && x.active).map((x) => x.code),
+  ];
   const invalid = /[{}]/.test(
     (draft.subject + draft.body).replace(/\{\{(\w+)\}\}/g, (all, key) =>
       allowed.includes(key) ? "" : all,
@@ -106,7 +151,7 @@ export function MessageCron() {
   return (
     <section className="space-y-4 text-sm">
       <div className="flex flex-wrap gap-2">
-        {["Modelos", "Programar", "Alertas", "Horários", "Histórico"].map((x) => (
+        {["Modelos", "Variáveis", "Programar", "Alertas", "Horários", "Histórico"].map((x) => (
           <Button
             key={x}
             variant={x === tab ? "default" : "outline"}
@@ -123,6 +168,13 @@ export function MessageCron() {
         WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Intervalo de{" "}
         {s.gap} min
       </p>
+      {catalog.error && <p role="alert">Não foi possível carregar as variáveis.</p>}
+      {tab === "Variáveis" &&
+        (catalog.data ? (
+          <MessageVariables items={catalog.data} models={d.models} clients={d.clients ?? []} />
+        ) : (
+          "Consultando variáveis…"
+        ))}
       {tab === "Modelos" && (
         <div className="grid xl:grid-cols-[minmax(330px,2fr)_3fr] gap-4 items-start">
           <form
@@ -508,10 +560,25 @@ export function MessageCron() {
                     <strong>{subject}</strong>
                     <p>{text}</p>
                   </div>
-                  {!valid && (
-                    <p className="text-destructive">
-                      Confira telefone, e-mail e variáveis antes de agendar.
-                    </p>
+                  {text.length > 2000 && (
+                    <div>
+                      <p>
+                        Mensagem com {text.length} caracteres. O limite é 2.000. Reduza a lista ou
+                        salve o relatório para compartilhar manualmente.
+                      </p>
+                      <PrintPreview value={subject + "\n\n" + text} />
+                    </div>
+                  )}
+                  {values.isFetching ? (
+                    <p>Carregando dados do cadastro…</p>
+                  ) : values.error ? (
+                    <p role="alert">Não foi possível conferir os dados.</p>
+                  ) : (
+                    !valid && (
+                      <p className="text-destructive">
+                        Confira telefone, e-mail e variáveis antes de agendar.
+                      </p>
+                    )
                   )}
                   <label className="block">
                     <input
