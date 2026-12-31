@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "./pin-middleware";
 const model = z.object({
+  line_event: z.string().nullish(),
   id: z.string().uuid(),
   revision: z.number().int(),
   name: z.string().trim().min(1).max(90),

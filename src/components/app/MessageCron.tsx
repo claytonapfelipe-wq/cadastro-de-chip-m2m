@@ -1,3 +1,4 @@
+import { LineNotices } from "./LineNotices";
 import { messagingPhone } from "@/lib/messaging-phone";
 import { BellRules } from "./BellRules";
 import { MessageCampaign, TestMessage } from "./MessageCampaign";
@@ -28,6 +29,7 @@ const kinds = {
 };
 type Kind = keyof typeof kinds;
 const fresh = {
+  line_event: undefined as string | null | undefined,
   name: "",
   kind: "cliente" as Kind,
   subject: "",
@@ -176,7 +178,10 @@ export function MessageCron() {
     "empresa_nome",
     "data_atual",
     ...keys[draft.kind],
-    ...(catalog.data ?? []).filter((x) => x.kind === draft.kind && x.active).map((x) => x.code),
+    ...(draft.line_event ? ["linha", "iccid", "imei", "veiculo", "placa", "taxa", "prazo"] : []),
+    ...(draft.line_event ? [] : (catalog.data ?? []))
+      .filter((x) => x.kind === draft.kind && x.active)
+      .map((x) => x.code),
   ];
   const invalid = /[{}]/.test(
     (draft.subject + draft.body).replace(/\{\{(\w+)\}\}/g, (all, key) =>
@@ -191,6 +196,7 @@ export function MessageCron() {
       <div className="flex flex-wrap gap-2">
         {[
           "Modelos",
+          "Linhas",
           "Variáveis",
           "Teste",
           "Campanhas",
@@ -215,8 +221,11 @@ export function MessageCron() {
         WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Intervalo de{" "}
         {s.gap} min
       </p>
+      {tab === "Linhas" && <LineNotices clients={d.clients ?? []} labels={labels} />}
       {tab === "Teste" && <TestMessage />}
-      {tab === "Campanhas" && <MessageCampaign clients={d.clients ?? []} models={d.models} />}
+      {tab === "Campanhas" && (
+        <MessageCampaign clients={d.clients ?? []} models={d.models.filter((x) => !x.line_event)} />
+      )}
       {catalog.error && <p role="alert">Não foi possível carregar as variáveis.</p>}
       {tab === "Variáveis" &&
         (catalog.data ? (
@@ -368,7 +377,7 @@ export function MessageCron() {
                     size="sm"
                     variant="outline"
                     disabled={m.isPending}
-                    onClick={() => openEditor(x)}
+                    onClick={() => openEditor({ ...x, line_event: x.line_event })}
                   >
                     Editar
                   </Button>
@@ -405,7 +414,8 @@ export function MessageCron() {
                       {x.active ? "Desativar" : "Ativar"}
                     </Button>
                   )}
-                  {x.active && (
+                  {x.line_event && <span className="text-xs self-center">Automático · Linhas</span>}
+                  {x.active && !x.line_event && (
                     <Button
                       size="sm"
                       onClick={() => {
@@ -565,7 +575,9 @@ export function MessageCron() {
             >
               <option value="">Escolha o modelo</option>
               {d.models
-                .filter((x) => x.active && (tab !== "Alertas" || x.kind === "equipe"))
+                .filter(
+                  (x) => !x.line_event && x.active && (tab !== "Alertas" || x.kind === "equipe"),
+                )
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {kinds[x.kind]} · {x.name}
