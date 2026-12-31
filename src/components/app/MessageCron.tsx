@@ -174,27 +174,40 @@ export function MessageCron() {
     !(text + subject).includes("[faltando ") &&
     !/[\r\n]/.test(subject)
   );
-  const allowed = [
-    "empresa_nome",
-    "data_atual",
-    ...(draft.kind === "equipe" && draft.line_event
-      ? ["colaborador_nome", "data_envio"]
-      : keys[draft.kind]),
-    ...(draft.line_event
-      ? [
-          "linha",
-          "iccid",
-          "imei",
-          "veiculo",
-          "placa",
-          ...(draft.kind === "equipe" ? [] : ["taxa"]),
-          "prazo",
-        ]
-      : []),
-    ...(draft.line_event ? [] : (catalog.data ?? []))
-      .filter((x) => x.kind === draft.kind && x.active)
-      .map((x) => x.code),
-  ];
+  const allowed = draft.line_event?.startsWith("monthly_")
+    ? [
+        "colaborador_nome",
+        "titular",
+        "veiculo",
+        "placa",
+        "linha",
+        "quantidade",
+        "total",
+        "valor",
+        "competencia",
+        "pendencia",
+      ]
+    : [
+        "empresa_nome",
+        "data_atual",
+        ...(draft.kind === "equipe" && draft.line_event
+          ? ["colaborador_nome", "data_envio"]
+          : keys[draft.kind]),
+        ...(draft.line_event
+          ? [
+              "linha",
+              "iccid",
+              "imei",
+              "veiculo",
+              "placa",
+              ...(draft.kind === "equipe" ? [] : ["taxa"]),
+              "prazo",
+            ]
+          : []),
+        ...(draft.line_event ? [] : (catalog.data ?? []))
+          .filter((x) => x.kind === draft.kind && x.active)
+          .map((x) => x.code),
+      ];
   const invalid = /[{}]/.test(
     (draft.subject + draft.body).replace(/\{\{(\w+)\}\}/g, (all, key) =>
       allowed.includes(key) ? "" : all,
@@ -426,7 +439,11 @@ export function MessageCron() {
                       {x.active ? "Desativar" : "Ativar"}
                     </Button>
                   )}
-                  {x.line_event && <span className="text-xs self-center">Automático · Linhas</span>}
+                  {x.line_event && (
+                    <span className="text-xs self-center">
+                      Automático · {x.line_event.startsWith("monthly_") ? "Mensalidades" : "Linhas"}
+                    </span>
+                  )}
                   {x.active && !x.line_event && (
                     <Button
                       size="sm"

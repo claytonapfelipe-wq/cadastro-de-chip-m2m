@@ -6,6 +6,7 @@ import { bellFn, type BellRule } from "@/lib/api/bell.functions";
 import { Button } from "@/components/ui/button";
 import { decide } from "@/lib/decision";
 const labels = {
+  mensalidade: "Conferir mensalidade · Somente veículos que eu adicionei",
   linhas: "Equipe · Envio, conferência e conclusão de cancelamentos e reativações",
   conferencia: "Conferência de cancelamento",
   reativacao: "Reativação de chips",
@@ -51,6 +52,26 @@ export function BellRules({
       <h2 className="text-lg font-semibold">Alertas do sino</h2>
       {list.data && (
         <div className="rounded-lg bg-muted p-3">
+          <strong>Conferência individual de mensalidades</strong>
+          <p>
+            Cinco minutos após a inclusão, quem cadastrou recebe um aviso privado no painel e nos
+            dispositivos com push ativo. Marque Conferir mensalidade para incluir WhatsApp e e-mail,
+            seguindo a fila.
+          </p>
+          <p>
+            Sem inscrição para mensalidades:{" "}
+            {people
+              .filter(
+                (p) =>
+                  !list.data.some((r) => r.staff === p.id && r.categories.includes("mensalidade")),
+              )
+              .map((p) => p.name)
+              .join(", ") || "ninguém"}
+          </p>
+        </div>
+      )}
+      {list.data && (
+        <div className="rounded-lg bg-muted p-3">
           <strong>Avisos de linhas para toda a equipe</strong>
           <p>
             Todos os inscritos recebem os mesmos avisos de novas operações. Confirme o WhatsApp de
@@ -82,7 +103,7 @@ export function BellRules({
                 edit(
                   list.data?.find((x) => x.staff === e.target.value) ?? {
                     ...empty,
-                    categories: ["linhas"],
+                    categories: ["linhas", "mensalidade"],
                     staff: e.target.value,
                   },
                 )
