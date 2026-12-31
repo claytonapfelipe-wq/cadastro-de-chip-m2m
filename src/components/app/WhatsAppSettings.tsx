@@ -42,7 +42,7 @@ export function WhatsAppSettings() {
     test_unknown: "Resultado incerto. Confira a Wappfly antes de repetir.",
     test_refused: "A Wappfly recusou o teste.",
   };
-  const vendor = s.fly ? "Wappfly" : s.evo ? "Evolution API" : "Zernio";
+  const vendor = s.wapi ? "W-API" : s.fly ? "Wappfly" : s.evo ? "Evolution API" : "Zernio";
   const ready = (!s.evo || s.hasUrl) && s.hasPhone && s.hasToken && (s.fly || s.hasProfile);
   const verified =
     ready &&
@@ -54,11 +54,13 @@ export function WhatsAppSettings() {
       <div>
         <h2 className="font-semibold text-lg">WhatsApp do financeiro</h2>
         <p className="text-muted-foreground">
-          {s.fly
-            ? "Wappfly · Pareamento externo"
-            : s.evo
-              ? "Evolution API · Conexão não oficial por QR Code"
-              : "Zernio · API oficial da Meta"}{" "}
+          {s.wapi
+            ? "W-API · WhatsApp financeiro"
+            : s.fly
+              ? "Wappfly · Pareamento externo"
+              : s.evo
+                ? "Evolution API · Conexão não oficial por QR Code"
+                : "Zernio · API oficial da Meta"}{" "}
           · Somente testes internos
         </p>
       </div>
@@ -81,12 +83,20 @@ export function WhatsAppSettings() {
                 ["CARBLOCK_EVO_INSTANCE", "Instância dedicada", s.hasProfile],
               ]
             : []),
-          ...(s.evo || s.fly
-            ? []
-            : [["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile]]),
+          ...(s.wapi
+            ? [["CARBLOCK_WAPI_INSTANCE", "ID da instância financeira", s.hasProfile]]
+            : s.evo || s.fly
+              ? []
+              : [["CARBLOCK_ZERNIO_PROFILE", "ID do perfil financeiro na Zernio", s.hasProfile]]),
           ["CARBLOCK_WA_NUMBER", "WhatsApp Business com DDI e DDD, somente dígitos", s.hasPhone],
           [
-            s.fly ? "CARBLOCK_WAPPFLY_TOKEN" : s.evo ? "CARBLOCK_EVO_KEY" : "CARBLOCK_ZERNIO_KEY",
+            s.wapi
+              ? "CARBLOCK_WAPI_TOKEN"
+              : s.fly
+                ? "CARBLOCK_WAPPFLY_TOKEN"
+                : s.evo
+                  ? "CARBLOCK_EVO_KEY"
+                  : "CARBLOCK_ZERNIO_KEY",
             "Chave de API da " + vendor,
             s.hasToken,
           ],
@@ -126,7 +136,7 @@ export function WhatsAppSettings() {
             disabled={!ready || check.isPending}
             onClick={() => check.mutate({ operation: "connect" })}
           >
-            {s.evo ? "Gerar QR Code" : "Conectar WhatsApp Business"}
+            {s.evo || s.wapi ? "Gerar QR Code" : "Conectar WhatsApp Business"}
           </Button>
         )}
         <Button
@@ -136,7 +146,20 @@ export function WhatsAppSettings() {
           Verificar conexão
         </Button>
       </div>
-      {s.evo && check.data?.qr && (
+      {s.wapi && (
+        <p>
+          <a
+            className="text-primary underline"
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://painel.w-api.app/"
+          >
+            Abrir painel W-API ↗
+          </a>{" "}
+          · Se já conectou o celular, clique em Verificar conexão.
+        </p>
+      )}
+      {(s.evo || s.wapi) && check.data?.provider === s.provider && check.data?.qr && (
         <div>
           <img width="280" src={check.data.qr} alt="QR Code temporário de conexão" />
           <p>
@@ -145,7 +168,7 @@ export function WhatsAppSettings() {
           </p>
         </div>
       )}
-      {!s.fly && !s.evo && check.data?.authUrl && (
+      {!s.wapi && !s.fly && !s.evo && check.data?.authUrl && (
         <div className="space-y-2 rounded-lg border p-3">
           <p>
             Selecione a opção de manter o WhatsApp Business no celular. Se for solicitada a exclusão
@@ -186,7 +209,7 @@ export function WhatsAppSettings() {
           Mensagem de teste {s.recipient && "· final " + s.recipient}
         </h3>
         <p>
-          {s.evo || s.fly
+          {s.wapi || s.evo || s.fly
             ? "Mensagem de teste da CarBlock."
             : "Modelo hello_world em inglês. Use um destinatário interno autorizado na Meta."}{" "}
           Nenhum envio automático para clientes.
@@ -240,13 +263,15 @@ export function WhatsAppSettings() {
           Último teste · {outcomes[s.lastTest]}
         </p>
       )}
-      {check.data?.accepted && (!s.fly || !s.lastTest || status.isFetching) && (
-        <p role="status">
-          {check.data.queued
-            ? "Teste na fila da Wappfly. Aguarde sem reenviar."
-            : "Teste aceito pela " + vendor + ". Confira a entrega no celular."}
-        </p>
-      )}
+      {check.data?.provider === s.provider &&
+        check.data?.accepted &&
+        (!s.fly || !s.lastTest || status.isFetching) && (
+          <p role="status">
+            {check.data.queued
+              ? "Teste na fila da Wappfly. Aguarde sem reenviar."
+              : "Pedido de teste aceito pela " + vendor + ". Confira a entrega no celular."}
+          </p>
+        )}
     </section>
   );
 }

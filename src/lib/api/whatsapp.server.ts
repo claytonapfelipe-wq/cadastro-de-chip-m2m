@@ -21,7 +21,7 @@ export async function whatsappConnection(
   provider = "zernio",
 ) {
   await requireActiveAdmin(caller, actor);
-  const config = await admin.rpc("carblock_wa_config" as never, { actor } as never);
+  const config = await admin.rpc("wa_config_v2" as never, { actor } as never);
   const parsed = credentials.safeParse(config.data);
   if (config.error || !parsed.success)
     throw Error("Não foi possível consultar a configuração protegida.");
@@ -35,10 +35,11 @@ export async function whatsappConnection(
   const active =
     secrets["CARBLOCK_WA_PROVIDER"]?.trim() ||
     (secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim() ? "wappfly" : "zernio");
+  const wapi = active === "wapi";
   const evo = active === "evolution";
   const fly = active === "wappfly";
   const flyToken = secrets["CARBLOCK_WAPPFLY_TOKEN"]?.trim();
-  if (!fly && !evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
+  if (!wapi && !fly && !evo && active !== "zernio") throw Error("Provedor inválido no Vault.");
   async function testResult(outcome: string | null = null, reference: string | null = null) {
     const response = await admin.rpc(
       "wa_test_result" as never,
@@ -51,9 +52,10 @@ export async function whatsappConnection(
   }
   const status = {
     lastTest: fly && operation === "status" ? await testResult() : null,
+    wapi,
     evo,
     fly,
-    personal: fly && parsed.data.personal === true,
+    personal: (wapi || fly) && parsed.data.personal === true,
     provider: active,
     queued: false,
     usage: null as Awaited<ReturnType<typeof verifyWappfly>> | null,
@@ -61,10 +63,18 @@ export async function whatsappConnection(
     hasUrl: !!secrets["CARBLOCK_EVO_URL"],
     open,
     authUrl: "",
-    hasProfile: evo
-      ? !!secrets["CARBLOCK_EVO_INSTANCE"]
-      : !!profile && /^[a-f0-9]{24}$/i.test(profile),
-    hasToken: fly ? !!flyToken : evo ? !!secrets["CARBLOCK_EVO_KEY"] : !!token,
+    hasProfile: wapi
+      ? !!secrets["CARBLOCK_WAPI_INSTANCE"]
+      : evo
+        ? !!secrets["CARBLOCK_EVO_INSTANCE"]
+        : !!profile && /^[a-f0-9]{24}$/i.test(profile),
+    hasToken: wapi
+      ? !!secrets["CARBLOCK_WAPI_TOKEN"]
+      : fly
+        ? !!flyToken
+        : evo
+          ? !!secrets["CARBLOCK_EVO_KEY"]
+          : !!token,
     hasPhone: !!validPhone,
     recipient: validTo ? to.slice(-4) : null,
   };
@@ -79,6 +89,50 @@ export async function whatsappConnection(
     return result.data === true;
   };
   if (provider !== active) throw Error("Provedor alterado. Atualize a página.");
+  if (wapi) {
+    if (!validPhone || !status.hasToken || !status.hasProfile)
+      throw Error("Complete os dados da W-API no Vault.");
+    if (operation === "test" && (!open || !validTo || expected !== to.slice(-4)))
+      throw Error("Confira autorização e destino do teste.");
+    const response = await admin.rpc(
+      "wa_wapi" as never,
+      { actor, op: operation, expected: expected ?? null } as never,
+    );
+    const parsedResult = z
+      .object({
+        state: z.string(),
+        number: z.string().optional(),
+        qr: z
+          .string()
+          .max(200000)
+          .regex(/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/)
+          .optional(),
+        code: z.number().optional(),
+      })
+      .safeParse(response.data);
+    if (response.error || !parsedResult.success)
+      throw Error("Resultado indisponível. Confira o painel W-API antes de repetir.");
+    const r = parsedResult.data;
+    if (operation === "connect" && r.state === "qr" && r.qr)
+      return { ...status, qr: r.qr, number: "", accepted: false };
+    if (operation !== "test" && r.state === "verified" && r.number === "+" + phone)
+      return { ...status, number: r.number, accepted: false };
+    if (operation === "test" && r.state === "accepted")
+      return { ...status, number: "+" + phone, accepted: true };
+    const errors: Record<string, string> = {
+      blocked: "Aguarde cinco minutos entre testes.",
+      offline: "Não foi possível verificar a conexão da W-API.",
+      mismatch: "A W-API não confirmou o número financeiro. Confira a instância no painel.",
+      qr_missing:
+        "QR indisponível. Faça o pareamento no painel da W-API e clique em Verificar conexão.",
+      refused: "A W-API recusou o pedido. Confira o plano e o destinatário.",
+    };
+    const message =
+      r.code === 401 || r.code === 403
+        ? "Confira o token e o ID da instância W-API."
+        : (errors[r.state] ?? "Resultado incerto. Confira a W-API antes de repetir.");
+    throw Error(message + (r.code && r.code >= 400 ? " HTTP " + r.code : ""));
+  }
   if (fly) {
     if (operation === "connect") throw Error("Faça o pareamento no painel Wappfly.");
     if (!validPhone || !flyToken) throw Error("Confira o número e o token Wappfly no Vault.");

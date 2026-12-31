@@ -60,13 +60,21 @@ export const messagesFn = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (data.op === "settings" && data.enabled) {
       const { whatsappConnection } = await import("./whatsapp.server");
+      const status = await whatsappConnection(
+        context.supabase,
+        supabaseAdmin,
+        context.userId,
+        "status",
+      );
+      if (!["wapi", "wappfly"].includes(status.provider))
+        throw Error("Provedor sem agendamento configurado.");
       await whatsappConnection(
         context.supabase,
         supabaseAdmin,
         context.userId,
         "verify",
         undefined,
-        "wappfly",
+        status.provider,
       );
     }
     const result = await supabaseAdmin.rpc(

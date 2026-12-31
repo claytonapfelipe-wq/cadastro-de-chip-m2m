@@ -8,7 +8,7 @@ const labels: Record<string, string> = {
   pending: "Agendadas",
   sending: "Em processamento",
   sent: "Enviadas",
-  queued: "Na fila da Wappfly",
+  queued: "Na fila do provedor",
   failed: "Com erro",
   unknown: "A conferir",
   cancelled: "Canceladas",
@@ -83,7 +83,7 @@ export function MessageCron() {
               gap = Number(f.get("gap"));
             if (
               await decide(
-                enabled ? "Ativar envios da Wappfly?" : "Salvar com a fila pausada?",
+                enabled ? "Ativar envios pelo WhatsApp?" : "Salvar com a fila pausada?",
                 enabled
                   ? "Mensagens já agendadas poderão sair automaticamente. Confirme que o teste interno funcionou."
                   : "Os agendamentos serão mantidos.",

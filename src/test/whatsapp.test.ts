@@ -4,7 +4,7 @@ import { whatsappConnection } from "@/lib/api/whatsapp.server";
 function setup(active = true, open = true, reserve = true) {
   const rpc = vi.fn(async (name: string) => ({
     data:
-      name === "carblock_wa_config"
+      name === "wa_config_v2"
         ? {
             open,
             credentials: {

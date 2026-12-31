@@ -50,7 +50,7 @@ it.each(["sent", "queued", "failed", "wrong", "empty", "unknown"])(
     const admin = {
       rpc: async (name: string) => ({
         data:
-          name === "carblock_wa_config"
+          name === "wa_config_v2"
             ? {
                 open: true,
                 credentials: {
