@@ -1,3 +1,4 @@
+import { MessageCampaign, TestMessage } from "./MessageCampaign";
 import { MessageVariables, PrintPreview } from "./MessageVariables";
 import { variablesFn } from "@/lib/api/variables.functions";
 import { useRef, useState } from "react";
@@ -151,7 +152,16 @@ export function MessageCron() {
   return (
     <section className="space-y-4 text-sm">
       <div className="flex flex-wrap gap-2">
-        {["Modelos", "Variáveis", "Programar", "Alertas", "Horários", "Histórico"].map((x) => (
+        {[
+          "Modelos",
+          "Variáveis",
+          "Teste",
+          "Campanhas",
+          "Programar",
+          "Alertas",
+          "Horários",
+          "Histórico",
+        ].map((x) => (
           <Button
             key={x}
             variant={x === tab ? "default" : "outline"}
@@ -168,6 +178,8 @@ export function MessageCron() {
         WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Intervalo de{" "}
         {s.gap} min
       </p>
+      {tab === "Teste" && <TestMessage />}
+      {tab === "Campanhas" && <MessageCampaign clients={d.clients ?? []} models={d.models} />}
       {catalog.error && <p role="alert">Não foi possível carregar as variáveis.</p>}
       {tab === "Variáveis" &&
         (catalog.data ? (

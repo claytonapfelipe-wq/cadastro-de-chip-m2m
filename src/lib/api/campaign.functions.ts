@@ -1,0 +1,87 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "./pin-middleware";
+const id = z.string().uuid();
+const body = z.string().trim().min(1).max(2000);
+const draft = {
+  body,
+  subject: z.string().trim().min(1).max(160),
+  model: id,
+  revision: z.number().int(),
+  ids: z.array(id).min(1).max(2000),
+};
+const input = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("list") }),
+  z.object({ op: z.literal("cancel"), id }),
+  z.object({
+    op: z.literal("sample"),
+    phone: z.string().regex(/^55[1-9]\d{9,10}$/),
+    body,
+    consent: z.literal(true),
+  }),
+  z.object({ op: z.literal("preview"), ...draft }),
+  z.object({
+    op: z.literal("schedule"),
+    ...draft,
+    id,
+    title: z.string().trim().min(1).max(100),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+      .nullable(),
+    snapshot: z.string().length(32),
+    consent: z.literal(true),
+  }),
+]);
+const row = z.object({
+  id,
+  name: z.string(),
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  reason: z.string().nullable(),
+  body: z.string().nullable(),
+  subject: z.string().nullable(),
+});
+const campaign = z.object({
+  id,
+  title: z.string(),
+  author: z.string(),
+  due: z.string(),
+  total: z.number(),
+  pending: z.number(),
+  sent: z.number(),
+  errors: z.number(),
+  cancelled: z.number(),
+});
+export const campaignFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((x: z.infer<typeof input>) => input.parse(x))
+  .handler(async ({ context, data }) => {
+    const { requireActiveAdmin } = await import("./core.server");
+    await requireActiveAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const r = await supabaseAdmin.rpc(
+      "msg_campaign" as never,
+      { uid: context.userId, p: data } as never,
+    );
+    if (r.error)
+      throw Error(
+        data.op === "sample"
+          ? "Resultado incerto. Confira o WhatsApp antes de repetir."
+          : r.error.code === "23505"
+            ? "Agendamento já registrado. Confira o histórico."
+            : "Revise os cadastros, a data e o modelo e gere uma nova prévia.",
+      );
+    return {
+      campaigns: data.op === "list" ? z.array(campaign).parse(r.data) : [],
+      preview:
+        data.op === "preview"
+          ? z.object({ rows: z.array(row), snapshot: z.string() }).parse(r.data)
+          : null,
+      state: data.op === "sample" ? z.object({ state: z.string() }).parse(r.data).state : "",
+      count:
+        data.op === "schedule" || data.op === "cancel"
+          ? z.object({ count: z.number() }).parse(r.data).count
+          : 0,
+    };
+  });

@@ -1,0 +1,468 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { campaignFn } from "@/lib/api/campaign.functions";
+import { decide } from "@/lib/decision";
+import { Button } from "@/components/ui/button";
+const field = "block w-full p-2 my-1 bg-background rounded-lg border";
+const box = "rounded-2xl border bg-card p-5 space-y-4 min-w-0";
+const bubble = "p-4 bg-muted rounded-xl break-words whitespace-pre-wrap";
+function Editor({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+  return (
+    <div>
+      <label>
+        Mensagem
+        <textarea
+          className={field}
+          rows={7}
+          value={value}
+          maxLength={2000}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Olá! 😊 Temos um aviso importante…"
+        />
+      </label>
+      <div className="flex flex-wrap gap-1 items-center">
+        {["😊", "👋", "🚗", "📡", "💙", "✅", "⚠️", "📅", "🔔", "💳", "📌", "🙏"].map((x) => (
+          <button
+            type="button"
+            className="rounded-lg p-1 hover:bg-muted text-lg"
+            key={x}
+            disabled={value.length + x.length > 2000}
+            onClick={() => onChange(value + x)}
+          >
+            {x}
+          </button>
+        ))}
+        <span className="ml-auto text-xs">{value.length}/2000</span>
+      </div>
+    </div>
+  );
+}
+function Sample({ body }: { body: string }) {
+  const [phone, set] = useState(""),
+    [consent, allow] = useState(false);
+  const call = useServerFn(campaignFn);
+  const test = useMutation({
+    mutationFn: (dest: string) =>
+      call({ data: { op: "sample", phone: dest, body, consent: true } }),
+    retry: false,
+  });
+  const digits = phone.replace(/\D/g, ""),
+    dest = [10, 11].includes(digits.length) ? "55" + digits : digits;
+  const state = test.data?.state;
+  return (
+    <div className="border-t pt-3 space-y-2">
+      <h3 className="font-semibold">Teste somente pelo WhatsApp</h3>
+      <p>Envio imediato, mesmo com a fila pausada. Aguarde pelo menos 5 minutos entre testes.</p>
+      <label className="block">
+        Celular de teste com DDD
+        <input
+          disabled={test.isPending}
+          className={field}
+          type="tel"
+          value={phone}
+          placeholder="(41) 99999-9999"
+          onChange={(e) => {
+            set(e.target.value);
+            allow(false);
+            test.reset();
+          }}
+        />
+      </label>
+      <label className="block">
+        <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} /> Tenho
+        autorização para enviar o teste a este número.
+      </label>
+      <Button
+        disabled={
+          test.isPending ||
+          !consent ||
+          !/^55[1-9]\d{9,10}$/.test(dest) ||
+          !body.trim() ||
+          /[{}]/.test(body) ||
+          body.includes("[faltando ") ||
+          body.length > 2000
+        }
+        onClick={async () => {
+          if (await decide("Enviar um teste agora para +" + dest + "?", body)) {
+            allow(false);
+            test.mutate(dest);
+          }
+        }}
+      >
+        {test.isPending ? "Enviando…" : "Enviar mensagem de teste"}
+      </Button>
+      <p role="status">
+        {test.error?.message ||
+          (state === "accepted"
+            ? "Teste aceito pela W-API. Confirme o recebimento no celular."
+            : state === "wait"
+              ? "Aguarde o intervalo após o último envio."
+              : state === "unknown"
+                ? "Resultado incerto. Confira o celular antes de repetir."
+                : state
+                  ? "Teste não aceito. Verifique a conexão da W-API e o número."
+                  : "")}
+      </p>
+    </div>
+  );
+}
+export function TestMessage() {
+  const [text, write] = useState("");
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className={box}>
+        <h2 className="text-lg font-semibold">Mensagem de teste</h2>
+        <Editor value={text} onChange={write} />
+        <p>Use texto livre e emojis. Para testar variáveis, use a prévia de uma campanha.</p>
+      </div>
+      <div className={box}>
+        <h3 className="font-semibold">Prévia</h3>
+        <p className={bubble}>{text || "Sua mensagem aparecerá aqui."}</p>
+        <Sample body={text} />
+      </div>
+    </div>
+  );
+}
+type Contact = {
+  id: string;
+  name: string;
+  kind: string;
+  email?: string | null | undefined;
+  phone?: string | null | undefined;
+};
+type Model = {
+  id: string;
+  name: string;
+  active: boolean;
+  kind: string;
+  revision: number;
+  body: string;
+  subject: string;
+};
+export function MessageCampaign({ clients, models }: { clients: Contact[]; models: Model[] }) {
+  const call = useServerFn(campaignFn),
+    cache = useQueryClient();
+  const [model, pick] = useState<Model>(),
+    [title, name] = useState(""),
+    [body, write] = useState(""),
+    [subject, setSubject] = useState(""),
+    [ids, select] = useState<string[]>([]),
+    [search, find] = useState(""),
+    [date, when] = useState(""),
+    [index, view] = useState(0),
+    [consent, allow] = useState(false),
+    [request, key] = useState("");
+  const list = useQuery({
+    queryKey: ["campaigns"],
+    queryFn: async () => (await call({ data: { op: "list" } })).campaigns,
+    refetchInterval: 30000,
+  });
+  const mutate = useMutation({
+    mutationFn: (data: Parameters<typeof call>[0]["data"]) => call({ data }),
+    retry: false,
+    onSuccess: (_, x) => {
+      if (x.op !== "preview") {
+        void cache.invalidateQueries({ queryKey: ["campaigns"] });
+        void cache.invalidateQueries({ queryKey: ["cron-wa"] });
+      }
+      if (x.op === "schedule") {
+        select([]);
+        allow(false);
+        when("");
+      }
+    },
+  });
+  const rows = mutate.data?.preview?.rows ?? [],
+    row = rows[index],
+    bad = rows.filter((x) => x.reason);
+  function reset() {
+    mutate.reset();
+    allow(false);
+    view(0);
+  }
+  const eligible = (c: Contact) =>
+    /^55[1-9]\d{9,10}$/.test(c.phone ?? "") &&
+    /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
+  const results = clients.filter(
+    (c) =>
+      c.kind === "cliente" &&
+      [c.name, c.phone, c.email].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const draft = { model: model?.id ?? "", revision: model?.revision ?? 0, ids, body, subject };
+  return (
+    <div className="space-y-4">
+      <fieldset
+        disabled={mutate.isPending}
+        className="grid gap-4 xl:grid-cols-2 items-start min-w-0"
+      >
+        <div className={box}>
+          <h2 className="text-lg font-semibold">Nova campanha</h2>
+          <label className="block">
+            Nome da campanha
+            <input
+              className={field}
+              maxLength={100}
+              value={title}
+              onChange={(e) => name(e.target.value)}
+            />
+          </label>
+          <label className="block">
+            Modelo de cliente
+            <select
+              className={field}
+              value={model?.id ?? ""}
+              onChange={(e) => {
+                reset();
+                const m = models.find((x) => x.id === e.target.value);
+                pick(m);
+                write(m?.body ?? "");
+                setSubject(m?.subject ?? "");
+              }}
+            >
+              <option value="">Selecione um modelo ativo</option>
+              {models
+                .filter((m) => m.kind === "cliente" && m.active)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {model && (
+            <>
+              <p>
+                Edite o texto desta campanha sem alterar o modelo. Desativar o modelo cancela os
+                envios pendentes.
+              </p>
+              <label className="block">
+                Assunto do e-mail
+                <input
+                  className={field}
+                  value={subject}
+                  maxLength={160}
+                  onChange={(e) => {
+                    reset();
+                    setSubject(e.target.value);
+                  }}
+                />
+              </label>
+              <Editor
+                value={body}
+                onChange={(v) => {
+                  reset();
+                  write(v);
+                }}
+              />
+            </>
+          )}
+          <h3 className="font-semibold">Clientes · {ids.length} selecionados</h3>
+          <input
+            type="search"
+            className={field}
+            placeholder="Buscar nome, WhatsApp ou e-mail"
+            aria-label="Buscar clientes"
+            value={search}
+            onChange={(e) => find(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                reset();
+                const numbers = new Set(
+                  clients.filter((c) => ids.includes(c.id)).map((c) => c.phone),
+                );
+                const next = [...ids];
+                for (const x of results)
+                  if (eligible(x) && !numbers.has(x.phone)) {
+                    numbers.add(x.phone);
+                    next.push(x.id);
+                  }
+                select(next);
+              }}
+            >
+              Selecionar válidos do filtro
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                reset();
+                select([]);
+              }}
+            >
+              Limpar seleção
+            </Button>
+          </div>
+          <p className="text-xs">
+            A seleção do filtro mantém um cadastro por WhatsApp e exige e-mail. Confira os
+            destinatários autorizados.
+          </p>
+          <div className="max-h-64 overflow-auto divide-y">
+            {results.map((c) => (
+              <label key={c.id} className="block py-2 break-words">
+                <input
+                  type="checkbox"
+                  disabled={!eligible(c) && !ids.includes(c.id)}
+                  checked={ids.includes(c.id)}
+                  onChange={(e) => {
+                    reset();
+                    select(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id));
+                  }}
+                />{" "}
+                {c.name}
+                <span className="block text-xs ml-5">
+                  {c.phone} · {c.email} {!eligible(c) && " · Revisar contato"}
+                </span>
+              </label>
+            ))}
+          </div>
+          <Button
+            disabled={!model || !ids.length || !body.trim() || !subject.trim() || ids.length > 2000}
+            onClick={() => {
+              reset();
+              key(crypto.randomUUID());
+              mutate.mutate({ op: "preview", ...draft });
+            }}
+          >
+            Visualizar mensagens ({ids.length})
+          </Button>
+        </div>
+        <div className={box}>
+          <h2 className="text-lg font-semibold">Revisar e programar</h2>
+          {!row && (
+            <p>Selecione os clientes e gere as prévias. Nenhuma mensagem sai nessa etapa.</p>
+          )}
+          {row && (
+            <>
+              <label className="block">
+                Prévia {index + 1} de {rows.length}
+                <select
+                  value={index}
+                  className={field}
+                  onChange={(e) => view(Number(e.target.value))}
+                >
+                  {rows.map((x, i) => (
+                    <option value={i} key={x.id}>
+                      {x.reason ? "⚠ " : ""}
+                      {x.name} · {x.phone}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="break-words">
+                {row.email} · +{row.phone}
+              </p>
+              <strong>{row.subject}</strong>
+              <p className={bubble}>{row.body}</p>
+              {row.reason ? (
+                <p className="text-destructive">{row.reason}</p>
+              ) : (
+                <Sample key={request + row.id} body={row.body ?? ""} />
+              )}
+              {bad.length ? (
+                <p className="text-destructive">
+                  {bad.length} prévias com pendências. Revise os itens marcados com ⚠.
+                </p>
+              ) : (
+                <>
+                  <label className="block">
+                    Início em Brasília · vazio para o próximo horário permitido
+                    <input
+                      type="datetime-local"
+                      className={field}
+                      value={date}
+                      onChange={(e) => {
+                        when(e.target.value);
+                        allow(false);
+                      }}
+                    />
+                  </label>
+                  <p>
+                    Um destinatário por vez, seguindo a aba Horários. A fila retoma no próximo dia
+                    permitido.
+                  </p>
+                  <label className="block">
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => allow(e.target.checked)}
+                    />{" "}
+                    Revisei os contatos e confirmo que todos autorizaram o aviso por WhatsApp e
+                    e-mail.
+                  </label>
+                  <Button
+                    disabled={!title.trim() || !consent}
+                    onClick={async () => {
+                      if (
+                        await decide(
+                          "Agendar para " + ids.length + " clientes?",
+                          title +
+                            " · WhatsApp + e-mail · " +
+                            (date.replace("T", " ") || "Próximo horário permitido"),
+                        )
+                      )
+                        mutate.mutate({
+                          ...draft,
+                          op: "schedule",
+                          id: request,
+                          snapshot: mutate.data!.preview!.snapshot,
+                          title,
+                          consent: true,
+                          date: date || null,
+                        });
+                    }}
+                  >
+                    Agendar campanha
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          <p role="status">
+            {mutate.error?.message ||
+              (mutate.isPending
+                ? "Processando…"
+                : mutate.isSuccess && !mutate.data.preview
+                  ? mutate.data.count +
+                    (mutate.variables.op === "cancel"
+                      ? " agendamentos cancelados."
+                      : " agendamentos registrados.")
+                  : "")}
+          </p>
+        </div>
+      </fieldset>
+      <div className={box}>
+        <h3 className="font-semibold">Campanhas recentes</h3>
+        {list.error?.message}
+        {list.data?.length === 0 && "Nenhuma campanha registrada."}
+        {list.data?.map((x) => (
+          <article className="border-t pt-3" key={x.id}>
+            <strong>{x.title}</strong> · {x.author} ·{" "}
+            {new Date(x.due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+            <p>
+              {x.total} clientes · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
+              {x.errors} a revisar · {x.cancelled} canceladas
+            </p>
+            {x.pending > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={mutate.isPending}
+                onClick={async () => {
+                  if (await decide("Cancelar os envios pendentes?", x.title))
+                    mutate.mutate({ op: "cancel", id: x.id });
+                }}
+              >
+                Cancelar pendentes
+              </Button>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
