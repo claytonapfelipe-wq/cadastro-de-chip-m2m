@@ -493,3 +493,32 @@ export const saveMarcaFn = createServerFn({ method: "POST" })
       (await import("./settings.server")).saveMarca(context.supabase, data),
     ),
   );
+
+export const monthlyReviewFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { notice?: string }) =>
+    z.object({ notice: z.string().uuid().optional() }).parse(data),
+  )
+  .handler(({ context, data }) =>
+    safeOperation(async () => {
+      const res = await context.supabase.rpc(
+        "monthly_review" as never,
+        { target: data.notice ?? null } as never,
+      );
+      if (res.error) throw new Error(res.error.message);
+      return z
+        .array(
+          z.object({
+            notice: z.string(),
+            reminder: z.string().nullable(),
+            mine: z.boolean(),
+            staff: z.string(),
+            created: z.string(),
+            title: z.string(),
+            body: z.string(),
+            confirmed: z.string().nullable(),
+          }),
+        )
+        .parse(res.data);
+    }),
+  );

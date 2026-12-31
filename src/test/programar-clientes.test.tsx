@@ -66,3 +66,25 @@ it("seleciona somente revendedores com os dois contatos", () => {
   expect(screen.getByText("Visualizar mensagens (1)")).toBeTruthy();
   view.unmount();
 });
+
+it("junta clientes e revendedores sem incluir equipe ou repetir WhatsApp", () => {
+  const clients = ["cliente", "revendedor", "equipe", "revendedor"].map((kind, i) => ({
+    kind,
+    id: String(i),
+    name: "Pessoa " + i,
+    phone: "554199999999" + (i === 3 ? 0 : i),
+    email: "teste@example.com",
+  }));
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MessageCampaign models={[]} clients={clients} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("Público"), { target: { value: "ambos" } });
+  fireEvent.click(screen.getByText("Selecionar todos os clientes e revendedores"));
+  expect(screen.getByText("Visualizar mensagens (2)")).toBeTruthy();
+  expect(screen.queryByLabelText(/Pessoa 2/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Público"), { target: { value: "cliente" } });
+  expect(screen.getByText("Visualizar mensagens (0)")).toBeTruthy();
+  view.unmount();
+});

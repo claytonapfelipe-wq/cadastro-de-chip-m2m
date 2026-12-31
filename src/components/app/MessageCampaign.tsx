@@ -264,7 +264,14 @@ export function MessageCampaign({
   const call = useServerFn(campaignFn),
     cache = useQueryClient();
   const [audience, setAudience] = useState(preset?.kind ?? "cliente");
-  const group = audience === "revendedor" ? "revendedores" : "clientes";
+  const mixed = audience === "ambos";
+  const matches = (kind: string) =>
+    mixed ? kind === "cliente" || kind === "revendedor" : kind === audience;
+  const group = mixed
+    ? "clientes e revendedores"
+    : audience === "revendedor"
+      ? "revendedores"
+      : "clientes";
   const [model, pick] = useState<Model | undefined>(preset),
     [title, name] = useState(preset?.name ?? ""),
     [body, write] = useState(preset?.body ?? ""),
@@ -308,10 +315,17 @@ export function MessageCampaign({
     !!messagingPhone(c.phone ?? "") && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email ?? "");
   const results = clients.filter(
     (c) =>
-      c.kind === audience &&
+      matches(c.kind) &&
       [c.name, c.phone, c.email].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const draft = { model: model?.id ?? "", revision: model?.revision ?? 0, ids, body, subject };
+  const draft = {
+    mixed,
+    model: model?.id ?? "",
+    revision: model?.revision ?? 0,
+    ids,
+    body,
+    subject,
+  };
   return (
     <div className="space-y-4">
       <fieldset
@@ -349,6 +363,7 @@ export function MessageCampaign({
                 >
                   <option value="cliente">Clientes</option>
                   <option value="revendedor">Revendedores</option>
+                  <option value="ambos">Clientes e revendedores</option>
                 </select>
               </label>
               <label className="block">
@@ -366,7 +381,7 @@ export function MessageCampaign({
                 >
                   <option value="">Selecione um modelo ativo</option>
                   {models
-                    .filter((m) => m.kind === audience && m.active)
+                    .filter((m) => matches(m.kind) && m.active)
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -449,7 +464,25 @@ export function MessageCampaign({
             A seleção do filtro mantém um cadastro por WhatsApp e exige e-mail. Confira os
             destinatários autorizados.
           </p>
-          {audience === "revendedor" && results.some((c) => !eligible(c)) && (
+          {mixed && (
+            <div className="rounded-lg bg-muted p-3">
+              <p>
+                Use <code>{"{{cliente_nome}}"}</code> ou <code>{"{{revendedor_nome}}"}</code> para
+                personalizar o nome nos dois grupos.
+              </p>
+              {["cliente", "revendedor"].map((kind) => {
+                const all = clients.filter((c) => c.kind === kind);
+                return (
+                  <p key={kind}>
+                    {kind === "cliente" ? "Clientes" : "Revendedores"} ·{" "}
+                    {all.filter((c) => ids.includes(c.id)).length} de {all.length} selecionados ·{" "}
+                    {all.filter((c) => !eligible(c)).length} com contato incompleto ou inválido
+                  </p>
+                );
+              })}
+            </div>
+          )}
+          {audience !== "cliente" && results.some((c) => !eligible(c)) && (
             <p role="status">
               Em Revendedores, confira o telefone com DDD e o e-mail dos cadastros marcados para
               revisão.
@@ -467,7 +500,7 @@ export function MessageCampaign({
                     select(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id));
                   }}
                 />{" "}
-                {c.name}
+                {c.name} {mixed && " · " + c.kind}
                 <span className="block text-xs ml-5">
                   {c.phone || "WhatsApp ausente ou inválido"} · {c.email || "Sem e-mail"}{" "}
                   {!eligible(c) && " · Revisar contato"}

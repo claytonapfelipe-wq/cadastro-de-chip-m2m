@@ -1,3 +1,4 @@
+import { MonthlyReview } from "@/components/app/MonthlyReview";
 import { chipFilterSchema } from "@/lib/chip-rules";
 import { useTeamReminders } from "./TeamReminders";
 import { plural } from "@/lib/utils";
@@ -471,31 +472,33 @@ export function StockAlertBell({ userId }: { userId: string }) {
                 </Button>
               </div>
               {avisos.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={async () => {
-                    // Abrir já limpa do sino; o aviso vai para o histórico.
-                    await abrir(a.id);
-                    setOpen(false);
-                    if (a.href && a.href !== "/painel") window.location.assign(a.href);
-                    else void navigate({ to: "/painel" });
-                  }}
-                  className="w-full rounded-lg border border-primary/40 bg-accent/60 p-2 text-left text-sm hover:bg-accent"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium">{a.title}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{a.body}</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        {a.de ? "de " + a.de + " · " : ""}
-                        {formatDateTimeBR(a.created_at)}
-                      </p>
-                    </div>
-                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div key={a.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        // Abrir já limpa do sino; o aviso vai para o histórico.
+                        await abrir(a.id);
+                        setOpen(false);
+                        if (a.href && a.href !== "/painel") window.location.assign(a.href);
+                        else void navigate({ to: "/painel" });
+                      }}
+                      className="w-full rounded-lg border border-primary/40 bg-accent/60 p-2 text-left text-sm hover:bg-accent"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium">{a.title}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{a.body}</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {a.de ? "de " + a.de + " · " : ""}
+                            {formatDateTimeBR(a.created_at)}
+                          </p>
+                        </div>
+                        <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                      </div>
+                    </button>
+                    <MonthlyReview notice={a.id} />
                   </div>
-                </button>
-              ))}
+                ))}
             </div>
           )}
 

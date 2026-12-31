@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "./pin-middleware";
 const id = z.string().uuid();
 const body = z.string().trim().min(1).max(2000);
 const draft = {
+  mixed: z.boolean().optional(),
   body,
   subject: z.string().trim().min(1).max(160),
   model: id,

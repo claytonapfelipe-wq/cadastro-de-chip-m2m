@@ -1,3 +1,4 @@
+import { MonthlyReview } from "@/components/app/MonthlyReview";
 import { DisputeTasks } from "@/components/app/DisputeTasks";
 import { filtroEquipe, metricas, type Recorte } from "@/lib/produtividade";
 import { formatDateTimeBR } from "@/lib/datetime";
@@ -305,6 +306,7 @@ export function Tarefas({ foco, gestao, sairGestao }: { foco?: string; gestao?: 
         }
       />
 
+      <MonthlyReview />
       {q.data?.is_admin && situacao === "abertas" && !foco && !filtrando && <DisputeTasks />}
       {jornada.data && !jornada.data.pode_gerar_tarefa && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
