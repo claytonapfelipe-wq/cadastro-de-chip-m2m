@@ -2,8 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "./pin-middleware";
 const rule = z.object({
+  name: z.string(),
+  email: z.string(),
   staff: z.string().uuid(),
-  phone: z.string().regex(/^55[1-9]\d{9,10}$/),
+  phone: z.string(),
   categories: z
     .array(
       z.enum([
@@ -23,7 +25,18 @@ const rule = z.object({
 export type BellRule = z.infer<typeof rule>;
 const input = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list") }),
-  rule.extend({ op: z.literal("save"), consent: z.literal(true), include: z.boolean() }),
+  z.object({
+    op: z.literal("batch"),
+    consent: z.literal(true),
+    include: z.boolean(),
+    daily: z.string().uuid().nullable(),
+    rows: z
+      .array(
+        rule.omit({ name: true }).extend({ phone: z.string().regex(/^55[1-9]\d[2-9]\d{7,8}$/) }),
+      )
+      .min(1)
+      .max(500),
+  }),
 ]);
 export const bellFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -33,7 +46,7 @@ export const bellFn = createServerFn({ method: "POST" })
     await requireActiveAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const r = await supabaseAdmin.rpc(
-      "msg_bell" as never,
+      "msg_staff_contacts" as never,
       { uid: context.userId, p: data } as never,
     );
     if (r.error)

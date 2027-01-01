@@ -1,3 +1,4 @@
+import {StaffPhone} from "@/components/app/BellRules";
 import { showPinSettings } from "@/components/app/PersonalPin";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
@@ -226,6 +227,7 @@ function UsuariosPage() {
                 <div className="truncate text-sm text-muted-foreground">
                   @{u.username} · {u.email}
                 </div>
+                {u.active && <StaffPhone id={u.id}/>}
                 <div className="text-xs">
                   {(u as { cpf?: string | null }).cpf ? (
                     <span className="text-muted-foreground">

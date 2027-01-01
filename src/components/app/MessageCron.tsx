@@ -559,7 +559,7 @@ export function MessageCron() {
         </div>
       )}
       {tab === "Alertas" && (
-        <BellRules people={(d.clients ?? []).filter((c) => c.kind === "equipe")} />
+        <BellRules models={d.models.filter(x=>x.kind==="equipe" && x.active && !x.line_event)} />
       )}
       {(tab === "Programar" ||
         (tab === "Alertas" &&
@@ -598,6 +598,7 @@ export function MessageCron() {
               ))}
             </>
           )}
+          {tab === "Programar" && <>
           <label className="block">
             Modelo ativo
             <select
@@ -612,7 +613,7 @@ export function MessageCron() {
               <option value="">Escolha o modelo</option>
               {d.models
                 .filter(
-                  (x) => !x.line_event && x.active && (tab !== "Alertas" || x.kind === "equipe"),
+                  (x) => !x.line_event && x.active,
                 )
                 .map((x) => (
                   <option key={x.id} value={x.id}>
@@ -631,8 +632,7 @@ export function MessageCron() {
               />
             )}
           {selected &&
-            selected.kind === "equipe" &&
-            (tab !== "Alertas" || selected.kind === "equipe") && (
+            selected.kind === "equipe" && (
               <form
                 className="space-y-3"
                 onSubmit={async (e) => {
@@ -642,14 +642,11 @@ export function MessageCron() {
                     !dest ||
                     !email ||
                     !(await decide(
-                      tab === "Alertas" ? "Ativar resumo diário?" : "Agendar nos dois canais?",
+                      "Agendar nos dois canais?",
                       c?.name + " · +" + dest + " · " + email,
                     ))
                   )
                     return;
-                  if (tab === "Alertas")
-                    m.mutate({ op: "alert", recipient: client, model, phone: dest, enabled: true });
-                  else
                     m.mutate({
                       op: "add",
                       recipient: client,
@@ -749,13 +746,14 @@ export function MessageCron() {
                       Confirmei os contatos e a autorização para os dois canais.
                     </label>
                     <Button disabled={!valid || m.isPending}>
-                      {tab === "Alertas" ? "Ativar resumo diário" : "Revisar e agendar"}
+                      Revisar e agendar
                     </Button>
                   </>
                 )}
               </form>
             )}
-        </div>
+         </>}
+          </div>
       )}
       <p role="status" className="sticky bottom-2 bg-card text-primary">
         {m.error?.message ??
