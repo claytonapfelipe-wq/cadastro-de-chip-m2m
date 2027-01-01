@@ -68,7 +68,7 @@ export function Fleet({
     <div className="rounded-xl border p-3 space-y-3 text-sm">
       <div className="flex gap-2 flex-wrap justify-between items-center">
         <strong>Linhas próprias · Somente plataforma</strong>
-        {active && data.admin && (
+        {active && (data.admin || data.manage) && (
           <Button
             type="button"
             size="sm"
@@ -93,7 +93,7 @@ export function Fleet({
           <p>
             {l.model} · IMEI {l.imei} · ICCID {l.iccid ?? "—"} · Plataforma {money(l.platform)}
           </p>
-          {data.admin && (
+          {(data.admin || data.manage) && (
             <div className="flex gap-2 mt-2">
               {active && (
                 <Button
@@ -108,23 +108,30 @@ export function Fleet({
                   Editar
                 </Button>
               )}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={s.save.isPending}
-                onClick={() => {
-                  if (window.confirm("Descartar a linha " + l.phone + " e preservar o histórico?"))
-                    s.save.mutate({ op: "discard", id: l.id }, { onSuccess: () => set(undefined) });
-                }}
-              >
-                Descartar
-              </Button>
+              {data.admin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={s.save.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm("Descartar a linha " + l.phone + " e preservar o histórico?")
+                    )
+                      s.save.mutate(
+                        { op: "discard", id: l.id },
+                        { onSuccess: () => set(undefined) },
+                      );
+                  }}
+                >
+                  Descartar
+                </Button>
+              )}
             </div>
           )}
         </div>
       ))}
-      {active && data.admin && edit !== undefined && (
+      {active && (data.admin || data.manage) && edit !== undefined && (
         <form
           key={edit?.id ?? "new"}
           className="grid sm:grid-cols-2 gap-2"
@@ -203,7 +210,7 @@ export function Fleet({
           <option key={m.key} value={m.model} />
         ))}
       </datalist>
-      <Catalog state={s} admin={data.admin} />
+      <Catalog state={s} admin={data.admin || !!data.models} />
     </div>
   );
 }

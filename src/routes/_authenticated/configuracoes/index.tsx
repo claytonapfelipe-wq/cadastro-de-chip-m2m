@@ -1,3 +1,4 @@
+import {TeamPermissions} from "@/components/app/Team";
 import {MessageCron} from "@/components/app/MessageCron";
 import { WhatsAppSettings } from "@/components/app/WhatsAppSettings";
 import { MessageCircle } from "lucide-react";
@@ -94,6 +95,7 @@ const ABAS = [
   { id: "notificacoes", label: "Notificações", Icon: Bell },
   { id: "email", label: "E-mail", Icon: Mail },
   { id: "whatsapp", label: "WhatsApp", Icon: MessageCircle },
+  { id: "equipe", label: "Permissões de colaboradores", Icon: MessageCircle },
   { id: "mensageria", label: "Mensageria", Icon: MessageCircle },
   { id: "pwa", label: "Aplicativo (PWA)", Icon: Smartphone },
   { id: "tarefas", label: "Tarefas", Icon: ClipboardList },
@@ -109,6 +111,7 @@ const DESCRICAO_ABA: Record<AbaId, string> = {
   notificacoes: "Quem recebe os avisos e o resumo diário",
   email: "Servidor, remetente, senha e teste de envio",
   whatsapp: "Conexão do financeiro e teste de envio",
+  equipe:"Acessos operacionais e modelos individuais",
   mensageria:"Programação e histórico de WhatsApp e e-mail",
   pwa: "Instalação no celular e notificação por push",
   tarefas: "O que o sistema cria sozinho e com que prazo",
@@ -276,7 +279,7 @@ export function Configuracoes() {
         ))}
       </div>
 
-      {aba==="mensageria" ? <MessageCron/> : aba==="whatsapp" ? <WhatsAppSettings/> : aba==="seguranca" ? <DeviceSecurity/> : q.isPending ? (
+      {aba==="equipe" ? <TeamPermissions/> : aba==="mensageria" ? <MessageCron/> : aba==="whatsapp" ? <WhatsAppSettings/> : aba==="seguranca" ? <DeviceSecurity/> : q.isPending ? (
         <Spinner label="Carregando configurações…" />
       ) : q.isError ? (
         <p role="alert" className="text-sm text-destructive">

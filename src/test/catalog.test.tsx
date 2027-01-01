@@ -28,3 +28,19 @@ it("cria variante com tecnologia independente e abre edição do modelo", () => 
   fireEvent.click(screen.getByText("Editar"));
   expect(screen.getByLabelText(/Tecnologia/)).toHaveValue("4G");
 });
+
+it("libera linhas e catálogo separadamente para o colaborador", () => {
+  const state = {
+    data: { admin: false, manage: true, models: false, lines: [] },
+    catalog: { data: [] },
+    save: { mutate: vi.fn() },
+  } as unknown as ReturnType<typeof useFleet>;
+  const { rerender } = render(<Fleet state={state} active monthly={0} />);
+  expect(screen.getByText("Adicionar chip do cliente")).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Catálogo de rastreadores/));
+  expect(screen.queryByText("Criar variante")).toBeNull();
+  const data = { admin: false, manage: false, models: true, lines: [] };
+  rerender(<Fleet state={{ ...state, data }} active monthly={0} />);
+  expect(screen.queryByText("Adicionar chip do cliente")).toBeNull();
+  expect(screen.getByText("Criar variante")).toBeInTheDocument();
+});

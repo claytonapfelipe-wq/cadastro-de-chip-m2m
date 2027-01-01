@@ -17,7 +17,7 @@ export function useFleet(customer: string) {
   const cache = useQueryClient();
   const { data, isError } = useQuery({
     queryKey: ["fleet", customer],
-    queryFn: () => fleet<{ admin: boolean; lines: Line[] }>({ op: "list", customer }),
+    queryFn: () => fleet<{ admin: boolean; manage?:boolean; models?:boolean; stages?:boolean; lines: Line[] }>({ op: "list", customer }),
   });
   const catalog = useQuery({
     queryKey: ["fleet", "models"],
@@ -25,7 +25,7 @@ export function useFleet(customer: string) {
   });
   const progress = useQuery({
     queryKey: ["fleet", customer, "progress"],
-    enabled: data?.admin === true,
+    enabled: data?.admin === true || data?.stages === true,
     queryFn: () => fleet<Record<string, string | null>>({ op: "progress", customer }),
   });
   const save = useMutation({

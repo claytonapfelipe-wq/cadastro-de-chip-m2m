@@ -1,12 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "./pin-middleware";
+import { operationPin } from "./pin-middleware";
 const schema = z.record(z.string(), z.union([z.string().max(120), z.number(), z.null()]));
 export const fleetFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([operationPin("fleet")])
   .inputValidator((p: z.infer<typeof schema>) => schema.parse(p))
   .handler(async ({ context, data: p }) => {
-    if (p["op"] !== "list" && p["op"] !== "catalog") {
+    if (
+      !["list", "catalog", "save", "stage", "progress", "createModel", "editModel"].includes(
+        String(p["op"]),
+      )
+    ) {
       const { requireActiveAdmin } = await import("./core.server");
       await requireActiveAdmin(context.supabase, context.userId);
     }

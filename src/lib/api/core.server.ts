@@ -355,3 +355,10 @@ export async function listAudit(
   const names = Object.fromEntries(people.map((p) => [p.id, p.name]));
   return { entries: result.data ?? [], total: result.count ?? 0, pageSize: size, names, people };
 }
+
+export async function teamOperation(caller:DB,admin:DB,userId:string,input:import("./team.functions").TeamInput){
+ if(["permissions","approve","admin"].includes(input.op)) await requireActiveAdmin(caller,userId);
+ const {data,error}=await admin.rpc("team_ops" as never,{uid:userId,p:input} as never);
+ if(error) throw new AppError("Confira a permissão, o modelo e os dados do contato. Gere uma nova prévia.");
+ return data;
+}

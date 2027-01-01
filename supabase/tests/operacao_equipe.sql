@@ -1,0 +1,30 @@
+begin;
+do $$
+declare a uuid;u uuid;m cb_msg.models;c cb_msg.people;p jsonb;v jsonb;
+begin
+ select id into strict a from public.profiles where public.is_active_admin(id);
+ select id into strict u from public.profiles where public.is_active_user(id) and not public.is_active_admin(id) limit 1;
+ assert not has_function_privilege('authenticated','public.team_ops(uuid,jsonb)','execute');
+ assert public.team_ops(u,'{"op":"access"}')->>'send'='true';
+ perform public.team_ops(u,'{"op":"history"}');
+ perform public.team_ops(a,jsonb_build_object('op','permissions','target',u,'blocked',array['catalog']));
+ assert not cb_team.allowed(u,'catalog');
+ begin perform public.fleet(u,'{"op":"createModel","model":"EQUIPE999","tech":"4G"}');raise exception 'blocked';exception when insufficient_privilege then null;end;
+ perform public.team_ops(a,jsonb_build_object('op','permissions','target',u,'blocked',array[]::text[]));
+ perform public.fleet(u,'{"op":"createModel","model":"EQUIPE999","tech":"4G"}');
+ assert public.fleet(u,'{"op":"list"}')->>'manage'='true';
+ begin perform public.team_ops(u,'{"op":"admin"}');raise exception 'admin';exception when insufficient_privilege then null;end;
+ begin perform public.fleet(u,'{"op":"targets"}');raise exception 'targets';exception when insufficient_privilege then null;end;
+ select * into strict m from cb_msg.models where active and name='Reajuste mensal • 2027';
+ perform public.team_ops(a,jsonb_build_object('op','approve','target',m.id,'approved',true,'revision',m.revision));
+ select * into strict c from cb_msg.people where kind=m.kind and phone ~ '^55[1-9][0-9]{9,10}$' and email like '%@%.%' limit 1;
+ p:=jsonb_build_object('op','preview','recipient',c.id,'model',m.id,'revision',m.revision);
+ v:=public.team_ops(u,p);
+ p:=p||v||'{"op":"send","consent":true}'::jsonb;
+ begin perform public.team_ops(u,p||'{"body":"teste"}'::jsonb);raise exception 'body';exception when insufficient_privilege then null;end;
+ perform public.team_ops(u,p);
+ assert exists(select from cb_msg.queue where actor=u and staff_revision=m.revision);
+ perform public.team_ops(a,jsonb_build_object('op','approve','target',m.id,'approved',false,'revision',m.revision));
+ begin perform public.team_ops(u,p);raise exception 'revoked';exception when no_data_found then null;end;
+end $$;
+rollback;

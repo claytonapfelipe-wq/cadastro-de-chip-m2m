@@ -352,7 +352,7 @@ export const portfolioFn = createServerFn({ method: "GET" })
     return {...portfolio.parse(r.data), summary:(await summaries(context.supabase,[data]))[data]};
   });
 export const pricesFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([operationPin("always")])
   .inputValidator((i: z.input<typeof prices>) => prices.parse(i))
   .handler(async ({ context, data: d }) => {
     const r = await context.supabase.rpc(

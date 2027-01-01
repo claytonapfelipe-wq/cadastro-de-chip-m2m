@@ -1,5 +1,14 @@
 export type Scope =
-  "always" | "assignment" | "chip" | "tag" | "action" | "partner" | "carrier" | "conference";
+  | "team"
+  | "fleet"
+  | "always"
+  | "assignment"
+  | "chip"
+  | "tag"
+  | "action"
+  | "partner"
+  | "carrier"
+  | "conference";
 export function needsPin(scope: Scope, input: unknown) {
   const d = (input ?? {}) as {
     expected?: string | null;
@@ -10,6 +19,10 @@ export function needsPin(scope: Scope, input: unknown) {
     vinculo?: boolean;
   };
   switch (scope) {
+    case "team":
+      return !["admin", "access", "models", "history", "search", "preview"].includes(d.op ?? "");
+    case "fleet":
+      return !["catalog", "list", "progress", "targets"].includes(d.op ?? "");
     case "assignment":
       return d.expected !== null && d.expected !== d.customer;
     case "chip":

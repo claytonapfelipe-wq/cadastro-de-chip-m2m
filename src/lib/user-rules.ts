@@ -38,8 +38,27 @@ export const setCpfSchema = z.object({ id: z.string().uuid(), cpf: cpfSchema });
 export const setActiveSchema = z.object({ id: z.string().uuid(), active: z.boolean() });
 
 /** Permissões por perfil. Futuras permissões operacionais entram aqui. */
+export const teamFeatures = {
+  catalog: "Editar catálogo de rastreadores",
+  lines: "Cadastrar e editar chips do cliente",
+  migration: "Acompanhar migração 2G para 4G",
+  quality: "Controle de qualidade",
+  send: "Enviar modelos individuais",
+  history: "Histórico de envios",
+  tasks: "Minhas conclusões",
+} as const;
+const operations = [
+  "catalog",
+  "lines",
+  "migration",
+  "quality",
+  "send",
+  "history",
+  "tasks",
+] as const;
 export const PERMISSIONS = {
   administrador: [
+    ...operations,
     "usuarios.gerenciar",
     "auditoria.ler",
     "fornecedores.editar",
@@ -49,7 +68,13 @@ export const PERMISSIONS = {
     "feriados.gerenciar",
     "configuracoes.gerenciar",
   ],
-  colaborador: ["fornecedores.editar", "chips.editar", "clientes.editar", "conferencias.editar"],
+  colaborador: [
+    ...operations,
+    "fornecedores.editar",
+    "chips.editar",
+    "clientes.editar",
+    "conferencias.editar",
+  ],
 } as const satisfies Record<AppRole, readonly string[]>;
 export type Permission = (typeof PERMISSIONS)["administrador"][number];
 export function can(role: AppRole | null | undefined, perm: Permission): boolean {

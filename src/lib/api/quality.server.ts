@@ -1,10 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { requireActiveAdmin, AppError } from "./core.server";
+import { AppError } from "./core.server";
 import { reviewRecords, freePageSize, isUnlinked, normalizeText } from "@/lib/quality";
 import { chipRowSchema } from "@/lib/chip-rules";
 import { customerRow } from "@/lib/customer-rules";
 type DB = SupabaseClient<Database>;
+async function requireReview(db: DB) {
+  const { data, error } = await db.rpc("can_review_quality" as never);
+  if (error || !data) throw new AppError("Sem acesso à conferência de qualidade.");
+}
 
 export async function scan<T extends { id: string }>(
   read: (
@@ -20,8 +24,8 @@ export async function scan<T extends { id: string }>(
   }
 }
 
-export async function quality(db: DB, userId: string) {
-  await requireActiveAdmin(db, userId);
+export async function quality(db: DB, _userId: string) {
+  await requireReview(db);
   const [customers, lines, resellers] = await Promise.all([
     scan((after) => {
       const q = db
@@ -54,10 +58,10 @@ export async function quality(db: DB, userId: string) {
 
 export async function qualityItem(
   db: DB,
-  userId: string,
+  _userId: string,
   item: { id: string; type: "chip" | "customer" },
 ) {
-  await requireActiveAdmin(db, userId);
+  await requireReview(db);
   if (item.type === "customer") {
     const [client, lines] = await Promise.all([
       db.from("customers").select("*").eq("id", item.id).single(),
@@ -85,8 +89,8 @@ export async function qualityItem(
   };
 }
 
-export async function unlinkedLines(db: DB, userId: string, filter: { page: number; q: string }) {
-  await requireActiveAdmin(db, userId);
+export async function unlinkedLines(db: DB, _userId: string, filter: { page: number; q: string }) {
+  await requireReview(db);
   const term = normalizeText(filter.q);
   let query = db
     .from("chips")

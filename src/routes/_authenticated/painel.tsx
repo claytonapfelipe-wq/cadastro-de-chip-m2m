@@ -1,3 +1,4 @@
+import {StaffPanel} from "@/components/app/Team";
 import { FinancialPending, LineReview } from "@/components/app/FinancialPending";
 import { CompanyFinance } from "@/components/app/CompanyFinance";
 import { summary as tagSummary } from "@/lib/airtags";
@@ -407,7 +408,7 @@ function Painel() {
         />
       )}
 
-      {d?.is_admin && <Produtividade />}
+      {d?.is_admin ? <Produtividade /> : d && <StaffPanel/>}
 
       {/* 3. dois cartões como no modelo: situação dos chips e valores do mês */}
       {d && (
