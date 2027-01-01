@@ -1,5 +1,34 @@
 const labels: Record<string, string> = {
   name: "Nome",
+  section: "Seção",
+  fields: "Campos alterados",
+  stage: "Etapa",
+  tech: "Tecnologia",
+  model: "Modelo",
+  plate: "Placa",
+  vehicle: "Veículo",
+  platform: "Mensalidade da plataforma",
+  discarded: "Descarte",
+  parent: "Modelo principal",
+  operation: "Operação",
+  attempts: "Tentativas",
+  closed: "Encerrado",
+  fee_cents: "Taxa",
+  price_cents: "Valor",
+  field: "Campo",
+  unit_cents: "Valor unitário",
+  minimum_cents: "Valor mínimo",
+  chip_unit_cents: "Valor por chip",
+  vehicle_unit_cents: "Valor por veículo",
+  paid_cents: "Valor pago",
+  total_cents: "Total",
+  cancellation_fee_cents: "Taxa de cancelamento",
+  reactivation_fee_cents: "Taxa de reativação",
+  result: "Resultado",
+  deadline: "Prazo",
+  role: "Perfil de acesso",
+  full_name: "Nome completo",
+  username: "Usuário",
   serial: "ID da AirTag",
   msisdn: "Linha",
   iccid: "ICCID",
@@ -34,7 +63,7 @@ const labels: Record<string, string> = {
 function display(k: string, v: unknown) {
   if (v == null || v === "") return "—";
   if (typeof v === "boolean") return v ? "Sim" : "Não";
-  if (typeof v === "number" && k.endsWith("_cents"))
+  if (typeof v === "number" && (k.endsWith("_cents") || k === "platform"))
     return (v / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   if (typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v)) return v.split("-").reverse().join("/");
   return typeof v === "object" ? JSON.stringify(v) : String(v);

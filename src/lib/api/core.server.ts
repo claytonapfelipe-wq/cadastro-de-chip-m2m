@@ -324,29 +324,34 @@ export async function setActive(
   return after;
 }
 
-export async function listAudit(caller: DB, admin: DB, actorId: string, page: number) {
+export async function listAudit(
+  caller: DB,
+  admin: DB,
+  actorId: string,
+  page: number,
+  filter?: string,
+) {
   // Histórico aberto para toda a equipe: cada um vê o que foi feito no sistema
   // e por quem. Antes era só administrador.
   const { data: ativo } = await caller.rpc("is_active_user", { _user_id: actorId });
   if (ativo !== true) throw new AppError("Conta sem acesso liberado ou desativada.");
   const size = 50;
   const from = Math.max(0, page) * size;
-  const { data, error, count } = await caller
-    .from("audit_log")
-    .select("*", { count: "exact" })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(from, from + size - 1);
-  if (error) throw new AppError("Falha ao carregar auditoria.");
-  if (page === 0) await audit(admin, { actor_id: actorId, action: "auditoria_consultada" });
-  const ids = [
-    ...new Set((data ?? []).flatMap((e) => [e.actor_id, e.target_user_id]).filter(Boolean)),
-  ] as string[];
-  const { data: names } = ids.length
-    ? await admin.from("profiles").select("id, username, full_name").in("id", ids)
-    : { data: [] };
-  const nameMap = Object.fromEntries(
-    (names ?? []).map((n) => [n.id, `${n.full_name} (@${n.username})`]),
-  );
-  return { entries: data ?? [], total: count ?? 0, pageSize: size, names: nameMap };
+  const query = caller.from("audit_log").select("*", { count: "exact" });
+  if (filter === "unassigned") query.is("actor_id", null);
+  else if (filter) query.eq("actor_id", filter);
+  const [result, directory] = await Promise.all([
+    query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + size - 1),
+    caller.rpc("audit_directory" as never),
+  ]);
+  if (result.error) throw new AppError("Falha ao carregar auditoria.");
+  if (directory.error) throw new AppError("Falha ao carregar colaboradores.");
+  if (page === 0 && !filter)
+    await audit(admin, { actor_id: actorId, action: "auditoria_consultada" });
+  const people = (directory.data ?? []) as { id: string; name: string; active: boolean | null }[];
+  const names = Object.fromEntries(people.map((p) => [p.id, p.name]));
+  return { entries: result.data ?? [], total: result.count ?? 0, pageSize: size, names, people };
 }

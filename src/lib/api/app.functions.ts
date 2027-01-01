@@ -103,8 +103,13 @@ export const setActiveFn = createServerFn({ method: "POST" })
 
 export const listAuditFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { page: number }) =>
-    z.object({ page: z.number().int().min(0).max(10000) }).parse(i),
+  .inputValidator((i: { page: number; actor?: string }) =>
+    z
+      .object({
+        page: z.number().int().min(0).max(10000),
+        actor: z.union([z.string().uuid(), z.literal("unassigned"), z.literal("")]).optional(),
+      })
+      .parse(i),
   )
   .handler(({ data, context }) =>
     run(async () =>
@@ -113,6 +118,7 @@ export const listAuditFn = createServerFn({ method: "GET" })
         await admin(),
         context.userId,
         data.page,
+        data.actor,
       ),
     ),
   );
