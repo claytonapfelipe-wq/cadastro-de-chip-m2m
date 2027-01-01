@@ -19,6 +19,8 @@ export const customerSummary = z.object({
   tags: z.number(),
   otherTags: z.number(),
   monthly: z.number(),
+  platformMonthly: z.number().optional(),
+  ownLines: z.number().optional(),
   lineMonthly: z.number(),
   review: z.number(),
   floor: z.number(),

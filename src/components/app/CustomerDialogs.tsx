@@ -282,7 +282,7 @@ export function CustomerForm({
             </Button>
           </>
         ) : (
-          <form
+          <><form
             className="min-w-0 space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -415,7 +415,6 @@ export function CustomerForm({
               {extraField("observacoes")}
             </div>
             {initial && <CustomerPortfolio id={initial.id} name={initial.name} />}
-            {initial && <CustomerLines customer={{...initial,summary:activity.data?.summary ?? initial.summary}} onSaved={() => onSaved(initial)} />}
             {initial && <AirTags client={initial} />}
             <DialogFooter>
               <Button
@@ -443,6 +442,8 @@ export function CustomerForm({
               )}
             </DialogFooter>
           </form>
+            {initial && <CustomerLines customer={{...initial,summary:activity.data?.summary ?? initial.summary}} onSaved={() => onSaved(initial)} />}
+          </>
         )}
       </DialogContent>
     </Dialog>

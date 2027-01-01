@@ -1,3 +1,5 @@
+import { Equipment, Fleet } from "./Fleet";
+import { useFleet } from "@/lib/use-fleet";
 import { decide } from "@/lib/decision";
 import { PlanTotal } from "./CustomerSummary";
 import { remindFinance } from "@/lib/finance-reminder";
@@ -100,6 +102,7 @@ export function CustomerLines({
   onSaved: () => void;
 }) {
   const get = useServerFn(linkedLinesFn);
+  const fleetState = useFleet(customer.id);
   const search = useServerFn(assignmentSearchFn);
 
   const change = useServerFn(changeHolderFn);
@@ -177,6 +180,7 @@ export function CustomerLines({
         if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
       }}
     >
+      <Fleet key={customer.id} state={fleetState} active={customer.active} monthly={monthly} />
       {/* ---------------- vinculadas ---------------- */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -211,6 +215,12 @@ export function CustomerLines({
         <div className="space-y-2">
           {linked.data?.rows.map((l) => (
             <div key={l.id} className="rounded-lg border p-2 text-sm">
+              <Equipment
+                state={fleetState}
+                id={l.id}
+                model={l.tracker_model ?? ""}
+                active={customer.active && l.status === "ativo"}
+              />
               <LineStatus line={l} active={customer.active} />
               <div className="my-2 flex flex-wrap items-center gap-2">
                 <strong>
@@ -450,7 +460,7 @@ export function CustomerLines({
           ))}
           {linked.data.total > 25 && <p>Página {page + 1} · Use a paginação das linhas acima.</p>}
           <p className="font-medium">
-            Total de linhas · {linked.data.total} · Equivalente mensal ativo ·{" "}
+            Total de linhas CarBlock · {linked.data.total} · Equivalente mensal ativo ·{" "}
             {monthly == null
               ? allPages.isError
                 ? "Indisponível"
@@ -627,7 +637,7 @@ export function AssignmentDialog({
     mutationFn: () => act({ data }),
     onSuccess: () => {
       saveFeedback.success("Vínculo do chip salvo.");
-      if(!editing) void remindFinance(id,months);
+      if (!editing) void remindFinance(id, months);
       onSaved();
       onClose();
     },
@@ -880,7 +890,10 @@ export function AssignmentDialog({
           {mode === "pendente" && (
             <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
               Confirme a propriedade antes de solicitar devolução.{" "}
-              {ownershipHint(typeof cents === "number" ? Math.round(cents / months) : 0, chip.carrier_name ?? chip.carriers?.name)}
+              {ownershipHint(
+                typeof cents === "number" ? Math.round(cents / months) : 0,
+                chip.carrier_name ?? chip.carriers?.name,
+              )}
             </p>
           )}
           {mode === "locacao" && (
@@ -895,8 +908,13 @@ export function AssignmentDialog({
           )}
         </fieldset>
         <h3 className="font-semibold">Plano de pagamento</h3>
-        <PlanTotal linesOnly data={choose ? options.data?.rows.find(row=>row.id===id)?.summary : target?.summary}/>
-        <p className="text-xs text-amber-700">{priceReview(typeof cents==="number" ? cents : null,months)}</p>
+        <PlanTotal
+          linesOnly
+          data={choose ? options.data?.rows.find((row) => row.id === id)?.summary : target?.summary}
+        />
+        <p className="text-xs text-amber-700">
+          {priceReview(typeof cents === "number" ? cents : null, months)}
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="period">Periodicidade</Label>
@@ -984,8 +1002,14 @@ export function AssignmentDialog({
                 setError("Selecione a modalidade e confira as datas de ativação e vencimento.");
                 return;
               }
-              if(months===1 && typeof cents==="number" && cents<3500 && (!editing || chip.sale_cents!==cents || (chip.plan_months??1)!==1)){
-                setError("O mínimo mensal é R$ 35,00 por veículo.");return;
+              if (
+                months === 1 &&
+                typeof cents === "number" &&
+                cents < 3500 &&
+                (!editing || chip.sale_cents !== cents || (chip.plan_months ?? 1) !== 1)
+              ) {
+                setError("O mínimo mensal é R$ 35,00 por veículo.");
+                return;
               }
               const r = assignmentSchema.safeParse(data);
               if (!r.success) {

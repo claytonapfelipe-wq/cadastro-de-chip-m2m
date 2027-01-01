@@ -1,3 +1,4 @@
+vi.mock("@/lib/api/fleet.functions",()=>({fleetFn:async ({data}:{data:{op:string}})=>data.op==="list"?{admin:false,lines:[]}:[]}));
 import {DecisionDialog} from "@/components/app/DecisionDialog";
 import { StockAssignment } from "@/components/app/CustomerDialogs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

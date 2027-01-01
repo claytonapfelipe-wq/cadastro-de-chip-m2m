@@ -61,12 +61,16 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
           Sem receita prevista.
         </p>
       ) : !items.length ? (
-        <p>Sem serviço ativo vinculado. Confira os equipamentos abaixo.</p>
+        data.summary?.ownLines ? (
+          <PlanTotal data={data.summary} />
+        ) : (
+          <p>Sem serviço ativo vinculado. Confira os equipamentos abaixo.</p>
+        )
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              Equivalente mensal · linhas e AirTags
+              Equivalente mensal · linhas, plataforma e AirTags
               {data.summary ? (
                 <PlanTotal data={data.summary} />
               ) : (

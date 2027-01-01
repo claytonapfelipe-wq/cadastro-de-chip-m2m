@@ -2609,6 +2609,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      fleet: { Args: { uid: string; p: Json }; Returns: Json }
       classify_free_batch: { Args: {p_rows:Json; p_kind:string}; Returns: number }
       classify_free_line: { Args: {p_id:string; p_revision:number;p_kind:string}; Returns: undefined }
       accept_invite: {

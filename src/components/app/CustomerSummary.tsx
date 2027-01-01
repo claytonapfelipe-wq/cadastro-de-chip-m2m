@@ -48,16 +48,24 @@ export function PlanTotal({
           ? "Valor a definir"
           : (missing ? "Parcial " : "") + formatMoney(total) + "/mês"}
       </strong>
+      {!linesOnly && !!s.ownLines && (
+        <p>
+          Inclui plataforma · {s.ownLines} linha(s) do cliente ·{" "}
+          {formatMoney(s.platformMonthly ?? 0)}
+        </p>
+      )}
       {!!missing && (
         <p className="font-medium text-amber-700">Conferir valor · {missing} sem preço</p>
       )}
       {s.review > s.floor && (
         <p className="font-semibold text-amber-700">
-          Conferir valor · {s.review-s.floor} abaixo da tabela do ciclo
+          Conferir valor · {s.review - s.floor} abaixo da tabela do ciclo
         </p>
       )}
       {!!s.floor && (
-        <p className="font-semibold text-destructive">Conferir valor · {s.floor} abaixo do mínimo mensal de R$ 35</p>
+        <p className="font-semibold text-destructive">
+          Conferir valor · {s.floor} abaixo do mínimo mensal de R$ 35
+        </p>
       )}
     </div>
   );

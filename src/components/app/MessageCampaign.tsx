@@ -1,3 +1,4 @@
+import { fleet } from "@/lib/use-fleet";
 import { messagingPhone } from "@/lib/messaging-phone";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -253,7 +254,7 @@ type Model = {
   subject: string;
 };
 export function MessageCampaign({
-  clients,
+  clients: allClients,
   models,
   preset,
 }: {
@@ -263,6 +264,18 @@ export function MessageCampaign({
 }) {
   const call = useServerFn(campaignFn),
     cache = useQueryClient();
+  const [technology, setTechnology] = useState("");
+  const targets = useQuery({
+    queryKey: ["fleet", "targets"],
+    enabled: !!technology,
+    queryFn: () => fleet<{ id: string; kind: string; tech: string }[]>({ op: "targets" }),
+  });
+  const audienceIds = new Set(
+    targets.data?.filter((t) => t.tech === technology).map((t) => t.kind + t.id),
+  );
+  const clients = technology
+    ? allClients.filter((c) => audienceIds.has(c.kind + c.id))
+    : allClients;
   const [audience, setAudience] = useState(preset?.kind ?? "cliente");
   const mixed = audience === "ambos";
   const matches = (kind: string) =>
@@ -390,6 +403,44 @@ export function MessageCampaign({
                   <option value="ambos">Clientes e revendedores</option>
                 </select>
               </label>
+              <label className="block">
+                Tecnologia do rastreador
+                <select
+                  className={field}
+                  value={technology}
+                  onChange={(e) => {
+                    reset();
+                    select([]);
+                    setTechnology(e.target.value);
+                  }}
+                >
+                  <option value="">Todas</option>
+                  <option>2G</option>
+                  <option>4G</option>
+                  <option value="Revisar">A conferir</option>
+                </select>
+              </label>
+              {technology && (
+                <p>
+                  {targets.isError
+                    ? "Falha ao consultar equipamentos"
+                    : targets.isPending
+                      ? "Consultando equipamentos…"
+                      : "Somente vínculos ativos. Confira as prévias."}
+                </p>
+              )}
+              {["2G", "4G"].includes(technology) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    reset();
+                    write(body + "\n{{lista_equipamentos_" + technology.toLowerCase() + "}}");
+                  }}
+                >
+                  Inserir lista {technology} na mensagem
+                </Button>
+              )}
               <label className="block">
                 Modelo para {group}
                 <select
