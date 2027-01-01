@@ -210,9 +210,8 @@ function AuthPage() {
           </div>
         </aside>
 
-        {/* Painel de login: mais estreito e translucido. */}
-        <main className="flex items-center justify-center px-4 pb-10 lg:w-[30%] lg:min-w-[380px] lg:max-w-[460px] lg:px-6 lg:pb-0">
-          <div className="w-full rounded-2xl border border-white/25 bg-white/70 px-6 py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-8">
+        <main className="flex items-center justify-center px-4 pb-10 lg:w-[clamp(480px,37vw,556px)] lg:shrink-0 lg:py-5 lg:px-6">
+          <div className="w-full max-w-[508px] rounded-2xl border border-white/25 bg-white/95 px-5 py-7 sm:py-8 shadow-2xl shadow-black/40 backdrop-blur-md sm:px-9">
             <div className="w-full">
               <div className="mb-6 flex items-center gap-2.5">
                 <img
@@ -220,11 +219,13 @@ function AuthPage() {
                   alt=""
                   width={36}
                   height={36}
-                  className="h-9 w-9 shrink-0 object-contain"
+                  className="h-11 w-11 shrink-0 object-contain"
                 />
                 <div className="leading-tight">
-                  <div className="text-sm font-extrabold tracking-tight">Carblock Rastreadores</div>
-                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <div className="text-base font-extrabold tracking-tight">
+                    Carblock Rastreadores
+                  </div>
+                  <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     Cadastro de Chips M2M
                   </div>
                 </div>
@@ -235,7 +236,7 @@ function AuthPage() {
               <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-muted-foreground">
                 BEM-VINDO
               </p>
-              <h2 className="text-3xl font-bold tracking-tight">
+              <h2 className="text-3xl sm:text-[2rem] font-bold tracking-tight">
                 {backup
                   ? "Proteja sua conta"
                   : step === "recover"
@@ -246,7 +247,7 @@ function AuthPage() {
                         ? "Confirme seu PIN"
                         : "Acesse sua conta"}
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-base text-slate-600">
                 {step === "password"
                   ? "Use seu nome de usuário ou e-mail e sua senha."
                   : backup || step === "recover"
@@ -288,14 +289,16 @@ function AuthPage() {
                   {step === "password" ? (
                     <>
                       <div className="space-y-2">
-                        <Label htmlFor="identifier">Usuário ou e-mail</Label>
+                        <Label className="text-base" htmlFor="identifier">
+                          Usuário ou e-mail
+                        </Label>
                         <div className="relative">
                           <UserRound
                             aria-hidden="true"
                             className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                           />
                           <Input
-                            className="h-11 pl-10 bg-secondary/30"
+                            className="h-12 md:text-base pl-10 bg-secondary/30"
                             id="identifier"
                             name="username"
                             autoComplete="username"
@@ -307,7 +310,9 @@ function AuthPage() {
                         </div>
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="password">Senha</Label>
+                        <Label className="text-base" htmlFor="password">
+                          Senha
+                        </Label>
                         <div className="relative">
                           <LockKeyhole
                             aria-hidden="true"
@@ -321,7 +326,7 @@ function AuthPage() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             disabled={!hydrated || loading}
-                            className="h-11 pl-10 pr-10 bg-secondary/30"
+                            className="h-12 md:text-base pl-10 pr-10 bg-secondary/30"
                           />
                           <button
                             type="button"
@@ -385,7 +390,7 @@ function AuthPage() {
                   <button
                     type="button"
                     disabled={loading}
-                    className="text-sm text-primary underline"
+                    className="text-base text-primary underline"
                     onClick={() => {
                       reset();
                       setStep("recover");
@@ -393,7 +398,11 @@ function AuthPage() {
                   >
                     Esqueci meu PIN ou minha senha
                   </button>
-                  <Button type="submit" className="h-11 w-full" disabled={!hydrated || loading}>
+                  <Button
+                    type="submit"
+                    className="h-12 w-full text-base font-semibold"
+                    disabled={!hydrated || loading}
+                  >
                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {step === "password"
                       ? "Entrar"
@@ -403,7 +412,7 @@ function AuthPage() {
                   </Button>
                 </form>
               )}
-              <p className="mt-6 text-center text-xs text-muted-foreground">
+              <p className="mt-6 text-center text-sm text-slate-600">
                 Não tem acesso?{" "}
                 <Link
                   to="/cadastro"
