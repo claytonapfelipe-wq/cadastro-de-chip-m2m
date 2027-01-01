@@ -1,3 +1,4 @@
+import { MessageStorage } from "./MessageStorage";
 import { LineNotices } from "./LineNotices";
 import { messagingPhone } from "@/lib/messaging-phone";
 import { BellRules } from "./BellRules";
@@ -229,6 +230,7 @@ export function MessageCron() {
           "Alertas",
           "Horários",
           "Histórico",
+          "Armazenamento e limpeza",
         ].map((x) => (
           <Button
             key={x}
@@ -759,8 +761,10 @@ export function MessageCron() {
         {m.error?.message ??
           (m.isSuccess ? "Alteração registrada." : m.isPending ? "Salvando…" : "")}
       </p>
+      {tab === "Armazenamento e limpeza" && <MessageStorage />}
       {tab === "Histórico" && (
         <div className={card}>
+          <MessageStorage compact onOpen={() => show("Armazenamento e limpeza")} />
           <h3 className="font-semibold">Fila e histórico</h3>
           <div className="flex gap-2 flex-wrap">
             {Object.entries({ "": "Todas", ...labels }).map(([k, v]) => (
@@ -784,7 +788,7 @@ export function MessageCron() {
           {d.rows?.map((r) => (
             <article className="border-t pt-3 space-y-1" key={r.id}>
               <strong>
-                {r.client} · +{r.phone} · {r.email}
+                {r.client} {r.phone && " · +" + r.phone} {r.email && " · " + r.email}
               </strong>
               <p>
                 Agendada para {date(r.due)} por {r.author}

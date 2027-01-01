@@ -94,7 +94,7 @@ const output = z.object({
         client: z.string(),
         email: z.string().nullable(),
         subject: z.string().nullable(),
-        phone: z.string(),
+        phone: z.string().nullable(),
         due: z.string(),
         state: z.string(),
         body: z.string(),
@@ -141,4 +141,41 @@ export const messagesFn = createServerFn({ method: "POST" })
           : "Atualize a página e confira os contatos, o modelo, as variáveis e o horário.",
       );
     return output.parse(result.data);
+  });
+
+const storageInput = z.union([
+  z.object({ mb: z.number().int().positive().max(2000000000).nullable() }).strict(),
+  z
+    .object({
+      model: z.string().uuid(),
+      policy: z.enum(["festa", "financeiro", "relatorio", "preservar"]).nullable(),
+    })
+    .strict(),
+  z.object({}).strict(),
+]);
+export const storageFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((x: z.infer<typeof storageInput>) => storageInput.parse(x))
+  .handler(async ({ context, data }) => {
+    const { requireActiveAdmin } = await import("./core.server");
+    await requireActiveAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const r = await supabaseAdmin.rpc(
+      "msg_storage" as never,
+      { uid: context.userId, p: data } as never,
+    );
+    if (r.error) throw Error("Não foi possível consultar o armazenamento.");
+    return z
+      .object({
+        db: z.number(),
+        used: z.number(),
+        mb: z.number().nullable(),
+        eligible: z.number(),
+        counts: z.object({ pending: z.number(), cancel: z.number(), resume: z.number() }),
+        runs: z.array(z.object({ ran: z.string(), cleaned: z.number(), bytes: z.number() })),
+        models: z.array(
+          z.object({ id: z.string(), name: z.string(), policy: z.string().nullable() }),
+        ),
+      })
+      .parse(r.data);
   });

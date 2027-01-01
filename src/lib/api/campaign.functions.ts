@@ -115,6 +115,7 @@ export const recentSamplesFn = createServerFn({ method: "POST" })
       .select("created_at,after_data")
       .eq("entity_type", "whatsapp")
       .eq("action", "amostra_whatsapp")
+      .gte("created_at", new Date(Date.now() - 5 * 86400000).toISOString())
       .order("created_at", { ascending: false })
       .limit(5);
     if (error) throw Error("Não foi possível consultar os testes.");
