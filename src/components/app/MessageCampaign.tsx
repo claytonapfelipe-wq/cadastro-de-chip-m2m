@@ -622,7 +622,8 @@ export function MessageCampaign({
               ) : (
                 <>
                   <label className="block">
-                    Início em Brasília · vazio para o próximo horário permitido
+                    Início solicitado em Brasília · a fila respeita os horários configurados e pausa
+                    nos fins de semana e feriados.
                     <input
                       type="datetime-local"
                       className={field}
@@ -680,10 +681,12 @@ export function MessageCampaign({
               (mutate.isPending
                 ? "Processando…"
                 : mutate.isSuccess && !mutate.data.preview
-                  ? mutate.data.count +
-                    (mutate.variables.op === "cancel"
-                      ? " agendamentos cancelados."
-                      : " agendamentos registrados.")
+                  ? mutate.variables?.op === "outside"
+                    ? "Horário da campanha atualizado."
+                    : mutate.data.count +
+                      (mutate.variables.op === "cancel"
+                        ? " agendamentos cancelados."
+                        : " agendamentos registrados.")
                   : "")}
           </p>
         </div>
@@ -695,12 +698,62 @@ export function MessageCampaign({
           {list.data?.length === 0 && "Nenhuma campanha registrada."}
           {list.data?.map((x) => (
             <article className="border-t pt-3" key={x.id}>
-              <strong>{x.title}</strong> · {x.author} ·{" "}
+              <strong>{x.title}</strong> · {x.author} · Início solicitado em Brasília ·{" "}
               {new Date(x.due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
               <p>
                 {x.total} destinatários · {x.pending} pendentes · {x.sent} aceitas nos dois canais ·{" "}
                 {x.errors} a revisar · {x.cancelled} canceladas
               </p>
+              {x.pending > 0 && x.timing && (
+                <p role="status" className="my-2 rounded-lg bg-muted p-3">
+                  <strong>{x.timing.reason}</strong>
+                  {x.timing.opening && (
+                    <>
+                      {" "}
+                      · Próxima janela a partir de{" "}
+                      {new Date(x.timing.opening).toLocaleString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}{" "}
+                      (Brasília). Os envios seguem a ordem e o intervalo da fila.
+                    </>
+                  )}
+                </p>
+              )}
+              {x.pending > 0 && (
+                <Button
+                  type="button"
+                  className="mr-2"
+                  size="sm"
+                  variant="outline"
+                  disabled={mutate.isPending}
+                  onClick={async () => {
+                    if (
+                      await decide(
+                        x.outside
+                          ? "Voltar ao horário normal?"
+                          : "Autorizar envio fora do horário?",
+                        x.title +
+                          " · " +
+                          x.pending +
+                          " pendentes. " +
+                          (x.outside
+                            ? "As próximas mensagens seguirão os horários gerais."
+                            : "Somente esta campanha poderá enviar WhatsApp e e-mail à noite, em feriados e fins de semana. Se o início já passou, a fila poderá começar no próximo minuto. O intervalo será mantido."),
+                      )
+                    )
+                      mutate.mutate({
+                        op: "outside",
+                        id: x.id,
+                        enabled: !x.outside,
+                        consent: true,
+                      });
+                  }}
+                >
+                  {x.outside ? "Voltar ao horário normal" : "Autorizar fora do horário"}
+                </Button>
+              )}
               {x.pending > 0 && (
                 <Button
                   variant="outline"

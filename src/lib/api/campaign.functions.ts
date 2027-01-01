@@ -15,6 +15,7 @@ const draft = {
 const input = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list") }),
   z.object({ op: z.literal("cancel"), id }),
+  z.object({ op: z.literal("outside"), id, enabled: z.boolean(), consent: z.literal(true) }),
   z.object({
     op: z.literal("sample"),
     request: id,
@@ -50,6 +51,8 @@ const row = z.object({
   subject: z.string().nullable(),
 });
 const campaign = z.object({
+  outside: z.boolean().optional(),
+  timing: z.object({ reason: z.string(), opening: z.string().optional() }).nullish(),
   id,
   title: z.string(),
   author: z.string(),
