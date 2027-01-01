@@ -208,3 +208,25 @@ export const managePinFn=createServerFn({method:"POST"}).middleware([requireSupa
 export const recoverPinFn=createServerFn({method:"POST"})
  .inputValidator((i:z.input<typeof recoveryInput>)=>recoveryInput.parse(i))
  .handler(({data})=>run(async()=>(await import("./pin.server")).recover(data)));
+
+const accessInput = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("block"), ids: z.array(z.string().uuid()).min(1) }),
+  z.object({
+    op: z.literal("password"),
+    id: z.string().uuid(),
+    password: passwordSchema.optional(),
+  }),
+]);
+export const staffAccessFn = createServerFn({ method: "POST" })
+  .middleware([requireActionPin])
+  .inputValidator((i: z.input<typeof accessInput>) => accessInput.parse(i))
+  .handler(({ context, data }) =>
+    run(async () =>
+      (await import("./core.server")).staffAccess(
+        context.supabase,
+        await admin(),
+        context.userId,
+        data,
+      ),
+    ),
+  );

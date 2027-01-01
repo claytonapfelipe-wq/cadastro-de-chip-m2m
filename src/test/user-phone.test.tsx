@@ -25,6 +25,7 @@ vi.mock("@/components/app/PersonalPin", () => ({ showPinSettings: vi.fn() }));
 vi.mock("@/lib/api/app.functions", () => ({
   listUsersFn: async () => [user],
   updateUserFn: async () => user,
+  staffAccessFn: vi.fn(),
   createUserFn: async () => user,
   adminSetCpfFn: vi.fn(),
   setActiveFn: vi.fn(),
@@ -76,4 +77,26 @@ it("abre o novo usuário com telefone vazio", () => {
   );
   fireEvent.click(screen.getByText("Novo usuário"));
   expect(screen.getByLabelText("Telefone WhatsApp com DDD")).toHaveValue("");
+});
+it("exige a confirmação do bloqueio e da senha", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Editar");
+  fireEvent.click(screen.getByText("Bloquear todos os colaboradores"));
+  expect(screen.getByText("Bloquear acessos")).toBeDisabled();
+  fireEvent.click(screen.getByText("Confirmo esta alteração"));
+  expect(screen.getByText("Bloquear acessos")).toBeEnabled();
+  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByText("Redefinir senha"));
+  fireEvent.click(screen.getByText("Confirmo esta alteração"));
+  expect(screen.getByText("Salvar senha")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Nova senha/), { target: { value: "aleatorio-1" } });
+  fireEvent.change(screen.getByLabelText(/Confirmar nova senha/), {
+    target: { value: "aleatorio-1" },
+  });
+  fireEvent.click(screen.getByText("Confirmo esta alteração"));
+  expect(screen.getByText("Salvar senha")).toBeEnabled();
 });

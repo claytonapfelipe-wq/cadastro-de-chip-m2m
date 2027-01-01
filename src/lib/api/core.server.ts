@@ -251,6 +251,10 @@ export async function updateUser(
   const authPatch: { email?: string; password?: string; email_confirm?: boolean } = {};
   if (input.email !== before.email)
     Object.assign(authPatch, { email: input.email, email_confirm: true });
+  if (input.password && before.role==="colaborador" && actorId!==input.id) {
+    const {error} = await admin.rpc("staff_access" as never,{actor:actorId,targets:[input.id],operation:"password"} as never);
+    if(error) throw new AppError("Não foi possível encerrar as sessões. Atualize o cadastro.");
+  }
   if (input.password) authPatch.password = input.password;
   if (Object.keys(authPatch).length) {
     const { error } = await admin.auth.admin.updateUserById(input.id, authPatch);
@@ -307,12 +311,16 @@ export async function setActive(
     nextRole: before.role,
   });
   if (msg) throw new AppError(msg);
+  if (input.active) {
+    const restored = await admin.auth.admin.updateUserById(input.id,{ban_duration:"none"});
+    if(restored.error) throw new AppError("Não foi possível liberar o login. A conta continua inativa.");
+  }
   const { error } = await admin
     .from("profiles")
     .update({ active: input.active })
     .eq("id", input.id);
   if (error) throw new AppError("Não foi possível alterar o status.");
-  await admin.auth.admin.updateUserById(input.id, { ban_duration: input.active ? "none" : BAN });
+  const blocked = input.active ? null : await admin.auth.admin.updateUserById(input.id, {ban_duration:BAN}).catch(()=>({error:true}));
   const after = await snapshot(admin, input.id, actorId);
   await audit(admin, {
     actor_id: actorId,
@@ -321,6 +329,7 @@ export async function setActive(
     before_data: before,
     after_data: after,
   });
+  if (blocked?.error) throw new AppError("Conta desativada no painel. Falhou a sincronização do bloqueio na autenticação.");
   return after;
 }
 
@@ -361,4 +370,43 @@ export async function teamOperation(caller:DB,admin:DB,userId:string,input:impor
  const {data,error}=await admin.rpc("team_ops" as never,{uid:userId,p:input} as never);
  if(error) throw new AppError("Confira a permissão, o modelo e os dados do contato. Gere uma nova prévia.");
  return data;
+}
+
+export async function staffAccess(
+  caller: DB,
+  admin: DB,
+  actor: string,
+  input:
+    { op: "block"; ids: string[] } | { op: "password"; id: string; password?: string | undefined },
+) {
+  await requireActiveAdmin(caller, actor);
+  const targets = input.op === "block" ? Array.from(new Set(input.ids)) : [input.id];
+  const { error } = await admin.rpc(
+    "staff_access" as never,
+    { actor, targets, operation: input.op } as never,
+  );
+  if (error) throw new AppError("Confira os colaboradores e atualize a página.");
+  if (input.op === "block") {
+    let pending = 0;
+    for (const id of targets) {
+      try {
+        const result = await admin.auth.admin.updateUserById(id, { ban_duration: BAN });
+        if (result.error) pending++;
+      } catch {
+        pending++;
+      }
+    }
+    return { pending };
+  }
+  const result = await admin.auth.admin.updateUserById(input.id, {
+    password: input.password ?? crypto.randomUUID() + "Aa9!",
+  });
+  if (result.error) throw new AppError("Sessões encerradas. Não foi possível substituir a senha.");
+  await audit(admin, {
+    actor_id: actor,
+    target_user_id: input.id,
+    action: "usuario_editado",
+    after_data: input.password ? { senha_redefinida: true } : { senha_invalidada: true },
+  });
+  return { pending: 0 };
 }

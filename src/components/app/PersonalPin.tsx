@@ -152,6 +152,8 @@ function PinDialog({
   close: () => void;
 }) {
   const manage = useServerFn(managePinFn);
+  const [confirmed, proceed] = useState(request.mode !== "change");
+  const [verified, verify] = useState(false);
   const [mode, change] = useState(request.mode);
   const [pin, setPin] = useState("");
   const [candidate, setCandidate] = useState("");
@@ -159,6 +161,21 @@ function PinDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
+  const validChange =
+    verified && acceptablePin(candidate) && candidate !== pin && candidate === repeat;
+  async function validateCurrent() {
+    setBusy(true);
+    setError("");
+    try {
+      await manage({ data: { op: "verify_current", pin } });
+      verify(true);
+    } catch (err) {
+      setPin("");
+      setError(err instanceof Error ? err.message : invalidPin);
+    } finally {
+      setBusy(false);
+    }
+  }
   const title = {
     approve: "Confirme esta operação",
     change: "Trocar meu PIN",
@@ -179,7 +196,7 @@ function PinDialog({
       close();
       return;
     }
-    if (mode === "change" && (!acceptablePin(candidate) || candidate !== repeat)) {
+    if (mode === "change" && !validChange) {
       setError("Confirme os mesmos seis números, sem sequências ou repetições simples.");
       return;
     }
@@ -209,6 +226,7 @@ function PinDialog({
     } finally {
       setBusy(false);
       setPin("");
+      verify(false);
     }
   }
   return (
@@ -231,20 +249,65 @@ function PinDialog({
                 : "Use seu PIN pessoal de seis números. Cinco erros bloqueiam o acesso por 15 minutos."}
           </DialogDescription>
         </DialogHeader>
-        {code ? (
+        {!confirmed ? (
+          <div className="space-y-4">
+            <p>Deseja apagar o PIN atual e criar outro? A troca só acontece ao salvar.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={cancel}>
+                Não
+              </Button>
+              <Button onClick={() => proceed(true)}>Sim</Button>
+            </div>
+          </div>
+        ) : code ? (
           <>
             <CodeCard code={code} />
             <Button onClick={close}>Guardei minha chave</Button>
           </>
         ) : (
           <form autoComplete="off" className="space-y-4" onSubmit={submit}>
-            <PinField label="Seu PIN atual" value={pin} set={setPin} />
-            {mode === "change" && (
-              <>
-                <PinField label="Novo PIN" value={candidate} set={setCandidate} />
-                <PinField label="Repita o novo PIN" value={repeat} set={setRepeat} />
-              </>
-            )}
+            <fieldset disabled={busy}>
+              <PinField
+                label="Seu PIN atual"
+                value={pin}
+                set={(v) => {
+                  setPin(v);
+                  verify(false);
+                  setError("");
+                }}
+              />
+              {mode === "change" &&
+                (verified ? (
+                  <p className="text-sm text-primary">PIN atual confirmado</p>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2"
+                    disabled={pin.length !== 6}
+                    onClick={validateCurrent}
+                  >
+                    Validar PIN atual
+                  </Button>
+                ))}
+              {mode === "change" && (
+                <>
+                  <PinField label="Novo PIN" value={candidate} set={setCandidate} />
+                  <PinField label="Repita o novo PIN" value={repeat} set={setRepeat} />
+                </>
+              )}
+              {mode === "change" && candidate.length === 6 && (
+                <p className="text-sm text-destructive" role="status">
+                  {candidate === pin
+                    ? "Escolha um PIN diferente do atual."
+                    : !acceptablePin(candidate)
+                      ? "Evite sequências e repetições simples."
+                      : repeat.length === 6 && candidate !== repeat
+                        ? "Os PINs não coincidem."
+                        : ""}
+                </p>
+              )}
+            </fieldset>
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -254,8 +317,8 @@ function PinDialog({
               <Button type="button" variant="outline" onClick={cancel} disabled={busy}>
                 Voltar
               </Button>
-              <Button disabled={busy || pin.length !== 6}>
-                {mode === "approve" ? "Confirmar" : title}
+              <Button disabled={busy || pin.length !== 6 || (mode === "change" && !validChange)}>
+                {mode === "approve" ? "Confirmar" : mode === "change" ? "Salvar PIN" : title}
               </Button>
             </div>
             {admin && mode === "change" && (

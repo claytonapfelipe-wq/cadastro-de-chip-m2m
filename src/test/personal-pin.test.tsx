@@ -187,3 +187,32 @@ it("mantém a senha no primeiro formulário e só a máscara no campo de PIN", a
     }),
   );
 });
+
+it("confirma a troca, valida o PIN atual e exige um novo PIN diferente e confirmado", async () => {
+  render(<PinDialogs admin={false} />);
+  act(() => showPinSettings());
+  fireEvent.click(screen.getByText("Não"));
+  expect(screen.queryByLabelText("Seu PIN atual")).toBeNull();
+  act(() => showPinSettings());
+  fireEvent.click(screen.getByText("Sim"));
+  type(/^Seu PIN atual$/, "047821");
+  type(/^Novo PIN$/, "047821");
+  type(/^Repita o novo PIN$/, "047821");
+  const save = screen.getByText("Salvar PIN");
+  expect(save).toBeDisabled();
+  mock.manage.mockResolvedValueOnce({ code: null });
+  fireEvent.click(screen.getByText("Validar PIN atual"));
+  await screen.findByText("PIN atual confirmado");
+  expect(save).toBeDisabled();
+  type(/^Novo PIN$/, "836201");
+  expect(save).toBeDisabled();
+  type(/^Repita o novo PIN$/, "836201");
+  expect(save).toBeEnabled();
+  mock.manage.mockResolvedValueOnce({ code: null });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(mock.manage).toHaveBeenCalledWith({
+      data: { op: "change", pin: "047821", candidate: "836201" },
+    }),
+  );
+});

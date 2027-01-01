@@ -39,6 +39,7 @@ export const recoveryInput = z.object({
   pin: digits,
 });
 export const manageInput = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("verify_current"), pin: digits }),
   z.object({ op: z.literal("change"), pin: digits, candidate: digits }),
   z.object({ op: z.literal("rotate"), pin: digits }),
   z.object({ op: z.literal("reset"), pin: digits, target: z.string().uuid() }),

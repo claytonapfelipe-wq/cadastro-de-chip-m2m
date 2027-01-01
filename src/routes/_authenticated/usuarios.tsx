@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  staffAccessFn,
   createUserFn,
   listUsersFn,
   setActiveFn,
@@ -124,6 +125,7 @@ function UsuariosPage() {
   const contact = directory.list.data?.find(row => row.staff === form?.id);
   const inactive = users.data?.some(user => user.id === form?.id && !user.active);
   const [formError, setFormError] = useState<string | null>(null);
+  const [repeatPassword, repeat] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [confirm, setConfirm] = useState<User | null>(null);
   const [cpfDe, setCpfDe] = useState<User | null>(null);
@@ -191,11 +193,12 @@ function UsuariosPage() {
       qc.invalidateQueries({ queryKey: ["usuarios"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro."),
-    onSettled: () => setConfirm(null),
+    onSettled: () => {setConfirm(null); void qc.invalidateQueries({queryKey:["usuarios"]});},
   });
 
   function open(f: FormState) {
     setFormError(null);
+    repeat("");
     setShowPwd(false);
     setPhoneDraft(null);
     setForm(f);
@@ -212,6 +215,7 @@ function UsuariosPage() {
             Somente administradores ativos podem gerenciar contas.
           </p>
         </div>
+        <AccessControl team={(users.data??[]).filter(u=>u.active && u.id!==me.id && u.role==="colaborador")}/>
         <Button onClick={() => open(EMPTY)}>
           <Plus className="mr-1.5 h-4 w-4" /> Novo usuário
         </Button>
@@ -268,6 +272,8 @@ function UsuariosPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
+                {u.id===me.id && <Button size="sm" variant="outline" onClick={()=>showPinSettings()}>Trocar meu PIN</Button>}
+                {u.id!==me.id && u.role==="colaborador"&&<AccessControl user={u}/>}
                 {u.id!==me.id && u.role==="colaborador"&&<Button size="sm" variant="outline" onClick={()=>showPinSettings(u.id,u.full_name)}>Redefinir PIN</Button>}
                 <Button
                   variant="outline"
@@ -317,6 +323,7 @@ function UsuariosPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 setFormError(null);
+                if(form.password && form.password!==repeatPassword){setFormError("As senhas não coincidem.");return;}
                 save.mutate(form);
               }}
             >
@@ -433,11 +440,21 @@ function UsuariosPage() {
                   Mínimo de 8 caracteres. Entregue a senha à pessoa por um canal seguro.
                 </p>
               </div>
+              {form.password && <label className="block text-sm">Confirmar senha
+                <Input type="password" autoComplete="new-password" required value={repeatPassword} onChange={e=>repeat(e.target.value)}/>
+                {repeatPassword && form.password!==repeatPassword && <span className="text-destructive">As senhas não coincidem.</span>}
+              </label>}
+              {form.id && <Button type="button" variant="outline" disabled={save.isPending} onClick={()=>{
+                if(window.confirm("Fechar o formulário sem salvar as alterações e abrir a troca de PIN?")){
+                  setForm(null);
+                  showPinSettings(form.id===me.id?undefined:form.id,form.full_name);
+                }
+              }} className={form.id===me.id||form.role==="colaborador"?"":"hidden"}>{form.id===me.id?"Trocar meu PIN":"Redefinir PIN do colaborador"}</Button>}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setForm(null)}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={save.isPending}>
+                <Button type="submit" disabled={save.isPending || (!!form.password && form.password!==repeatPassword)}>
                   {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Salvar
                 </Button>
@@ -749,5 +766,163 @@ function PainelAprovacao() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function AccessControl({ user, team = [] }: { user?: User; team?: User[] }) {
+  const call = useServerFn(staffAccessFn);
+  const cache = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [erase, setErase] = useState(false);
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [confirmed, check] = useState(false);
+  const [targets, select] = useState<User[]>([]);
+  function clear() {
+    setOpen(false);
+    setPassword("");
+    setRepeat("");
+    setErase(false);
+    check(false);
+  }
+  const save = useMutation({
+    retry: false,
+    mutationFn: () =>
+      user
+        ? call({ data: { op: "password", id: user.id, ...(erase ? {} : { password }) } })
+        : call({ data: { op: "block", ids: targets.map((u) => u.id) } }),
+    onSuccess: (r) => {
+      if (r.pending)
+        toast.warning(
+          "Acesso ao painel bloqueado. Falha na sincronização de " +
+            r.pending +
+            " conta(s) com a autenticação.",
+        );
+      else
+        toast.success(
+          user
+            ? erase
+              ? "Senha invalidada. Defina outra para liberar o acesso."
+              : "Senha redefinida."
+            : "Colaboradores desativados.",
+        );
+      clear();
+    },
+    onError: (e) => toast.error(e.message),
+    onSettled: () => cache.invalidateQueries({ queryKey: ["usuarios"] }),
+  });
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!user && !team.length}
+        onClick={() => {
+          select(team);
+          setOpen(true);
+        }}
+      >
+        {user ? "Redefinir senha" : "Bloquear todos os colaboradores"}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(v) => {
+          if (!v && !save.isPending) clear();
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {user
+                ? "Senha de " + user.full_name
+                : "Bloquear " + targets.length + " colaboradores?"}
+            </DialogTitle>
+          </DialogHeader>
+          {user ? (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={erase}
+                  onChange={(e) => {
+                    setErase(e.target.checked);
+                    check(false);
+                    setPassword("");
+                    setRepeat("");
+                  }}
+                />{" "}
+                Invalidar senha sem definir outra
+              </label>
+              {erase ? (
+                <p>O usuário precisará de uma nova senha definida pelo administrador.</p>
+              ) : (
+                <>
+                  <label>
+                    Nova senha (8 a 72 caracteres)
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={72}
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        check(false);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Confirmar nova senha
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={72}
+                      value={repeat}
+                      onChange={(e) => {
+                        setRepeat(e.target.value);
+                        check(false);
+                      }}
+                    />
+                  </label>
+                  {repeat && password !== repeat && <p role="alert">As senhas não coincidem.</p>}
+                </>
+              )}
+              <p>As sessões no painel serão encerradas. O PIN será mantido.</p>
+            </>
+          ) : (
+            <>
+              <p>
+                As contas listadas serão desativadas e perderão o acesso ao painel e aos alertas da
+                equipe. Administradores mantêm o acesso. Reative cada pessoa em Usuários.
+              </p>
+              <ul>
+                {targets.map((t) => (
+                  <li key={t.id}>{t.full_name}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <label>
+            <input type="checkbox" checked={confirmed} onChange={(e) => check(e.target.checked)} />{" "}
+            Confirmo esta alteração
+          </label>
+          <DialogFooter>
+            <Button variant="outline" disabled={save.isPending} onClick={clear}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={
+                !confirmed ||
+                save.isPending ||
+                (!!user && !erase && (password.length < 8 || password !== repeat))
+              }
+              onClick={() => save.mutate()}
+            >
+              {user ? (erase ? "Invalidar senha" : "Salvar senha") : "Bloquear acessos"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
