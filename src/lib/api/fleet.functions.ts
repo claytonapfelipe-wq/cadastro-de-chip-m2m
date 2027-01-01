@@ -15,7 +15,9 @@ export const fleetFn = createServerFn({ method: "POST" })
     if (error)
       throw Error(
         error.code === "23505"
-          ? "Identificador já cadastrado."
+          ? p["op"] === "createModel" || p["op"] === "editModel"
+            ? "Nome já utilizado por um modelo ou variante."
+            : "Identificador já cadastrado."
           : error.message.startsWith("Identificador")
             ? error.message
             : "Confira os dados e as permissões da frota.",

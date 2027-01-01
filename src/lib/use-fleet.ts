@@ -1,7 +1,15 @@
 import { fleetFn } from "./api/fleet.functions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-type Model = { key: string; model: string; tech: string };
+export type Model = {
+  ref: string;
+  parent: string | null;
+  revision: number;
+  aliases: string[];
+  key: string;
+  model: string;
+  tech: string;
+};
 export async function fleet<T>(p: Record<string, string | number | null>) {
   return (await fleetFn({ data: p })) as T;
 }
@@ -31,7 +39,9 @@ export function useFleet(customer: string) {
     onError: (e) => toast.error(e.message),
   });
   const tech = (m: string) =>
-    catalog.data?.find((t) => t.key === m.toUpperCase().replace(/[ ._-]/g, ""))?.tech ?? "Revisar";
+    catalog.data?.find((t) =>
+      [t.key, ...(t.aliases ?? [])].includes(m.toUpperCase().replace(/[ ._-]/g, "")),
+    )?.tech ?? "Revisar";
   return { data, save, tech, catalog, progress, isError, customer };
 }
 export type Line = {

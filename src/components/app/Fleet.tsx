@@ -1,4 +1,4 @@
-import type { Line, useFleet } from "@/lib/use-fleet";
+import type { Model, Line, useFleet } from "@/lib/use-fleet";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -203,45 +203,143 @@ export function Fleet({
           <option key={m.key} value={m.model} />
         ))}
       </datalist>
-      <details>
-        <summary className="cursor-pointer">Catálogo de rastreadores</summary>
-        <div className="flex flex-wrap gap-2 my-2">
-          {s.catalog.data?.map((m) => (
-            <span key={m.key} className="bg-muted p-1 rounded">
-              {m.model} · {m.tech}
-            </span>
-          ))}
-        </div>
-        {data.admin && (
-          <form
-            className="flex items-end flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              if (window.confirm("Aplicar esta classificação em todos os cadastros deste modelo?"))
-                s.save.mutate({
-                  op: "model",
-                  model: String(f.get("model")),
-                  tech: String(f.get("tech")),
-                });
-            }}
+      <Catalog state={s} admin={data.admin} />
+    </div>
+  );
+}
+
+function Catalog({ state: s, admin }: { state: State; admin: boolean }) {
+  const [draft, setDraft] = useState<{ edit?: Model; parent: string } | null>(null);
+  const models = s.catalog.data ?? [];
+  const roots = models.filter((m) => !m.parent);
+  const edit = draft?.edit;
+  const variants = !!edit && models.some((m) => m.parent === edit.ref);
+  const busy = s.save.isPending;
+  return (
+    <details className="border-t pt-3">
+      <summary className="cursor-pointer font-semibold">
+        Catálogo de rastreadores · {models.length}
+      </summary>
+      {admin && (
+        <div className="flex flex-wrap gap-2 my-3">
+          <Button type="button" size="sm" disabled={busy} onClick={() => setDraft({ parent: "" })}>
+            Adicionar modelo
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy || !roots.length}
+            onClick={() => setDraft({ parent: "choose" })}
           >
-            <label>
-              Modelo
-              <input name="model" className={input} required list="models" />
-            </label>
-            <label>
-              Tecnologia
-              <select name="tech" className={input}>
-                <option>Revisar</option>
-                <option>2G</option>
-                <option>4G</option>
+            Criar variante
+          </Button>
+        </div>
+      )}
+      {admin && draft && (
+        <form
+          key={edit?.ref ?? draft.parent}
+          className="rounded-xl bg-muted p-3 space-y-2 mb-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const model = String(f.get("model")).trim();
+            const tech = String(f.get("tech"));
+            if (
+              edit &&
+              !window.confirm(
+                "Aplicar esta edição aos equipamentos vinculados a " + edit.model + "?",
+              )
+            )
+              return;
+            s.save.mutate(
+              {
+                op: edit ? "editModel" : "createModel",
+                ref: edit?.ref ?? null,
+                revision: edit?.revision ?? null,
+                model,
+                tech,
+                parent: String(f.get("parent") ?? "") || null,
+              },
+              { onSuccess: () => setDraft(null) },
+            );
+          }}
+        >
+          <strong>
+            {edit ? "Editar " + edit.model : draft.parent ? "Nova variante" : "Novo modelo"}
+          </strong>
+          {draft.parent && (
+            <label className="block">
+              Modelo principal
+              <select
+                required
+                className={input}
+                name="parent"
+                defaultValue={draft.parent === "choose" ? "" : draft.parent}
+              >
+                <option value="">Selecione o modelo</option>
+                {roots.map((m) => (
+                  <option key={m.ref} value={m.ref}>
+                    {m.model}
+                  </option>
+                ))}
               </select>
             </label>
-            <Button disabled={s.save.isPending}>Salvar classificação</Button>
-          </form>
-        )}
-      </details>
-    </div>
+          )}
+          <label className="block">
+            {draft.parent ? "Nome completo da variante" : "Nome do modelo"}
+            <input
+              className={input}
+              name="model"
+              required
+              maxLength={64}
+              defaultValue={edit?.model}
+              placeholder={draft.parent ? "Ex. J16 Ultra" : "Ex. J16"}
+            />
+          </label>
+          <label className="block">
+            Tecnologia
+            <select className={input} required name="tech" defaultValue={edit?.tech ?? ""}>
+              <option value="">Selecione</option>
+              <option>2G</option>
+              <option>4G</option>
+              <option value="Revisar">A conferir</option>
+            </select>
+          </label>
+          {variants && <p>As variantes mantêm suas próprias tecnologias.</p>}
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy}>
+              Salvar
+            </Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
+      <div className="max-h-80 overflow-auto divide-y">
+        {roots
+          .flatMap((root) => [root, ...models.filter((m) => m.parent === root.ref)])
+          .map((m) => (
+            <div key={m.ref} className="flex flex-wrap items-center gap-2 py-2">
+              <span className="mr-auto">
+                {m.parent && "↳ "}
+                {m.model} · <b>{m.tech}</b>
+              </span>
+              {admin && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setDraft({ edit: m, parent: m.parent ?? "" })}
+                >
+                  Editar
+                </Button>
+              )}
+            </div>
+          ))}
+      </div>
+    </details>
   );
 }
