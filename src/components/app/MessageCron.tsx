@@ -243,8 +243,8 @@ export function MessageCron() {
         ))}
       </div>
       <p className="font-semibold">
-        WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Intervalo de{" "}
-        {s.gap} min
+        WhatsApp + e-mail · {s.enabled ? "Fila ativa" : "Fila pausada"} · Brasília · Campanhas · 2 →
+        4 → 3 → 1 min · Outros avisos · {s.gap} min
       </p>
       {tab === "Linhas" && <LineNotices clients={d.clients ?? []} labels={labels} />}
       {tab === "Teste" && <TestMessage />}
@@ -532,8 +532,12 @@ export function MessageCron() {
                 />
               </label>
             ))}
+            <p className="w-full">
+              Todas as campanhas seguem a sequência de 2, 4, 3 e 1 minuto entre destinatários. O
+              ciclo se repete até o fim da campanha.
+            </p>
             <label>
-              Intervalo em minutos
+              Intervalo dos outros avisos em minutos
               <input
                 className={field}
                 name="gap"
