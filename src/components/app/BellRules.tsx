@@ -19,7 +19,7 @@ const field = "block bg-background border rounded-lg p-2 my-1 w-full";
 import { toast } from "sonner";
 type Category = keyof typeof labels;
 const keys = Object.keys(labels) as Category[];
-function useDirectory() {
+export function useDirectory() {
   const call = useServerFn(bellFn),
     cache = useQueryClient();
   const list = useQuery({ queryKey: ["msg-bell"], queryFn: () => call({ data: { op: "list" } }) });

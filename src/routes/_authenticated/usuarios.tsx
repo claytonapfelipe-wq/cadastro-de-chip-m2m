@@ -1,4 +1,5 @@
-import {StaffPhone} from "@/components/app/BellRules";
+import { messagingPhone } from "@/lib/messaging-phone";
+import { StaffPhone, useDirectory } from "@/components/app/BellRules";
 import { showPinSettings } from "@/components/app/PersonalPin";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
@@ -117,7 +118,11 @@ function UsuariosPage() {
   const update = useServerFn(updateUserFn);
   const toggle = useServerFn(setActiveFn);
   const users = useQuery({ queryKey: ["usuarios"], queryFn: () => list() });
+  const directory = useDirectory();
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
+  const contact = directory.list.data?.find(row => row.staff === form?.id);
+  const inactive = users.data?.some(user => user.id === form?.id && !user.active);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPwd, setShowPwd] = useState(false);
   const [confirm, setConfirm] = useState<User | null>(null);
@@ -149,14 +154,28 @@ function UsuariosPage() {
         role: f.role,
         cpf: f.cpf.replace(/[^0-9]/g, ""),
       };
-      if (f.id)
-        return update({
+      const phone = messagingPhone(phoneDraft ?? "");
+      if (phoneDraft !== null && (phoneDraft.trim() || contact?.phone) && !phone)
+        throw new Error("Informe um WhatsApp válido com DDD.");
+      const user = f.id ? await update({
           data: { ...base, id: f.id, ...(f.password ? { password: f.password } : {}) },
-        });
-      return create({ data: { ...base, password: f.password } });
+        }) : await create({ data: { ...base, password: f.password } });
+      if (phone && phone !== contact?.phone) {
+        try {
+          await directory.save.mutateAsync({rows: [{
+            staff: user.id, name: user.full_name, email: user.email.trim(), phone,
+            categories: contact?.categories ?? [], revision: contact?.revision ?? 0,
+          }]});
+        } catch {
+          void directory.list.refetch();
+          return false;
+        }
+      }
+      return true;
     },
-    onSuccess: (_d, f) => {
-      saveFeedback.success(f.id ? "Usuário atualizado." : "Usuário criado.");
+    onSuccess: (complete, f) => {
+      if (!complete) toast.error("Usuário salvo. Confira o WhatsApp pelo atalho na lista e tente salvar o número novamente.");
+      else saveFeedback.success(f.id ? "Usuário atualizado." : "Usuário criado.");
       setForm(null);
       qc.invalidateQueries({ queryKey: ["usuarios"] });
     },
@@ -178,6 +197,7 @@ function UsuariosPage() {
   function open(f: FormState) {
     setFormError(null);
     setShowPwd(false);
+    setPhoneDraft(null);
     setForm(f);
   }
 
@@ -287,7 +307,7 @@ function UsuariosPage() {
       </div>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{form?.id ? "Editar usuário" : "Novo usuário"}</DialogTitle>
           </DialogHeader>
@@ -362,6 +382,32 @@ function UsuariosPage() {
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="f-whatsapp">Telefone WhatsApp com DDD</Label>
+                <Input
+                  id="f-whatsapp"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="(41) 99999-9999"
+                  disabled={save.isPending || (!!form.id && !contact)}
+                  value={phoneDraft ?? contact?.phone ?? ""}
+                  onChange={e => setPhoneDraft(e.target.value)}
+                  onBlur={() => {
+                    const normalized = messagingPhone(phoneDraft ?? "");
+                    if (normalized) setPhoneDraft(normalized);
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {inactive ? "Reative o usuário para editar o WhatsApp." :
+                    form.id && !contact ? (directory.list.isPending ? "Consultando contato…" : "Contato indisponível. Atualize a página.") :
+                    "O sistema inclui o código 55. Este número também será usado nos alertas da equipe."}
+                </p>
+                {phoneDraft && messagingPhone(phoneDraft) !== contact?.phone && (
+                  <label key={messagingPhone(phoneDraft)} className="block text-sm">
+                    <input type="checkbox" required /> Confirmei o número e a autorização para receber alertas.
+                  </label>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="f-pwd">{form.id ? "Nova senha (opcional)" : "Senha inicial"}</Label>
