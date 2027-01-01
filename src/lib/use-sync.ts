@@ -33,6 +33,26 @@ export function useEstadoSincronizacao(): {
 
   useEffect(() => {
     let vivo = true;
+    let atualizando = false;
+    let conectado = false;
+    const atualizar = async () => {
+      if (atualizando || !navigator.onLine || document.visibilityState !== "visible") return;
+      atualizando = true;
+      try {
+        await qc.invalidateQueries(
+          { type: "active" },
+          { cancelRefetch: false, throwOnError: true },
+        );
+        if (vivo && conectado && navigator.onLine) {
+          ultimoSinal.current = Date.now();
+          marcar("sincronizado");
+        }
+      } catch {
+        marcar(navigator.onLine ? "desatualizado" : "offline");
+      } finally {
+        atualizando = false;
+      }
+    };
     let canal: ReturnType<typeof supabase.channel> | undefined;
 
     const marcar = (novo: EstadoSync) => {
@@ -58,35 +78,37 @@ export function useEstadoSincronizacao(): {
         })
         .subscribe((status) => {
           if (status === "SUBSCRIBED") {
+            conectado = true;
             ultimoSinal.current = Date.now();
             marcar("sincronizado");
           }
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+            conectado = false;
             marcar("desatualizado");
           }
         });
     })();
 
     const onLine = () => {
-      ultimoSinal.current = Date.now();
-      marcar("sincronizado");
+      void atualizar();
     };
     const onOffline = () => marcar("offline");
     window.addEventListener("online", onLine);
     window.addEventListener("offline", onOffline);
     if (!navigator.onLine) marcar("offline");
 
-    // Relógio: bloqueia o tempo todo; se o sinal envelheceu, avisa e busca.
+    // Sem eventos, repetir a verificação geral apenas após outro período de silêncio.
     const timer = window.setInterval(() => {
       if (!navigator.onLine) {
         marcar("offline");
         return;
       }
+      if (document.visibilityState !== "visible" || atualizando) return;
       const idade = Date.now() - ultimoSinal.current;
-      if (idade > LIMITE_MS) {
+      if (!conectado || idade > LIMITE_MS) {
         marcar("desatualizado");
         // Atualiza por conta própria: nada de pedir para recarregar a página.
-        void qc.invalidateQueries();
+        void atualizar();
       } else {
         marcar("sincronizado");
       }
@@ -95,8 +117,7 @@ export function useEstadoSincronizacao(): {
     // Voltar para a aba também conta como atividade.
     const onVisivel = () => {
       if (document.visibilityState === "visible") {
-        ultimoSinal.current = Date.now();
-        void qc.invalidateQueries();
+        void atualizar();
       }
     };
     document.addEventListener("visibilitychange", onVisivel);
