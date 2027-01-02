@@ -95,14 +95,53 @@ function SeloStatus({ status }: { status: string }) {
  * fica registrado no histórico pela própria função do banco.
  */
 export function CustomerLines({
+  compact = false,
   customer,
   onSaved,
 }: {
-  customer: CustomerIdentity;
+  compact?: boolean;
+  customer: CustomerIdentity & { vehicles?: number | undefined };
   onSaved: () => void;
 }) {
   const get = useServerFn(linkedLinesFn);
   const fleetState = useFleet(customer.id);
+  const [expanded, expand] = useState("");
+  const [linking, link] = useState(false);
+  function lineRow(
+    id: string,
+    vehicle: string,
+    plate: string,
+    phone: string,
+    model: string,
+    status: string,
+    own = false,
+  ) {
+    return (
+      <button
+        type="button"
+        className="cb-line"
+        key={id}
+        aria-expanded={expanded === id}
+        onClick={() => expand(expanded === id ? "" : id)}
+      >
+        <span>
+          <b>{vehicle || "Não informado"}</b>
+          <small>{plate || "Sem placa"}</small>
+        </span>
+        <span>{phone || "Sem número"}</span>
+        <span>{model ? model + " · " + fleetState.tech(model) : "A conferir"}</span>
+        <span>{own ? "Cliente" : "CarBlock"}</span>
+        <span>
+          {status === "ativo" ? (
+            <span className="cb-chip cb-ok">Ativa</span>
+          ) : (
+            <SeloStatus status={status} />
+          )}
+        </span>
+        <span>{expanded === id ? "⌄" : "›"}</span>
+      </button>
+    );
+  }
   const search = useServerFn(assignmentSearchFn);
 
   const change = useServerFn(changeHolderFn);
@@ -175,141 +214,296 @@ export function CustomerLines({
 
   return (
     <section
-      className="space-y-4 border-t pt-4"
+      className={compact ? "space-y-3" : "space-y-4 border-t pt-4"}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
       }}
     >
-      <Fleet key={customer.id} state={fleetState} active={customer.active} monthly={monthly} />
+      {!compact && (
+        <Fleet key={customer.id} state={fleetState} active={customer.active} monthly={monthly} />
+      )}
       {/* ---------------- vinculadas ---------------- */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Veículos e linhas</h2>
+          <h2 className="font-semibold text-lg">
+            {compact
+              ? plural(customer.vehicles ?? 0, "veículo vinculado", "veículos vinculados")
+              : "Veículos e linhas"}
+          </h2>
           {customer.active && (
             <Button
+              className={compact ? "bg-emerald-700 hover:bg-emerald-800 text-white h-10 px-4 text-sm" : undefined}
               type="button"
               size="sm"
-              onClick={(e) =>
+              onClick={(e) => {
+                if (compact) {
+                  link(!linking);
+                  return;
+                }
                 e.currentTarget
                   .closest("section")
                   ?.querySelector<HTMLInputElement>("#holder-search")
-                  ?.focus()
-              }
+                  ?.focus();
+              }}
             >
-              + Vincular chip
+              {compact && linking ? "Fechar busca" : "+ Vincular chip"}
             </Button>
           )}
-          <span className="text-xs text-muted-foreground">
-            {plural(linked.data?.total ?? 0, "linha")}
-          </span>
+          {!compact && <span>{plural(linked.data?.total ?? 0, "linha")}</span>}
         </div>
 
+        {(!compact || linking) && (
+          <>
+            {/* ---------------- busca ---------------- */}
+            <div className="space-y-2 border-t pt-3">
+              <h2 className="font-semibold">Buscar linha para vincular</h2>
+              <p className="text-xs text-muted-foreground">
+                Digite o número, o ICCID, o IMEI ou a placa. A lista só aparece depois da busca.
+              </p>
+              <Label htmlFor="holder-search">Buscar</Label>
+              <Input
+                id="holder-search"
+                placeholder="Ex.: 5511999…, 89555…, IMEI, placa"
+                value={q}
+                maxLength={100}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setSearchPage(0);
+                }}
+              />
+
+              {normalized.length >= 2 && encontrados.isPending && (
+                <p className="text-sm text-muted-foreground">Procurando…</p>
+              )}
+              {encontrados.error && (
+                <p className="text-sm text-destructive">{encontrados.error.message}</p>
+              )}
+              {normalized.length >= 2 &&
+                encontrados.data?.rows.length === 0 &&
+                !encontrados.isPending && (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma linha encontrada para “{q.trim()}”.
+                  </p>
+                )}
+
+              <div className="space-y-2">
+                {normalized.length >= 2 &&
+                  encontrados.data?.rows.map((l) => {
+                    const desteCliente = l.client_id === customer.id;
+                    return (
+                      <div key={l.id} className="rounded-lg border p-2 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <strong className="tabular-nums">{l.msisdn ?? "—"}</strong>
+                            <SeloStatus status={l.status} />
+                            <Badge variant={desteCliente ? "secondary" : "outline"}>
+                              {l.reseller_id
+                                ? "Com revendedor"
+                                : desteCliente
+                                  ? "já vinculada a este cliente"
+                                  : l.client_id
+                                    ? "vinculada a outro cliente"
+                                    : "sem vínculo — disponível"}
+                            </Badge>
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              !!l.reseller_id ||
+                              !canChangeChipHolder(l.status) ||
+                              !customer.active ||
+                              m.isPending
+                            }
+                            onClick={() => begin(l, "link")}
+                          >
+                            {desteCliente
+                              ? "Editar linha"
+                              : l.client_id
+                                ? "Transferir para este cliente"
+                                : "Vincular"}
+                          </Button>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {l.sale_cents ? formatMoney(l.sale_cents) + "/mês" : "Sem mensalidade"} ·
+                          ICCID {l.iccid}
+                          {l.imei ? ` · IMEI ${l.imei}` : ""}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {normalized.length >= 2 && (encontrados.data?.total ?? 0) > 25 && (
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!searchPage}
+                    onClick={() => setSearchPage((p) => p - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    {encontrados.data?.total ?? 0} linhas · página {searchPage + 1}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={(searchPage + 1) * 25 >= (encontrados.data?.total ?? 0)}
+                    onClick={() => setSearchPage((p) => p + 1)}
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
         {linked.isPending && <p className="text-sm text-muted-foreground">Carregando…</p>}
         {linked.error && <p className="text-sm text-destructive">{linked.error.message}</p>}
-        {linked.data?.rows.length === 0 && (
+        {linked.data?.rows.length === 0 && (!compact || !fleetState.data?.lines.length) && (
           <p className="text-sm text-muted-foreground">
             Nenhuma linha vinculada a este cliente ainda. Use a busca abaixo para vincular.
           </p>
         )}
 
-        <div className="space-y-2">
-          {linked.data?.rows.map((l) => (
-            <div key={l.id} className="rounded-lg border p-2 text-sm">
-              <Equipment
-                state={fleetState}
-                id={l.id}
-                model={l.tracker_model ?? ""}
-                active={customer.active && l.status === "ativo"}
-              />
-              <LineStatus line={l} active={customer.active} />
-              <div className="my-2 flex flex-wrap items-center gap-2">
-                <strong>
-                  {l.vehicle_model || "Veículo não informado"} · {l.vehicle_plate || "Sem placa"}
-                </strong>
-                {l.tracker_mode === "locacao" ? (
-                  <span className="rounded-md bg-blue-50 px-2 py-1 font-medium text-blue-800">
-                    Locação · Carblock · Devolução obrigatória
-                  </span>
-                ) : l.tracker_mode === "compra" ? (
-                  <span className="rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-800">
-                    Compra · Rastreador do cliente
-                  </span>
-                ) : (
-                  <Badge className="bg-amber-100 text-amber-900">
-                    Não informado — conferir posteriormente
-                  </Badge>
-                )}
-              </div>
-              {billable(l, customer.active) && l.plan_months && l.plan_due && (
-                <p className="mb-2 text-sm">
-                  {periods[l.plan_months as Period]} · {formatMoney(l.plan_cents)} · Equivalente
-                  mensal {formatMoney(l.sale_cents)}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex flex-wrap gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={!customer.active}
-                    onClick={() => begin(l, "link")}
-                  >
-                    Gerenciar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={m.isPending || !["ativo", "aguardando_ativacao"].includes(l.status)}
-                    title={
-                      ["ativo", "aguardando_ativacao"].includes(l.status)
-                        ? undefined
-                        : "A transferência exige uma linha ativa ou aguardando ativação."
-                    }
-                    onClick={() => begin(l, "transfer")}
-                  >
-                    Transferir
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={m.isPending}
-                    onClick={() => begin(l, "unlink")}
-                  >
-                    Desvincular
-                  </Button>
-                </span>
-              </div>
-              {l.status === "ativo" && (
-                <ChipIssues
-                  line={{ ...l, status: l.status }}
-                  active={customer.active}
-                  disabled={m.isPending}
-                  edit={(field) => {
-                    m.reset();
-                    setPending({ line: l, mode: "link", field });
-                  }}
-                />
-              )}
-              <p className="mt-1 text-xs text-muted-foreground">
-                IMEI {l.imei ?? "—"}
-                {l.tracker_model && (
-                  <span className="break-words"> · Rastreador {l.tracker_model}</span>
-                )}
-                {l.installation_date && <> · Instalação {formatLocalDate(l.installation_date)}</>}
-                {l.installation_technician && (
-                  <span className="break-words"> · Técnico {l.installation_technician}</span>
-                )}
-                <br />
-                Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
-                {formatLocalDate(l.activation_date)}
-                <br />
-                Vinculada em {l.linked_at ? formatDateTimeBR(l.linked_at) : "data não registrada"}
-              </p>
+        {compact && (
+          <div className="cb-table">
+            <div className="cb-line cb-th">
+              <span>Veículo e placa</span>
+              <span>Linha</span>
+              <span>Rastreador</span>
+              <span>Propriedade</span>
+              <span>Situação</span>
             </div>
-          ))}
+            {linked.data?.rows.map((l) =>
+              lineRow(
+                l.id,
+                l.vehicle_model ?? "",
+                l.vehicle_plate ?? "",
+                l.msisdn ?? "",
+                l.tracker_model ?? "",
+                l.status,
+              ),
+            )}
+            {page === 0 &&
+              fleetState.data?.lines.map((l) =>
+                lineRow(
+                  l.id,
+                  l.vehicle,
+                  l.plate,
+                  l.phone,
+                  l.model,
+                  customer.active ? "ativo" : "inativo",
+                  true,
+                ),
+              )}
+          </div>
+        )}
+        <div className="space-y-2">
+          {linked.data?.rows
+            .filter((l) => !compact || expanded === l.id)
+            .map((l) => (
+              <div key={l.id} className="rounded-lg border p-2 text-sm">
+                <Equipment
+                  state={fleetState}
+                  id={l.id}
+                  model={l.tracker_model ?? ""}
+                  active={customer.active && l.status === "ativo"}
+                />
+                <LineStatus line={l} active={customer.active} />
+                <div className="my-2 flex flex-wrap items-center gap-2">
+                  <strong>
+                    {l.vehicle_model || "Veículo não informado"} · {l.vehicle_plate || "Sem placa"}
+                  </strong>
+                  {l.tracker_mode === "locacao" ? (
+                    <span className="rounded-md bg-blue-50 px-2 py-1 font-medium text-blue-800">
+                      Locação · Carblock · Devolução obrigatória
+                    </span>
+                  ) : l.tracker_mode === "compra" ? (
+                    <span className="rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-800">
+                      Compra · Rastreador do cliente
+                    </span>
+                  ) : (
+                    <Badge className="bg-amber-100 text-amber-900">
+                      Não informado — conferir posteriormente
+                    </Badge>
+                  )}
+                </div>
+                {billable(l, customer.active) && l.plan_months && l.plan_due && (
+                  <p className="mb-2 text-sm">
+                    {periods[l.plan_months as Period]} · {formatMoney(l.plan_cents)} · Equivalente
+                    mensal {formatMoney(l.sale_cents)}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex flex-wrap gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!customer.active}
+                      onClick={() => begin(l, "link")}
+                    >
+                      Gerenciar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={m.isPending || !["ativo", "aguardando_ativacao"].includes(l.status)}
+                      title={
+                        ["ativo", "aguardando_ativacao"].includes(l.status)
+                          ? undefined
+                          : "A transferência exige uma linha ativa ou aguardando ativação."
+                      }
+                      onClick={() => begin(l, "transfer")}
+                    >
+                      Transferir
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={m.isPending}
+                      onClick={() => begin(l, "unlink")}
+                    >
+                      Desvincular
+                    </Button>
+                  </span>
+                </div>
+                {l.status === "ativo" && (
+                  <ChipIssues
+                    line={{ ...l, status: l.status }}
+                    active={customer.active}
+                    disabled={m.isPending}
+                    edit={(field) => {
+                      m.reset();
+                      setPending({ line: l, mode: "link", field });
+                    }}
+                  />
+                )}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  IMEI {l.imei ?? "—"}
+                  {l.tracker_model && (
+                    <span className="break-words"> · Rastreador {l.tracker_model}</span>
+                  )}
+                  {l.installation_date && <> · Instalação {formatLocalDate(l.installation_date)}</>}
+                  {l.installation_technician && (
+                    <span className="break-words"> · Técnico {l.installation_technician}</span>
+                  )}
+                  <br />
+                  Compra {formatLocalDate(l.purchase_date)} · Ativação{" "}
+                  {formatLocalDate(l.activation_date)}
+                  <br />
+                  Vinculada em {l.linked_at ? formatDateTimeBR(l.linked_at) : "data não registrada"}
+                </p>
+              </div>
+            ))}
         </div>
 
         {(linked.data?.total ?? 0) > 25 && (
@@ -336,115 +530,13 @@ export function CustomerLines({
         )}
       </div>
 
-      {/* ---------------- busca ---------------- */}
-      <div className="space-y-2 border-t pt-3">
-        <h2 className="font-semibold">Buscar linha para vincular</h2>
-        <p className="text-xs text-muted-foreground">
-          Digite o número, o ICCID, o IMEI ou a placa. A lista só aparece depois da busca.
-        </p>
-        <Label htmlFor="holder-search">Buscar</Label>
-        <Input
-          id="holder-search"
-          placeholder="Ex.: 5511999…, 89555…, IMEI, placa"
-          value={q}
-          maxLength={100}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setSearchPage(0);
-          }}
-        />
-
-        {normalized.length >= 2 && encontrados.isPending && (
-          <p className="text-sm text-muted-foreground">Procurando…</p>
+      {compact &&
+        (fleetState.data?.lines.some((l) => l.id === expanded) ||
+          linking ||
+          fleetState.isError) && (
+          <Fleet key={customer.id} state={fleetState} active={customer.active} monthly={monthly} />
         )}
-        {encontrados.error && (
-          <p className="text-sm text-destructive">{encontrados.error.message}</p>
-        )}
-        {normalized.length >= 2 &&
-          encontrados.data?.rows.length === 0 &&
-          !encontrados.isPending && (
-            <p className="text-sm text-muted-foreground">
-              Nenhuma linha encontrada para “{q.trim()}”.
-            </p>
-          )}
-
-        <div className="space-y-2">
-          {normalized.length >= 2 &&
-            encontrados.data?.rows.map((l) => {
-              const desteCliente = l.client_id === customer.id;
-              return (
-                <div key={l.id} className="rounded-lg border p-2 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <strong className="tabular-nums">{l.msisdn ?? "—"}</strong>
-                      <SeloStatus status={l.status} />
-                      <Badge variant={desteCliente ? "secondary" : "outline"}>
-                        {l.reseller_id
-                          ? "Com revendedor"
-                          : desteCliente
-                            ? "já vinculada a este cliente"
-                            : l.client_id
-                              ? "vinculada a outro cliente"
-                              : "sem vínculo — disponível"}
-                      </Badge>
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        !!l.reseller_id ||
-                        !canChangeChipHolder(l.status) ||
-                        !customer.active ||
-                        m.isPending
-                      }
-                      onClick={() => begin(l, "link")}
-                    >
-                      {desteCliente
-                        ? "Editar linha"
-                        : l.client_id
-                          ? "Transferir para este cliente"
-                          : "Vincular"}
-                    </Button>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {l.sale_cents ? formatMoney(l.sale_cents) + "/mês" : "Sem mensalidade"} · ICCID{" "}
-                    {l.iccid}
-                    {l.imei ? ` · IMEI ${l.imei}` : ""}
-                  </p>
-                </div>
-              );
-            })}
-        </div>
-
-        {normalized.length >= 2 && (encontrados.data?.total ?? 0) > 25 && (
-          <div className="flex items-center justify-between">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!searchPage}
-              onClick={() => setSearchPage((p) => p - 1)}
-            >
-              Anterior
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              {encontrados.data?.total ?? 0} linhas · página {searchPage + 1}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={(searchPage + 1) * 25 >= (encontrados.data?.total ?? 0)}
-              onClick={() => setSearchPage((p) => p + 1)}
-            >
-              Próxima
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {linked.data && linked.data.total > 0 && (
+      {!compact && linked.data && linked.data.total > 0 && (
         <section className="space-y-2 rounded-xl bg-muted/40 p-3 text-sm">
           <h3 className="font-semibold">Veículos vinculados</h3>
           {linked.data.rows.map((line) => (

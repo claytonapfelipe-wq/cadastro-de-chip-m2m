@@ -65,6 +65,9 @@ export const customerSchema = z
   })
   .refine((v) => !v.id || !!v.revision, "Atualize o cliente antes de editar.");
 export const customerFilter = z.object({
+  board:z.literal("1").optional(),
+  cycle:z.enum(["all","1","3","6","12","mixed","none"]).optional(),
+  alerts:z.enum(["0","1"]).optional(),
   q: z.string().max(100).default(""),
   status: z.enum(["todos", "ativos", "inativos", "carteira", "conferencia", "modalidade"]).default("todos"),
   sort: z.enum(["nome", "nome_desc", "atualizado"]).default("nome"),
@@ -143,6 +146,9 @@ export const customerRow = z.object({
   active: z.boolean(),
   revision: z.number(),
   chip_count: z.number(),
+  vehicles:z.number().optional(),devices:z.number().optional(),flags:z.number().optional(),
+  cycles:z.array(z.number()).optional(),dates:z.array(z.tuple([z.string(),z.number()])).optional(),
+  cycle_total:z.number().nullish(),
   pending_modes: z.number().optional(),
   live_lines: z.number().optional(),
   has_service: z.boolean().optional(),

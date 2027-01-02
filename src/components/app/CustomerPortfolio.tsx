@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 type Item = Awaited<ReturnType<typeof portfolioFn>>["items"][number];
 const br = (date: string) => date.split("-").reverse().join("/");
-export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
+export function CustomerPortfolio({ id, name, expanded=false }: { id: string; name: string;expanded?:boolean }) {
   const get = useServerFn(portfolioFn);
   const q = useQuery({
     queryKey: ["customer-details", id, "portfolio"],
@@ -112,7 +112,7 @@ export function CustomerPortfolio({ id, name }: { id: string; name: string }) {
             </div>
           )}
           {!edit ? (
-            <details>
+            <details open={expanded}>
               <summary className="cursor-pointer font-medium text-primary">
                 Ver valores e ajustar planos
               </summary>

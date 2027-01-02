@@ -45,6 +45,7 @@ import {
 } from "./CustomerLines";
 import { OperationalTimeline } from "./OperationalTimeline";
 export function CustomerForm({
+  profileOnly=false,
   focusField,
   nextCustomer,
   allowLink = false,
@@ -52,6 +53,7 @@ export function CustomerForm({
   onClose,
   onSaved,
 }: {
+  profileOnly?:boolean;
   nextCustomer?: (() => void) | undefined;
   focusField?: ReviewField | undefined;
   allowLink?: boolean;
@@ -414,8 +416,8 @@ export function CustomerForm({
               </div>
               {extraField("observacoes")}
             </div>
-            {initial && <CustomerPortfolio id={initial.id} name={initial.name} />}
-            {initial && <AirTags client={initial} />}
+            {initial && !profileOnly && <CustomerPortfolio id={initial.id} name={initial.name} />}
+            {initial && !profileOnly && <AirTags client={initial} />}
             <DialogFooter>
               <Button
                 type="button"
@@ -442,7 +444,7 @@ export function CustomerForm({
               )}
             </DialogFooter>
           </form>
-            {initial && <CustomerLines customer={{...initial,summary:activity.data?.summary ?? initial.summary}} onSaved={() => onSaved(initial)} />}
+            {initial && !profileOnly && <CustomerLines customer={{...initial,summary:activity.data?.summary ?? initial.summary}} onSaved={() => onSaved(initial)} />}
           </>
         )}
       </DialogContent>

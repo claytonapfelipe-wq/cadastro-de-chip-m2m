@@ -25,7 +25,8 @@ export function operationError(e: { code: string; message: string; details?: str
 }
 export async function customers(c: DB, u: string, raw: z.input<typeof customerFilter>) {
   await requireActiveUser(c, u);
-  const r = await c.rpc("list_customers", { p_filter: customerFilter.parse(raw) });
+  const filter=customerFilter.parse(raw);
+  const r = await c.rpc(filter.board ? "customer_board" as never : "list_customers", { p_filter: filter });
   if (r.error) operationError(r.error);
   const page = customerList.parse(r.data);
   const totals = await summaries(c, page.rows.map(row => row.id));
