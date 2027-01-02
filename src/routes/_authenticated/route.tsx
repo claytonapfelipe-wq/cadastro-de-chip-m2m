@@ -313,13 +313,12 @@ function AuthenticatedApp() {
     await supabase.auth.signOut();
     navigate({ to: "/auth", search: { motivo: undefined } });
   }
-  const clientsPage=path==="/chips" || path==="/chips/" || path==="/clientes" || path==="/clientes/";
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
   const email = (me as { email?: string | null }).email ?? null;
   return (
-    <div className={`min-h-screen bg-background ${clientsPage?"cb-page":recolhido ? "lg:pl-20" : "lg:pl-64"}`}>
+    <div className={`min-h-screen bg-background ${recolhido ? "lg:pl-20" : "lg:pl-64"}`}>
       <RouteProgress active={carregando} />
-      {!clientsPage && <aside
+      <aside
         className={`fixed inset-y-0 left-0 hidden flex-col app-sidebar p-4 lg:flex ${
           recolhido ? "w-20 px-2" : "w-64"
         }`}
@@ -358,11 +357,11 @@ function AuthenticatedApp() {
         <div className="flex-1 overflow-y-auto">
           <NavList recolhido={recolhido} />
         </div>
-      </aside>}
+      </aside>
       <header className="sticky top-0 z-20 flex h-16 items-center gap-1.5 border-b bg-card/95 px-3 backdrop-blur sm:gap-3 sm:px-6">
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className={clientsPage?"":"lg:hidden"} aria-label="Abrir menu">
+            <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu">
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
@@ -386,8 +385,7 @@ function AuthenticatedApp() {
         <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base lg:hidden">
           {title}
         </span>
-        {clientsPage && <div className="hidden md:flex gap-4 items-center whitespace-nowrap"><img src="/carblock-simbolo.png" className="size-8" alt=""/><b>CarBlock Rastreadores</b><span className="opacity-80 ml-3">Operação　 › </span><strong className="text-teal-300">{path.startsWith("/chips")?"Chips M2M":"Clientes"}</strong></div>}
-        {!clientsPage && <BuscaGlobal />}
+        <BuscaGlobal />
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <BotaoInstalar />
           <StockAlertBell key={me.id} userId={me.id} />
@@ -428,8 +426,8 @@ function AuthenticatedApp() {
         />
       </header>
       <DevicePresence id={me.id} />
-      {!clientsPage && <Abas />}
-      <main className={clientsPage?"mx-auto max-w-[1740px] px-3 py-4 md:px-7 xl:px-10 xl:py-7":"mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8"}>
+      <Abas />
+      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
     </div>
