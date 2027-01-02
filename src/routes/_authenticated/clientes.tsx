@@ -14,7 +14,7 @@ import { customersFn, customerActiveFn, clientesResumoFn } from "@/lib/api/custo
 import { useQuery } from "@tanstack/react-query";
 import { CartaoNumero } from "@/components/app/CabecalhoTela";
 import { customerFilter, type Customer } from "@/lib/customer-rules";
-import { CustomerForm, CustomerDetails } from "@/components/app/CustomerDialogs";
+import { CustomerForm } from "@/components/app/CustomerDialogs";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/utils";
 import {
@@ -72,7 +72,6 @@ function CustomersPage() {
     refetchInterval: 60_000,
   });
   const [form, setForm] = useState<{ initial: Customer | null; focus?: ReviewField } | null>(null),
-    [details, setDetails] = useState<Customer | null>(null),
     [confirm, setConfirm] = useState<Customer | null>(null);
   const [reason, setReason] = useState("");
   const [balance, setBalance] = useState("A conferir");
@@ -108,15 +107,6 @@ function CustomersPage() {
             })}{" "}
           {c.stop_reason} {c.stop_balance}
         </p>
-      )}
-      {!!c.pending_modes && (
-        <button
-          type="button"
-          className="block text-xs font-semibold text-amber-800 underline dark:text-amber-300"
-          onClick={() => setDetails(c)}
-        >
-          Conferir modalidade ({c.pending_modes})
-        </button>
       )}
       {!c.active && !!c.live_lines && (
         <p className="text-xs text-destructive">
@@ -156,7 +146,8 @@ function CustomersPage() {
               filter={{ status: f.status, sort: f.sort, q: f.q, page: 0 }}
             />
             <span className="text-xs">
-              Exportação por situação e dados cadastrais. Filtros de placa, linha, planos e alertas não se aplicam.
+              Exportação por situação e dados cadastrais. Filtros de placa, linha, planos e alertas
+              não se aplicam.
             </span>
           </div>
           {resumo.isError ? (
@@ -273,8 +264,8 @@ function CustomersPage() {
           </nav>
           {f.status === "modalidade" && (
             <p>
-              Filtro de modalidade ativo. Abra “Conferir modalidade” e use “Gerenciar” na linha para
-              confirmar compra ou locação.{" "}
+              Filtro de modalidade ativo. Clique no aviso da linha para confirmar compra ou locação
+              do rastreador.{" "}
               <button className="underline" onClick={() => patch({ status: "todos" })}>
                 Limpar filtro
               </button>
@@ -296,9 +287,7 @@ function CustomersPage() {
           onSaved={refresh}
         />
       )}
-      {details && (
-        <CustomerDetails customer={details} onClose={() => setDetails(null)} onSaved={refresh} />
-      )}
+
       <Dialog
         open={!!confirm}
         onOpenChange={(o) => {

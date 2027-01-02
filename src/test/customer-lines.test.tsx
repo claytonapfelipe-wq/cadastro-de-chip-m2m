@@ -599,3 +599,22 @@ it("soma os ciclos exatos por veículo sem reajustar a AirTag",async()=>{
  fireEvent.click(screen.getByText("Confirmar e salvar"));
  await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:12,items:items.slice(0,2).map(i=>({id:i.id,revision:1,kind:"chip",gross:36000}))})}));
 });
+
+import { LineAlerts } from "@/components/app/LineAlerts";
+it.each(["mode","sale"])("abre o campo certo sem alterar a linha ao revisar %s",async field=>{
+ api.linkedLinesFn.mockResolvedValue({rows:[{...chip,client_id:customer.id,sale_cents:2990}, {...chip,id:"inactive",status:"cancelado"}],total:2});
+ render(<QueryClientProvider client={new QueryClient()}>
+  <LineAlerts customer={customer} chipId={chip.id} refresh={vi.fn()}/>
+ </QueryClientProvider>);
+ fireEvent.click(await screen.findByText(field==="mode"?/Clique aqui para informar se/:/Clique aqui para editar o valor/));
+ await waitFor(()=>expect(document.activeElement?.id).toBe("chip-"+field));
+ expect(api.linkedLinesFn).toHaveBeenCalledWith({data:{id:customer.id,page:0,chipId:chip.id}});
+ expect(api.assignChipFn).not.toHaveBeenCalled();
+});
+it("localiza a linha ativa de cliente inativo na segunda página",async()=>{
+ const view=vi.fn();
+ api.linkedLinesFn.mockResolvedValueOnce({rows:[{...chip,status:"cancelado"}],total:26}).mockResolvedValueOnce({rows:[{...chip,client_id:customer.id}],total:26});
+ render(<QueryClientProvider client={new QueryClient()}><LineAlerts customer={{...customer,active:false}} view={view} refresh={vi.fn()}/></QueryClientProvider>);
+ fireEvent.click(await screen.findByText(/Clique aqui para revisar a transferência/));
+ expect(view).toHaveBeenCalledWith(chip.id,1);
+});

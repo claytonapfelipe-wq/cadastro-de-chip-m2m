@@ -1,3 +1,4 @@
+import { LineAlerts } from "@/components/app/LineAlerts";
 import "@/components/app/customer-board.css";
 import { CardSim, Copy, TriangleAlert } from "lucide-react";
 import { fleet, type Model } from "@/lib/use-fleet";
@@ -418,11 +419,13 @@ function ChipsPage() {
       )?.tech ?? "Revisar")
     );
   }
+  function linked(c: Row) {
+    return !!c.client_id && c.status === "ativo" && c.client_active && !c.reseller_id;
+  }
   function warning(c: Row) {
     return (
-      (c.client_id &&
-        c.status === "ativo" &&
-        c.client_active &&
+      (linked(c) && !c.tracker_mode && "Rastreador sem definição de compra ou locação") ||
+      (linked(c) &&
         priceReview(c.plan_cents ?? c.sale_cents, c.plan_cents ? (c.plan_months ?? 1) : 1)) ||
       (c.status === "aguardando_ativacao" &&
         c.activation_deadline &&
@@ -816,13 +819,42 @@ function ChipsPage() {
                   <div className="flex items-center gap-2">
                     <TriangleAlert size={18} />
                     {warning(c)}
-                    <button
-                      className="ml-auto underline"
-                      onClick={() => change(String(warning(c)).includes("valor") ? 2 : 0)}
-                    >
-                      Conferir
-                    </button>
                   </div>
+                  {dirty ? (
+                    <p>Salve ou cancele a edição antes de abrir outra correção.</p>
+                  ) : linked(c) && c.client_id ? (
+                    <LineAlerts
+                      key={c.id}
+                      chipId={c.id}
+                      customer={{
+                        id: c.client_id,
+                        name: c.client_name ?? "Cliente",
+                        active: true,
+                        document: "",
+                      }}
+                      refresh={refresh}
+                    />
+                  ) : (
+                    c.status === "aguardando_ativacao" && (
+                      <button
+                        className="underline"
+                        onClick={() => {
+                          change(0);
+                          requestAnimationFrame(() => {
+                            const el = document.getElementById("chip-deadline");
+                            if (!el) return;
+                            const details = el.closest("details");
+                            if (details) details.open = true;
+                            el.focus();
+                            el.scrollIntoView?.({ block: "center" });
+                            el.classList.add("ring-2", "ring-amber-500");
+                          });
+                        }}
+                      >
+                        Clique aqui para conferir a data limite de ativação
+                      </button>
+                    )
+                  )}
                   {!dirty && issues(c)}
                 </div>
               )}

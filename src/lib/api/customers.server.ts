@@ -115,10 +115,10 @@ export async function assignmentSearch(c: DB, u: string, q: string, page: number
 }
 
 export async function changeHolder(c: DB,u:string,raw:z.input<typeof holderChangeSchema>){await requireActiveUser(c,u);const d=holderChangeSchema.parse(raw);const r=await c.rpc("change_chip_holder" as never,{p_chip:d.chip,p_revision:d.revision,p_expected_customer:d.expected,p_customer:d.customer,p_reason:d.reason??null} as never);if(r.error)operationError(r.error);return {ok:true};}
-export async function linkedLines(c: DB, u: string, id: string, page: number) {
+export async function linkedLines(c: DB, u: string, id: string, page: number, chipId?:string) {
   await requireActiveUser(c, u);
   // O limite da relação é aplicado por chip, sem uma chamada extra por linha.
-  const result = await c.from("chips")
+  const query = c.from("chips")
     .select("id,revision,client_id,reseller_id,carriers(name),msisdn,iccid,status,notes,cancellation_effective_at,sale_cents,tracker_model,installation_date,installation_technician,tracker_mode,plan_months,plan_cents,plan_start,plan_due,cost_cents,vehicle_model,vehicle_plate,imei,purchase_date,activation_date,chip_history(created_at)", {count:"exact"})
     .eq("client_id", id)
     .in("chip_history.action", ["chip_vinculado", "chip_transferido"])
@@ -126,6 +126,7 @@ export async function linkedLines(c: DB, u: string, id: string, page: number) {
     .order("id", { referencedTable: "chip_history", ascending: false })
     .limit(1, { referencedTable: "chip_history" })
     .order("iccid").order("id").range(page * 25, page * 25 + 24);
+  const result=await (chipId?query.eq("id",chipId):query);
   if (result.error) operationError(result.error);
   const rows = (result.data ?? []).map(({chip_history, ...chip}) => ({
     ...chip, linked_at: chip_history[0]?.created_at ?? null,

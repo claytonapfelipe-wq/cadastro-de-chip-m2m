@@ -225,13 +225,22 @@ export function AirTags({ client, review = false }: { client?: Client; review?: 
     </section>
   );
 }
+export function TagAlerts({client}:{client:Client}){
+ const q=useTags();
+ const [selected,pick]=useState<Tag>();
+ if(!q.data)return <p>{q.isError?"Falha ao consultar AirTags":"Consultando AirTags…"}</p>;
+ return <>{q.data.filter(t=>t.customer_id===client.id && t.status==="ativa" && !t.plan_cents).map(t=><button key={t.id} className="block underline" onClick={()=>pick(t)}>{t.name} · {t.serial} · Clique aqui para informar o valor da AirTag</button>)}
+ {selected&&<Editor mode="edit" tag={selected} client={client} tags={q.data} close={()=>pick(undefined)} focusAmount/>}</>
+}
 function Editor({
+  focusAmount,
   mode,
   tag,
   client,
   tags,
   close,
 }: {
+  focusAmount?:boolean;
   mode: Mode;
   tag?: Tag;
   client: Client | undefined;
@@ -321,7 +330,9 @@ function Editor({
         if (!v && !m.isPending) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto text-sm">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto text-sm" onOpenAutoFocus={e=>{
+ if(focusAmount && e.target instanceof HTMLElement){const input=e.target.querySelector<HTMLInputElement>("#tag-amount");if(input){e.preventDefault();input.focus();input.scrollIntoView?.({block:"center"})}}
+}}>
         <DialogHeader>
           <DialogTitle>{labels[mode]}</DialogTitle>
           <DialogDescription>
@@ -495,6 +506,7 @@ function Editor({
                   disabled={transfer && keep}
                   inputMode="decimal"
                   placeholder="0,00"
+                  id="tag-amount" className={focusAmount?"ring-2 ring-amber-500":""}
                   value={amount}
                   onChange={(e) => price(e.target.value)}
                 />

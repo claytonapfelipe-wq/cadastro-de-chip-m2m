@@ -13,7 +13,7 @@ import type { ChipField } from "@/lib/quality";
 import { useSearchReady } from "@/lib/use-search-ready";
 import { saveFeedback } from "@/lib/save-feedback";
 import { plural } from "@/lib/utils";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -95,10 +95,12 @@ function SeloStatus({ status }: { status: string }) {
  * fica registrado no histórico pela própria função do banco.
  */
 export function CustomerLines({
+  destination,
   compact = false,
   customer,
   onSaved,
 }: {
+  destination?: { id: string; page: number } | undefined;
   compact?: boolean;
   customer: CustomerIdentity & { vehicles?: number | undefined };
   onSaved: () => void;
@@ -150,7 +152,7 @@ export function CustomerLines({
   const [q, setQ] = useState("");
   const [searchPage, setSearchPage] = useState(0);
   const [pending, setPending] = useState<{
-    field?: ChipField;
+    field?: ChipField | "mode";
     line: AssignmentChip;
     mode: "link" | "unlink" | "transfer";
   } | null>(null);
@@ -160,6 +162,19 @@ export function CustomerLines({
     queryFn: () => get({ data: { id: customer.id, page } }),
   });
 
+  useEffect(() => {
+    if (destination) {
+      setPage(destination.page);
+      expand(destination.id);
+    }
+  }, [destination]);
+  useEffect(() => {
+    if (destination && expanded === destination.id && page === destination.page && linked.data) {
+      const el = document.getElementById("review-line-" + expanded);
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus({ preventScroll: true });
+    }
+  }, [destination, expanded, page, linked.data]);
   const getMonthly = useServerFn(customerMonthlyTotalFn);
   const paginated = (linked.data?.total ?? 0) > 25;
   const allPages = useQuery({
@@ -232,7 +247,11 @@ export function CustomerLines({
           </h2>
           {customer.active && (
             <Button
-              className={compact ? "bg-emerald-700 hover:bg-emerald-800 text-white h-10 px-4 text-sm" : undefined}
+              className={
+                compact
+                  ? "bg-emerald-700 hover:bg-emerald-800 text-white h-10 px-4 text-sm"
+                  : undefined
+              }
               type="button"
               size="sm"
               onClick={(e) => {
@@ -291,7 +310,12 @@ export function CustomerLines({
                   encontrados.data?.rows.map((l) => {
                     const desteCliente = l.client_id === customer.id;
                     return (
-                      <div key={l.id} className="rounded-lg border p-2 text-sm">
+                      <div
+                        key={l.id}
+                        id={"review-line-" + l.id}
+                        tabIndex={-1}
+                        className="rounded-lg border p-2 text-sm focus:ring-2 focus:ring-amber-500"
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="flex flex-wrap items-center gap-2">
                             <strong className="tabular-nums">{l.msisdn ?? "—"}</strong>
@@ -408,7 +432,12 @@ export function CustomerLines({
           {linked.data?.rows
             .filter((l) => !compact || expanded === l.id)
             .map((l) => (
-              <div key={l.id} className="rounded-lg border p-2 text-sm">
+              <div
+                key={l.id}
+                id={"review-line-" + l.id}
+                tabIndex={-1}
+                className="rounded-lg border p-2 text-sm focus:ring-2 focus:ring-amber-500"
+              >
                 <Equipment
                   state={fleetState}
                   id={l.id}
@@ -428,10 +457,18 @@ export function CustomerLines({
                     <span className="rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-800">
                       Compra · Rastreador do cliente
                     </span>
+                  ) : customer.active && l.status === "ativo" ? (
+                    <button
+                      className="rounded bg-amber-100 p-2 text-amber-900 underline"
+                      onClick={() => {
+                        m.reset();
+                        setPending({ line: l, field: "mode", mode: "link" });
+                      }}
+                    >
+                      Clique aqui para informar compra ou locação do rastreador
+                    </button>
                   ) : (
-                    <Badge className="bg-amber-100 text-amber-900">
-                      Não informado — conferir posteriormente
-                    </Badge>
+                    <Badge>Compra ou locação não informada</Badge>
                   )}
                 </div>
                 {billable(l, customer.active) && l.plan_months && l.plan_due && (
@@ -636,7 +673,7 @@ export function AssignmentDialog({
   onClose,
   onSaved,
 }: {
-  focusField?: ChipField | undefined;
+  focusField?: ChipField | "mode" | undefined;
   chip: AssignmentChip;
   transfer: boolean;
   target?: CustomerIdentity;
@@ -937,14 +974,25 @@ export function AssignmentDialog({
           maxLength={9}
           onChange={(e) => setPlate(e.target.value)}
         />
-        <fieldset className="space-y-2">
+        <fieldset
+          className={
+            focusField === "mode"
+              ? "space-y-2 rounded-lg border-2 border-amber-500 p-3"
+              : "space-y-2"
+          }
+        >
           {chip.status === "aguardando_ativacao" && !editing && (
             <p className="rounded-lg bg-accent p-3 text-sm">
               Ao confirmar o vínculo, a linha ficará ativa no sistema com a data de hoje (
               {formatLocalDate(todayBR())}). Confirme a ativação com a operadora.
             </p>
           )}
-          <legend className="font-semibold">Modalidade do equipamento</legend>
+          <legend className="font-semibold">Modalidade do rastreador · compra ou locação</legend>
+          {focusField === "mode" && (
+            <p className="bg-amber-50 text-amber-950 p-2">
+              Clique abaixo para indicar de quem é o rastreador. Confira as datas e salve o vínculo.
+            </p>
+          )}
           {moving && chip.tracker_mode === "locacao" && (
             <p>Confirme o destino do rastreador da Carblock antes da transferência.</p>
           )}
@@ -957,6 +1005,7 @@ export function AssignmentDialog({
                 <input
                   type="radio"
                   name="tracker-mode"
+                  id={value === "compra" ? "chip-mode" : undefined}
                   checked={mode === value}
                   onChange={() => setMode(value)}
                 />
@@ -1027,6 +1076,11 @@ export function AssignmentDialog({
             </select>
           </div>
           <div>
+            {focusField === "sale" && (
+              <p className="bg-amber-50 text-amber-950 p-2">
+                Clique no valor abaixo e confira o total do período escolhido.
+              </p>
+            )}
             <Label htmlFor="chip-sale">
               {months === 1
                 ? "Mensalidade"
@@ -1039,6 +1093,7 @@ export function AssignmentDialog({
             </Label>
             <Input
               id="chip-sale"
+              className={focusField === "sale" ? "ring-2 ring-amber-500" : ""}
               value={sale}
               inputMode="decimal"
               maxLength={20}

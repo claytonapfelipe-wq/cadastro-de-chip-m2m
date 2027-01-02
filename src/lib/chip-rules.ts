@@ -234,7 +234,7 @@ export const chipRowSchema = z.object({
 });
 export type ChipRow = z.infer<typeof chipRowSchema>;
 export const chipListSchema = z.object({
-  rows: z.array(chipRowSchema),
+  rows: z.array(chipRowSchema.extend({tracker_mode:z.string().nullish()})),
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),

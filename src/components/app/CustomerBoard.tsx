@@ -29,7 +29,8 @@ import { customerDetailsFn } from "@/lib/api/customers.functions";
 import { CustomerLines } from "./CustomerLines";
 import { CustomerPortfolio } from "./CustomerPortfolio";
 import { CustomerEmail } from "./CustomerEmail";
-import { AirTags } from "./AirTags";
+import { LineAlerts } from "./LineAlerts";
+import { AirTags, TagAlerts } from "./AirTags";
 import { OperationalTimeline } from "./OperationalTimeline";
 import { ListSearch } from "./ListSearch";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ const statuses = {
   inativos: "Desativados",
   carteira: "Com serviço ativo",
   conferencia: "Em conferência",
-  modalidade: "Revisar modalidade",
+  modalidade: "Compra ou locação pendente",
 };
 export function boardSummary(c: Customer) {
   const s = c.summary,
@@ -88,7 +89,11 @@ export function boardSummary(c: Customer) {
     alert: [
       missing && missing + " sem preço",
       s?.review && s.review + " abaixo da tabela",
-      c.pending_modes && c.pending_modes + " sem modalidade",
+      c.pending_modes &&
+        c.pending_modes +
+          (c.pending_modes === 1
+            ? " rastreador sem definição de compra ou locação"
+            : " rastreadores sem definição de compra ou locação"),
       !c.active && !!c.live_lines && "Linha ativa em cadastro inativo",
     ]
       .filter(Boolean)
@@ -320,6 +325,7 @@ export function CustomerBoard(props: Props) {
   );
 }
 function RecordPanel({ c, edit, issues, change, refresh }: Props & { c: Customer }) {
+  const [destination, go] = useState<{ id: string; page: number }>();
   const [tab, set] = useState(0),
     [review, inspect] = useState(false);
   const s = boardSummary(c),
@@ -378,20 +384,27 @@ function RecordPanel({ c, edit, issues, change, refresh }: Props & { c: Customer
       </div>
       <Stats counts={s.counts} />
       {s.alert && (
-        <div className="cb-between cb-warn">
-          <TriangleAlert size={20} />
-          <div className="mr-auto">
+        <div className="cb-warn space-y-2">
+          <div className="flex gap-2 items-center">
+            <TriangleAlert size={20} />
             <b>Revisar</b> · {s.alert}
           </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              inspect(true);
-              set(c.summary?.review || c.summary?.missing || c.summary?.tagMissing ? 2 : 0);
-            }}
-          >
-            Conferir <ChevronRight />
-          </Button>
+          {!!(
+            c.pending_modes ||
+            c.summary?.review ||
+            c.summary?.missing ||
+            (!c.active && c.live_lines)
+          ) && (
+            <LineAlerts
+              view={(id, page) => {
+                go({ id, page });
+                set(0);
+              }}
+              customer={c}
+              refresh={refresh}
+            />
+          )}
+          {!!c.summary?.tagMissing && <TagAlerts client={c} />}
         </div>
       )}
       {review && (
@@ -416,7 +429,7 @@ function RecordPanel({ c, edit, issues, change, refresh }: Props & { c: Customer
       </div>
       {tab === 0 && (
         <>
-          <CustomerLines compact customer={c} onSaved={refresh} />
+          <CustomerLines destination={destination} compact customer={c} onSaved={refresh} />
           <div className="cb-between">
             <span className="flex items-center gap-2">
               <Tag size={17} />

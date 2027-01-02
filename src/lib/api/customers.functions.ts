@@ -114,8 +114,8 @@ export const changeHolderFn = createServerFn({ method: "POST" })
   );
 export const linkedLinesFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string; page: number }) =>
-    z.object({ id: z.string().uuid(), page: z.number().int().min(0).max(100000) }).parse(i),
+  .inputValidator((i: { id: string; page: number;chipId?:string }) =>
+    z.object({ id: z.string().uuid(), chipId:z.string().uuid().optional(), page: z.number().int().min(0).max(100000) }).parse(i),
   )
   .handler(({ data, context }) =>
     safeOperation(async () =>
@@ -123,7 +123,7 @@ export const linkedLinesFn = createServerFn({ method: "GET" })
         context.supabase,
         context.userId,
         data.id,
-        data.page,
+        data.page,data.chipId,
       ),
     ),
   );
