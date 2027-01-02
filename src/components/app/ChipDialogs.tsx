@@ -1,3 +1,4 @@
+import {VehicleCharge} from "./VehicleCharge";
 import {ChangeDetails} from "@/components/app/ChangeDetails";
 import {decide} from "@/lib/decision";
 import { remindFinance } from "@/lib/finance-reminder";
@@ -296,6 +297,7 @@ export function ChipFormDialog({
                 <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
                 <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
               </div>}
+              {needsPrice && <VehicleCharge customer={customer} chip={initial?.id} months={1} cents={f.sale_cents}/>}
               {changed && <p className="text-sm text-muted-foreground">{customer === "none"
                 ? "Ao salvar, o chip ficará sem cliente."
                 : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}

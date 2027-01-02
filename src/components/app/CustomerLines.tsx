@@ -1,3 +1,4 @@
+import {VehicleCharge} from "./VehicleCharge";
 import { Equipment, Fleet } from "./Fleet";
 import { useFleet } from "@/lib/use-fleet";
 import { decide } from "@/lib/decision";
@@ -1121,6 +1122,7 @@ export function AssignmentDialog({
             />
           </div>
         </div>
+        <VehicleCharge customer={id} chip={chip.id} months={months} cents={cents}/>
         <div className="rounded-lg bg-muted p-3 text-sm" aria-live="polite">
           Equivalente mensal{" "}
           <strong>

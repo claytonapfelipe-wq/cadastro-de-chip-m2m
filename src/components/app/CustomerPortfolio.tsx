@@ -15,7 +15,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 type Item = Awaited<ReturnType<typeof portfolioFn>>["items"][number];
 const br = (date: string) => date.split("-").reverse().join("/");
-export function CustomerPortfolio({ id, name, expanded=false }: { id: string; name: string;expanded?:boolean }) {
+export function CustomerPortfolio({
+  id,
+  name,
+  expanded = false,
+}: {
+  id: string;
+  name: string;
+  expanded?: boolean;
+}) {
   const get = useServerFn(portfolioFn);
   const q = useQuery({
     queryKey: ["customer-details", id, "portfolio"],
@@ -153,7 +161,9 @@ function Editor({
   const [values, set] = useState<Record<string, string>>({});
   const [months, period] = useState<Period>(1);
   const [due, date] = useState("");
-  const [type, mode] = useState("none");
+  const [unit, setUnit] = useState(moneyToInput(vehiclePrice[1]));
+  const unitCents = parseMoney(unit);
+  const [excluded, exclude] = useState<string[]>([]);
   const [discount, change] = useState("");
   const [review, confirm] = useState(false);
   const save = useServerFn(pricesFn),
@@ -168,43 +178,48 @@ function Editor({
       close();
     },
   });
-  const selected = standard ? vehicles : items.filter((i) => values[i.id] !== undefined);
+  const selected = standard
+    ? vehicles.filter((i) => !excluded.includes(i.id))
+    : items.filter((i) => values[i.id] !== undefined);
   const rows = selected.map((i) => ({
     kind: i.kind,
     id: i.id,
     revision: i.revision,
-    gross: standard
-      ? vehiclePrice[months]
-      : Math.round(Number(values[i.id]?.replace(",", ".")) * 100 * months),
+    gross: standard ? Number(unitCents) : Number(parseMoney(values[i.id])),
   }));
-  const off = type === "none" ? 0 : parseMoney(discount);
-  const percent = type === "pct";
+  const off = parseMoney(discount) ?? 0;
+  const percent = false;
   const calc = quote(
     rows.map((i) => i.gross),
     Number(off),
-    percent,
+    false,
   );
   const input = prices.safeParse({ id, items: rows, months, due, discount: off, percent });
-  const underMinimum =
-    months === 1 &&
-    rows.some((i) => i.kind === "chip" && i.gross * (calc.total / calc.gross) < 3500);
+  const underMinimum = months === 1 && rows.some((i) => i.kind === "chip" && i.gross < 3500);
+  const moneyOK = (v: string) => /^\d+([.,]\d{1,2})?$/.test(v.trim());
+  const ready =
+    rows.length > 0 &&
+    rows.length <= 500 &&
+    rows.every((i) => i.gross > 0 && i.gross <= 2147483647) &&
+    (!discount.trim() || moneyOK(discount)) &&
+    calc.total > 0 &&
+    (standard ? moneyOK(unit) : selected.every((i) => moneyOK(values[i.id] ?? "")));
   const valid =
+    ready &&
     !underMinimum &&
     input.success &&
     due >= todayBR() &&
-    calc.total > 0 &&
-    (!percent || Number(off) < 10000) &&
-    selected.every(
-      (i) =>
-        (!i.started || i.started <= due) &&
-        (standard || /^\d+([.,]\d{1,2})?$/.test(values[i.id] ?? "")),
-    ) &&
-    (type === "none" || (/^\d+([.,]\d{1,2})?$/.test(discount) && Number(off) > 0));
+    selected.every((i) => !i.started || i.started <= due);
   const toggle = (i: Item) =>
     set((prev) => {
       const v = { ...prev };
       if (v[i.id] !== undefined) delete v[i.id];
-      else v[i.id] = moneyToInput(Math.round((i.gross ?? i.net) / i.months));
+      else
+        v[i.id] = moneyToInput(
+          i.kind === "chip"
+            ? vehiclePrice[months]
+            : Math.round(((i.gross ?? i.net) * months) / i.months),
+        );
       return v;
     });
   return (
@@ -214,11 +229,12 @@ function Editor({
           ? "Confira o plano de " + name
           : standard
             ? "Tabela por veículo"
-            : "Selecione os serviços e informe o preço mensal bruto"}
+            : "Selecione os serviços e informe o preço bruto do período"}
       </strong>
       <p>
-        O novo plano substitui valores, descontos e vencimentos somente dos itens selecionados.
-        Confira os centavos ao converter planos antigos.
+        O novo plano substitui valores, descontos e vencimentos somente dos itens selecionados. Cada
+        linha ativa da CarBlock representa um veículo. O desconto é aplicado uma vez ao total do
+        período.
       </p>
       {!review && vehicles.length > 0 && (
         <Button
@@ -226,7 +242,7 @@ function Editor({
           variant="outline"
           onClick={() => {
             setStandard(!standard);
-            mode("none");
+            if (!standard) exclude([]);
             change("");
           }}
         >
@@ -236,11 +252,48 @@ function Editor({
         </Button>
       )}
       {standard ? (
-        <p className="rounded-lg bg-background p-3">
-          {vehicles.length} × {money(vehiclePrice[months])} · {periods[months]}
-          <strong className="block text-lg">Total do ciclo {money(calc.total)}</strong>Desconto do
-          ciclo incluído. AirTags mantidas à parte.
-        </p>
+        <div className="space-y-2">
+          <label>
+            Preço por veículo no período (R$)
+            <Input
+              disabled={review}
+              inputMode="decimal"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+            />
+          </label>
+          <details open={review || undefined}>
+            <summary className="cursor-pointer">
+              Veículos selecionados · {selected.length} de {vehicles.length} · AirTags à parte
+            </summary>
+            {!review && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => exclude(excluded.length ? [] : vehicles.map((i) => i.id))}
+              >
+                {excluded.length ? "Selecionar todos" : "Limpar seleção"}
+              </Button>
+            )}
+            <div className="max-h-52 overflow-auto">
+              {(review ? selected : vehicles).map((i) => (
+                <label key={i.id} className="block py-1">
+                  <input
+                    type="checkbox"
+                    disabled={review}
+                    checked={!excluded.includes(i.id)}
+                    onChange={() =>
+                      exclude((old) =>
+                        old.includes(i.id) ? old.filter((key) => key !== i.id) : [...old, i.id],
+                      )
+                    }
+                  />{" "}
+                  {i.label}
+                </label>
+              ))}
+            </div>
+          </details>
+        </div>
       ) : (
         <div className="max-h-52 overflow-auto">
           {(review ? selected : items).map((i) => (
@@ -258,7 +311,7 @@ function Editor({
                 <Input
                   className="w-28"
                   disabled={review}
-                  aria-label={"Mensalidade de " + i.label}
+                  aria-label={"Preço do período de " + i.label}
                   inputMode="decimal"
                   value={values[i.id]}
                   onChange={(e) => set({ ...values, [i.id]: e.target.value })}
@@ -274,7 +327,25 @@ function Editor({
           <select
             className="block w-full rounded border bg-background p-2"
             value={months}
-            onChange={(e) => period(Number(e.target.value) as Period)}
+            onChange={(e) => {
+              const next = Number(e.target.value) as Period;
+              period(next);
+              setUnit(moneyToInput(vehiclePrice[next]));
+              set(
+                Object.fromEntries(
+                  items
+                    .filter((i) => values[i.id] !== undefined)
+                    .map((i) => [
+                      i.id,
+                      moneyToInput(
+                        i.kind === "chip"
+                          ? vehiclePrice[next]
+                          : Math.round(((i.gross ?? i.net) * next) / i.months),
+                      ),
+                    ]),
+                ),
+              );
+            }}
           >
             {Object.entries(periods).map(([k, v]) => (
               <option key={k} value={k}>
@@ -287,48 +358,44 @@ function Editor({
           Próximo vencimento
           <Input type="date" min={todayBR()} value={due} onChange={(e) => date(e.target.value)} />
         </label>
-        {!standard && (
-          <label>
-            Desconto por ciclo
-            <select
-              className="block w-full rounded border bg-background p-2"
-              value={type}
-              onChange={(e) => {
-                mode(e.target.value);
-                change("");
-              }}
-            >
-              <option value="none">Sem desconto</option>
-              <option value="pct">Percentual (%)</option>
-              <option value="fixed">Valor fixo (R$)</option>
-            </select>
-          </label>
-        )}
-        {type !== "none" && (
-          <label>
-            {percent ? "Percentual" : "Valor (R$)"}
-            <Input inputMode="decimal" value={discount} onChange={(e) => change(e.target.value)} />
-          </label>
-        )}
+        <label className="col-span-2">
+          Desconto total do período (R$)
+          <Input
+            inputMode="decimal"
+            value={discount}
+            placeholder="0,00"
+            onChange={(e) => change(e.target.value)}
+          />
+        </label>
       </fieldset>
+      <div aria-live="polite" className="rounded-xl bg-[#291044] text-white p-4 space-y-1">
+        <p>
+          {periods[months]} ·{" "}
+          {standard
+            ? plural(selected.length, "veículo", "veículos")
+            : plural(selected.length, "serviço", "serviços")}{" "}
+          {standard && typeof unitCents === "number" && " × " + money(unitCents)}{" "}
+          {due && " · " + br(due)}
+        </p>
+        {ready ? (
+          <>
+            <p>
+              Bruto {money(calc.gross)} − desconto {money(calc.off)}
+            </p>
+            <strong className="block text-2xl">Total do ciclo a cobrar {money(calc.total)}</strong>
+            <p>Equivalente mensal {money(Math.round(calc.total / months))}</p>
+          </>
+        ) : (
+          <p>Selecione itens e informe preços positivos. O desconto deve ser menor que o total.</p>
+        )}
+      </div>
       {underMinimum && (
         <p role="alert">
-          O preço mensal após desconto deve ser de pelo menos R$ 35,00 por veículo.
+          O preço bruto mensal mínimo é R$ 35,00 por veículo. Use o campo de desconto.
         </p>
       )}
-      {valid ? (
-        <p className="rounded-lg bg-background p-3">
-          {rows.length} serviços · {periods[months]} · {br(due)}
-          <br />
-          Bruto {money(calc.gross)} − desconto {money(calc.off)}
-          <strong className="block text-lg">Total a receber {money(calc.total)}</strong>Equivalente
-          mensal {money(Math.round(calc.total / months))}
-        </p>
-      ) : (
-        <p>
-          Selecione serviços, valores positivos e vencimento a partir de hoje e da ativação. O
-          desconto deve ser menor que o total.
-        </p>
+      {ready && !valid && !underMinimum && (
+        <p>Confira o vencimento. Escolha uma data a partir de hoje e da ativação.</p>
       )}
       {m.error && <p role="alert">{m.error.message}</p>}
       <div className="flex flex-wrap gap-2">

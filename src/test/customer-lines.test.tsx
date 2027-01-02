@@ -573,13 +573,13 @@ it("exige conferência e salva o preço trimestral sem descontar duas vezes",asy
  fireEvent.click(screen.getByLabelText("Linha teste"))
  fireEvent.change(screen.getByLabelText(/Periodicidade/),{target:{value:"3"}})
  fireEvent.change(screen.getByLabelText("Próximo vencimento"),{target:{value:"2030-01-15"}})
- fireEvent.change(screen.getByLabelText(/Desconto por ciclo/),{target:{value:"pct"}})
- fireEvent.change(screen.getByLabelText("Percentual"),{target:{value:"5"}})
+ fireEvent.change(screen.getByLabelText("Preço do período de Linha teste"),{target:{value:"105"}})
+ fireEvent.change(screen.getByLabelText("Desconto total do período (R$)"),{target:{value:"5,25"}})
  fireEvent.click(screen.getByText("Conferir valores"))
  expect(api.pricesFn).not.toHaveBeenCalled()
- expect(screen.getByText(/Total a receber.*99,75/)).toBeTruthy()
+ expect(screen.getByText(/Total do ciclo a cobrar.*99,75/)).toBeTruthy()
  fireEvent.click(screen.getByText("Confirmar e salvar"))
- await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:3,discount:500,percent:true,items:[{kind:"chip",id,revision:2,gross:10500}]})}))
+ await waitFor(()=>expect(api.pricesFn).toHaveBeenCalledWith({data:expect.objectContaining({months:3,discount:525,percent:false,items:[{kind:"chip",id,revision:2,gross:10500}]})}))
 })
 
 it("soma os ciclos exatos por veículo sem reajustar a AirTag",async()=>{
@@ -617,4 +617,24 @@ it("localiza a linha ativa de cliente inativo na segunda página",async()=>{
  render(<QueryClientProvider client={new QueryClient()}><LineAlerts customer={{...customer,active:false}} view={view} refresh={vi.fn()}/></QueryClientProvider>);
  fireEvent.click(await screen.findByText(/Clique aqui para revisar a transferência/));
  expect(view).toHaveBeenCalledWith(chip.id,1);
+});
+
+import {VehicleCharge} from "@/components/app/VehicleCharge";
+it("soma somente o mesmo ciclo e substitui a linha editada uma vez",async()=>{
+ const items=[chip.id,customer.id,"tag","anual"].map((id,index)=>({id,kind:index===2?"tag":"chip",months:index===3?12:3,net:9500}));
+ api.portfolioFn.mockResolvedValueOnce({active:true,trackers:3,cancelled:0,items:items as never[]});
+ render(<QueryClientProvider client={new QueryClient()}><VehicleCharge customer={customer.id} chip={chip.id} months={3} cents={9000}/></QueryClientProvider>);
+ expect(await screen.findByText(/Total a cobrar no período.*185,00/)).toBeTruthy();
+});
+it("recalcula ao desmarcar veículos e descontar uma vez em reais",async()=>{
+ const items=[customer.id,chip.id].map((id,index)=>({id,label:"Carro "+index,kind:"chip",months:1,net:3500,revision:1,due:null,gross:null,started:null}));
+ api.portfolioFn.mockResolvedValueOnce({active:true,trackers:2,cancelled:0,items:items as never[]});
+ render(<QueryClientProvider client={new QueryClient()}><CustomerPortfolio id={customer.id} name="Ana"/></QueryClientProvider>);
+ fireEvent.click(await screen.findByText("Aplicar tabela aos veículos"));
+ fireEvent.change(screen.getByLabelText("Desconto total do período (R$)"),{target:{value:"5,50"}});
+ expect(screen.getByText(/Total do ciclo.*64,50/)).toBeTruthy();
+ fireEvent.click(screen.getByLabelText("Carro 1"));
+ expect(screen.getByText(/Total do ciclo.*29,50/)).toBeTruthy();
+ fireEvent.change(screen.getByLabelText("Preço por veículo no período (R$)"),{target:{value:"40"}});
+ expect(screen.getByText(/Total do ciclo.*34,50/)).toBeTruthy();
 });
