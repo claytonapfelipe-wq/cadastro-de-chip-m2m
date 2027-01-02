@@ -1,3 +1,4 @@
+import { installGuide } from "@/lib/install-guide";
 import { notificationTTL } from "@/lib/notification-hours";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -76,7 +77,7 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
 
   const [buscando, setBuscando] = useState(false);
 
-  const ehIOS = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const ehIOS = typeof navigator !== "undefined" && installGuide(navigator.userAgent, navigator.platform, navigator.maxTouchPoints).ios;
   const instalado =
     typeof window !== "undefined" &&
     (window.matchMedia("(display-mode: standalone)").matches ||
@@ -86,7 +87,7 @@ export function CartaoAparelho({ compacto = false }: { compacto?: boolean }) {
     <>
         {ehIOS && !instalado && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            <strong>No iPhone, instale primeiro.</strong> Toque em Compartilhar › Adicionar à Tela de
+            <strong>No iPhone ou iPad, instale primeiro.</strong> Toque em Compartilhar › Adicionar à Tela de
             Início. Só depois de abrir pelo ícone as notificações funcionam (iOS 16.4 ou superior).
           </div>
         )}

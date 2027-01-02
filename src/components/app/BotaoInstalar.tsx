@@ -1,91 +1,87 @@
 import { useEffect, useState } from "react";
-import { Download, Monitor, Share, SquarePlus, X, Smartphone } from "lucide-react";
+import { Download } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { installGuide } from "@/lib/install-guide";
 
-/**
- * Botão "Instalar app".
- *
- * Por que existe: no Android e no computador o navegador mostra sozinho um
- * aviso de instalar, mas ele é discreto e pode não aparecer — e no iPhone ele
- * NUNCA aparece, porque a Apple não permite. Quem usa iPhone precisa saber
- * onde fica: botão Compartilhar › Adicionar à Tela de Início. Sem alguém
- * dizendo isso, ninguém instala.
- *
- * O componente:
- *  - no Android/desktop: chama o convite oficial do navegador (beforeinstallprompt)
- *  - no iPhone/iPad: mostra o desenho do botão Compartilhar e o passo a passo
- *  - some quando o app já está instalado (aberto em tela cheia)
- */
-
-type ConviteInstalar = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
-
-function ehIOS(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  const ipadOS = navigator.platform === "MacIntel" && (navigator.maxTouchPoints ?? 0) > 1;
-  return (/iPad|iPhone|iPod/.test(ua) && !("MSStream" in window)) || ipadOS;
-}
-
-function jaInstalado(): boolean {
-  if (typeof window === "undefined") return false;
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.matchMedia("(display-mode: fullscreen)").matches ||
-    (navigator as unknown as { standalone?: boolean }).standalone === true
-  );
+declare global {
+  interface Window {
+    __cbInstall?:
+      (Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }) | null;
+    __cbInstalled?: boolean;
+  }
 }
 
 export function BotaoInstalar({ compacto = false }: { compacto?: boolean }) {
-  const [convite, setConvite] = useState<ConviteInstalar | null>(null);
-  const [instalado, setInstalado] = useState(jaInstalado);
-  const [aberto, setAberto] = useState(false);
-  const [ios] = useState(ehIOS);
-
+  const [installed, setInstalled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [available, setAvailable] = useState(false);
+  const [message, setMessage] = useState("");
   useEffect(() => {
-    function aoPoderInstalar(e: Event) {
-      // Guarda o convite do navegador para disparar no clique do nosso botão.
-      e.preventDefault();
-      setConvite(e as ConviteInstalar);
+    const modes = ["standalone", "minimal-ui", "window-controls-overlay"]
+      .map((mode) => window.matchMedia?.("(display-mode: " + mode + ")"))
+      .filter(Boolean);
+    function sync() {
+      const done =
+        !!window.__cbInstalled ||
+        modes.some((m) => m.matches) ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      setInstalled(done);
+      setAvailable(!!window.__cbInstall);
+      if (done) setOpen(false);
     }
-    function aoInstalar() {
-      setInstalado(true);
-      setAberto(false);
-      setConvite(null);
-    }
-    window.addEventListener("beforeinstallprompt", aoPoderInstalar);
-    window.addEventListener("appinstalled", aoInstalar);
-    const mq = window.matchMedia("(display-mode: standalone)");
-    const aoTrocar = () => setInstalado(jaInstalado());
-    mq.addEventListener?.("change", aoTrocar);
+    sync();
+    window.addEventListener("cb-install-change", sync);
+    modes.forEach((m) => m.addEventListener?.("change", sync));
     return () => {
-      window.removeEventListener("beforeinstallprompt", aoPoderInstalar);
-      window.removeEventListener("appinstalled", aoInstalar);
-      mq.removeEventListener?.("change", aoTrocar);
+      window.removeEventListener("cb-install-change", sync);
+      modes.forEach((m) => m.removeEventListener?.("change", sync));
     };
   }, []);
-
-  if (instalado) return null;
-
   async function instalar() {
-    if (convite) {
-      await convite.prompt();
-      const escolha = await convite.userChoice;
-      if (escolha.outcome === "accepted") setInstalado(true);
-      setConvite(null);
+    if (busy) return;
+    const event = window.__cbInstall;
+    setMessage("");
+    if (!event) {
+      setOpen(true);
       return;
     }
-    // Sem convite do navegador (iPhone, ou navegador que não oferece):
-    // abre as instruções certas para o aparelho.
-    setAberto(true);
+    window.__cbInstall = null;
+    setAvailable(false);
+    setBusy(true);
+    setOpen(false);
+    try {
+      await event.prompt();
+      const choice = await event.userChoice;
+      if (choice.outcome === "accepted") setInstalled(true);
+    } catch {
+      setMessage("O navegador não abriu a instalação automática. Siga os passos abaixo.");
+      setOpen(true);
+    } finally {
+      setBusy(false);
+    }
   }
-
+  if (installed) return null;
+  const guide = open
+    ? installGuide(
+        navigator.userAgent,
+        (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData
+          ?.platform || navigator.platform,
+        navigator.maxTouchPoints,
+      )
+    : null;
   return (
     <>
       <button
         type="button"
         onClick={instalar}
+        disabled={busy}
         title="Instalar o sistema como aplicativo no aparelho"
         aria-label="Instalar o aplicativo"
         className={
@@ -101,119 +97,48 @@ export function BotaoInstalar({ compacto = false }: { compacto?: boolean }) {
         </span>
       </button>
 
-      {aberto && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Como instalar o aplicativo"
-          onClick={() => setAberto(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <h2 className="text-lg font-bold">
-                {ios ? "Instalar no iPhone ou iPad" : "Instalar o aplicativo"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setAberto(false)}
-                aria-label="Fechar"
-                className="rounded p-1 text-muted-foreground hover:bg-accent"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {ios ? (
-              <div className="space-y-3 text-sm">
-                <p className="text-muted-foreground">
-                  No iPhone o aplicativo <strong>não</strong> tem botão de instalar: quem instala é o
-                  próprio Safari. São dois toques:
-                </p>
-                <ol className="space-y-3">
-                  <li className="flex gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      1
-                    </span>
-                    <span>
-                      Abra esta página no <strong>Safari</strong> (no Chrome do iPhone não funciona
-                      do mesmo jeito).
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      2
-                    </span>
-                    <span>
-                      Toque no botão <strong>Compartilhar</strong>{" "}
-                      <Share className="inline h-4 w-4 align-text-bottom" /> — o quadradinho com a
-                      seta para cima, na barra de baixo.
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      3
-                    </span>
-                    <span>
-                      Role e toque em <strong>Adicionar à Tela de Início</strong>{" "}
-                      <SquarePlus className="inline h-4 w-4 align-text-bottom" />.
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      4
-                    </span>
-                    <span>
-                      Confirme em <strong>Adicionar</strong>. O ícone do Chip Carblock aparece na tela
-                      inicial — sempre abra por ele.
-                    </span>
-                  </li>
-                </ol>
-                <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-                  As notificações no iPhone só funcionam abrindo pelo ícone instalado, e do iOS 16.4
-                  em diante.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3 text-sm">
-                <p className="text-muted-foreground">
-                  Seu navegador não mostrou o botão de instalar. Use o menu dele:
-                </p>
-                <ul className="space-y-2">
-                  <li className="flex gap-2">
-                    <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <span>
-                      <strong>Android (Chrome):</strong> menu <strong>⋮</strong> ›{" "}
-                      <strong>Instalar aplicativo</strong> (ou "Adicionar à tela inicial").
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <span>
-                      <strong>Computador (Chrome/Edge):</strong> o ícone de instalar aparece no fim
-                      da barra de endereço, ou menu <strong>⋮</strong> ›{" "}
-                      <strong>Instalar Chip Carblock</strong>.
-                    </span>
-                  </li>
-                </ul>
-                <p className="rounded-lg bg-accent p-2 text-xs">
-                  Depois de instalar, o Chip Carblock abre numa janela própria, sem a barra do navegador.
-                </p>
-              </div>
+      {guide && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                {guide.ios ? "Instalar no iPhone ou iPad" : "Instalar Chip Carblock"}
+              </DialogTitle>
+              <DialogDescription>{guide.device}</DialogDescription>
+            </DialogHeader>
+            {message && (
+              <p role="status" className="text-sm">
+                {message}
+              </p>
             )}
-
+            {window.self !== window.top ? (
+              <p>Abra o sistema em uma aba própria do navegador para instalar.</p>
+            ) : window.isSecureContext === false ? (
+              <p>Abra o endereço seguro do sistema com HTTPS para instalar.</p>
+            ) : (
+              <>
+                <ol className="list-decimal pl-5 text-sm space-y-3">
+                  {guide.steps.map((step) => (
+                    <li className="pl-1 marker:text-primary marker:font-bold" key={step}>
+                      {step}
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-xs text-muted-foreground">
+                  Se a opção não aparecer, confira se o app já está instalado ou tente em uma janela
+                  comum, fora da navegação privada.
+                </p>
+              </>
+            )}
             <button
               type="button"
-              onClick={() => setAberto(false)}
-              className="mt-4 w-full rounded-md bg-primary py-2 text-sm font-semibold text-primary-foreground"
+              className="rounded-lg bg-primary py-2 text-primary-foreground"
+              onClick={available ? instalar : () => setOpen(false)}
             >
-              Entendi
+              {available ? "Instalar agora" : "Entendi"}
             </button>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { installCapture } from "@/lib/install-guide";
 import { registerServiceWorker } from "@/lib/pwa";
 import { useMarca } from "@/lib/use-marca";
 
@@ -153,6 +154,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: installCapture }} />
         <HeadContent />
         <script
           // eslint-disable-next-line react/no-danger

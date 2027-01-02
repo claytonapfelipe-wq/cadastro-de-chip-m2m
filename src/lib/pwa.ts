@@ -9,12 +9,14 @@ export function registerServiceWorker(): void {
   if (!("serviceWorker" in navigator)) return;
   if (window.location.protocol !== "https:" && window.location.hostname !== "localhost") return;
 
-  window.addEventListener("load", () => {
+  const register = () => {
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // Falha no registro não pode quebrar o app: o PWA continua funcionando
       // como site normal, apenas sem a instalação offline.
     });
-  });
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
 }
 
 /**

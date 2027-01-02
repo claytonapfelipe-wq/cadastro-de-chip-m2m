@@ -113,7 +113,7 @@ const DESCRICAO_ABA: Record<AbaId, string> = {
   whatsapp: "Conexão do financeiro e teste de envio",
   equipe:"Acessos operacionais e modelos individuais",
   mensageria:"Programação e histórico de WhatsApp e e-mail",
-  pwa: "Instalação no celular e notificação por push",
+  pwa: "Instalação no celular ou computador e notificações por push",
   tarefas: "O que o sistema cria sozinho e com que prazo",
   precos: "Tabela da empresa, custo e venda das linhas",
   personalizacao: "Nome, cores, logo e ícone do sistema",
@@ -629,7 +629,7 @@ function AbaPwa({ firebase }: { firebase: Settings["firebase"] }) {
       <CartaoTestePush />
       <Secao
         titulo="Aplicativo instalável"
-        descricao="O site já pode ser instalado no celular (Android e iPhone) e no computador."
+        descricao="Use o botão de instalação no topo da tela. As opções dependem do aparelho e do navegador."
         onSave={s.salvar}
         salvando={s.salvando}
         salvo={s.salvo}
