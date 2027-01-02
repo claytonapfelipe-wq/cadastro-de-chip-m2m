@@ -259,3 +259,14 @@ it("oferece reativação para cancelada", () => {
   expect(screen.getByRole("button",{name:"Solicitar reativação"})).toBeTruthy();
   expect(screen.queryByText("Ativar linha")).toBeNull();
 });
+
+it("mantém a placa e a revisão ao salvar na ficha integrada",async()=>{
+ const lock=vi.fn(), saved=vi.fn();
+ mocks.save.mockResolvedValue({ok:true});
+ mount(<ChipFormDialog inline={{tab:1,change:vi.fn(),lock}} initial={chip} options={options} onClose={vi.fn()} onSaved={saved}/>);
+ fireEvent.change(screen.getByLabelText("Placa"),{target:{value:"ABC1D23"}});
+ expect(lock).toHaveBeenLastCalledWith(true);
+ fireEvent.click(screen.getByText("Salvar alterações"));
+ await waitFor(()=>expect(saved).toHaveBeenCalled());
+ expect(mocks.save.mock.calls[0]![0].data.form).toMatchObject({vehicle_plate:"ABC1D23",revision:6,iccid:chip.iccid});
+});

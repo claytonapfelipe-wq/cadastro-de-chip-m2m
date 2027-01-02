@@ -313,7 +313,7 @@ function AuthenticatedApp() {
     await supabase.auth.signOut();
     navigate({ to: "/auth", search: { motivo: undefined } });
   }
-  const clientsPage=path==="/clientes" || path==="/clientes/";
+  const clientsPage=path==="/chips" || path==="/chips/" || path==="/clientes" || path==="/clientes/";
   const roleLabel = me.role === "administrador" ? "Administrador" : "Colaborador";
   const email = (me as { email?: string | null }).email ?? null;
   return (
@@ -386,7 +386,7 @@ function AuthenticatedApp() {
         <span className="hidden min-w-0 truncate text-sm font-semibold sm:inline sm:text-base lg:hidden">
           {title}
         </span>
-        {clientsPage && <div className="hidden md:flex gap-4 items-center whitespace-nowrap"><img src="/carblock-simbolo.png" className="size-8" alt=""/><b>CarBlock Rastreadores</b><span className="opacity-80 ml-3">Operação　 › </span><strong className="text-teal-300">Clientes</strong></div>}
+        {clientsPage && <div className="hidden md:flex gap-4 items-center whitespace-nowrap"><img src="/carblock-simbolo.png" className="size-8" alt=""/><b>CarBlock Rastreadores</b><span className="opacity-80 ml-3">Operação　 › </span><strong className="text-teal-300">{path.startsWith("/chips")?"Chips M2M":"Clientes"}</strong></div>}
         {!clientsPage && <BuscaGlobal />}
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <BotaoInstalar />

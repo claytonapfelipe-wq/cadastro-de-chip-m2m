@@ -61,6 +61,7 @@ import {
 type Options = Awaited<ReturnType<typeof chipOptionsFn>>;
 
 export function ChipFormDialog({
+  inline,
   initial,
   focusPrice,
   nextChip,
@@ -68,6 +69,7 @@ export function ChipFormDialog({
   onClose,
   onSaved,
 }: {
+  inline?: { tab:number; change:(tab:number)=>void; lock:(dirty:boolean)=>void };
   initial: ChipRow | null;
   nextChip?: (() => void) | undefined;
   focusPrice?: "cost" | "sale" | "imei" | "vehicle_plate";
@@ -203,30 +205,16 @@ export function ChipFormDialog({
       </div>
     );
   }
-  return (
-    <>
-      <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open && !mutation.isPending) onClose();
-        }}
-      >
-        <DialogContent onOpenAutoFocus={(event) => {
-          const input = focusPrice && document.getElementById(`chip-${focusPrice}`);
-          if (input) { event.preventDefault(); input.focus(); input.scrollIntoView?.({block:"center"}); }
-        }} className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{initial ? "Editar chip" : "Novo chip M2M"}</DialogTitle>
-            <DialogDescription>
-              {initial ? `ICCID ${initial.iccid}` : "Cadastro de linha M2M"}
-            </DialogDescription>
-          </DialogHeader>
-          {initial && <>
+
+  const lock=inline?.lock;
+  useEffect(()=>{lock?.(dirty || mutation.isPending);return ()=>lock?.(false)},[dirty,mutation.isPending,lock]);
+  const contents = <>
+  {initial && <div hidden={!!inline && inline.tab!==2}>
             <LineStatus line={initial} active={current.data?.active} name={current.data?.name} email={current.data?.email}/>
             {!changed && <PlanTotal data={current.data?.summary} active={current.data?.active} linesOnly/>}
-            <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
-          </>}
+</div>}
           <form
+ onInvalidCapture={e=>{const el=e.target as HTMLElement;const section=el.closest<HTMLElement>("[data-section]");if(inline && section){inline.change(Number(section.dataset["section"]));requestAnimationFrame(()=>el.focus())}}}
             onSubmit={async (e) => {
               e.preventDefault();
               if(changed && !await confirmHolder())return;
@@ -240,45 +228,10 @@ export function ChipFormDialog({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+<div data-section="0" hidden={!!inline && inline.tab!==0} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {field("msisdn", "Linha (MSISDN)")}
               {field("iccid", "ICCID", true)}
-              <div className="space-y-2">
-                {field("imei", "IMEI do rastreador")}
-                {f.imei.trim().length>=10 && imeiToCheck!==f.imei.trim() && (
-                  <p className="text-xs text-muted-foreground">Conferindo IMEI…</p>
-                )}
-                {f.imei.trim().length>=10 && showingImeiCheck && !showingImeiCheck.unchanged
-                  && showingImeiCheck.total>0 && (
-                  <Alert>
-                    <AlertDescription>
-                      <strong>Atenção: IMEI já utilizado em {showingImeiCheck.total} {showingImeiCheck.total===1?"outro chip":"outros chips"}.</strong>
-                      <div className="mt-2 space-y-1">
-                        {showingImeiCheck.rows.slice(0,5).map(c=>(
-                          <p key={c.id} className="text-xs">
-                            ICCID {c.iccid} · {CHIP_LABELS[c.status as keyof typeof CHIP_LABELS]??c.status}
-                            {c.vinculado_cliente?" · vinculado a cliente":c.vinculado_revendedor?" · vinculado a revendedor":" · sem vínculo"}
-                          </p>
-                        ))}
-                        {showingImeiCheck.total>5&&<p className="text-xs">
-                          E mais {showingImeiCheck.total-5} registro(s).
-                        </p>}
-                      </div>
-                      <p className="mt-2 text-xs">
-                        Confira se é o rastreador correto. Você pode deixar o IMEI em branco
-                        para preencher depois, ou confirmar o uso repetido ao salvar.
-                      </p>
-                    </AlertDescription>
-                  </Alert>
-                )}
-                {imeiCheck.isError && imeiToCheck===f.imei.trim() && f.imei.trim().length>=10 && (
-                  <p className="text-xs text-destructive">
-                    Não foi possível conferir o IMEI agora. Ao salvar, o servidor fará uma nova verificação.
-                  </p>
-                )}
-              </div>
-              {field("vehicle_model", "Veículo (marca / modelo)")}
-              {field("vehicle_plate", "Placa")}
               <div className="space-y-1.5">
                 <Label>Fornecedor *</Label>
                 <Select
@@ -314,8 +267,42 @@ export function ChipFormDialog({
                   </SelectContent>
                 </Select>
               </div>
+</div>
+            {!initial?.reseller_id && (!initial || ["ativo","aguardando_ativacao"].includes(initial.status)) && (
+            <section className="space-y-3 border-t pt-3">
+              <h2 className="font-semibold">Vincular cliente (opcional)</h2>
+              <p className="text-sm text-muted-foreground">
+                {current.data ? "Cliente atual: "+current.data.name : initial?.client_id ? "Carregando cliente vinculado…" : "Nenhum cliente vinculado. Você pode salvar o chip sem selecionar um cliente."}
+              </p>
+              {needsPrice && <PlanTotal data={results.data?.rows.find(row => row.id===customer)?.summary} linesOnly/>}
+              {customer!=="none" && (needsPrice || (initial?.status==="ativo" && f.sale_cents!==initial.sale_cents)) && <p className="text-xs font-medium text-amber-700">{priceReview(f.sale_cents)}</p>}
+              {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
+              <Label htmlFor="chip-customer-search">Buscar cliente</Label>
+              <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>
+              <Select value={customer} onValueChange={v=>{setCustomer(v);if(v!=="none" && !f.sale_cents)setF({...f,sale_cents:3500});setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}}>
+                <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione um cliente">{customer==="none"?"Sem vínculo":customer===initial?.client_id?current.data?.name??"Cliente vinculado":selectedLabel||undefined}</SelectValue></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem vínculo</SelectItem>
+                  {initial?.client_id && current.data && <SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}
+                  {customer!=="none" && customer!==initial?.client_id && selectedLabel && !results.data?.rows.some(c=>c.id===customer) && <SelectItem value={customer}>{selectedLabel}</SelectItem>}
+                  {results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {results.isPending && <p className="text-sm text-muted-foreground">Carregando clientes…</p>}
+              {results.data?.rows.length===0 && <p className="text-sm text-muted-foreground">Nenhum cliente ativo encontrado.</p>}
+              {results.error && <p className="text-sm text-destructive">{results.error.message}</p>}
+              {<div className="flex items-center justify-between gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={!customerPage} onClick={()=>setCustomerPage(p=>p-1)}>Anterior</Button>
+                <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
+                <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
+              </div>}
+              {changed && <p className="text-sm text-muted-foreground">{customer === "none"
+                ? "Ao salvar, o chip ficará sem cliente."
+                : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}
+            </section>
+            )}
+<details open={!inline}><summary className="cursor-pointer text-sm font-semibold">Datas, ativação e observações</summary><div className="mt-3 space-y-3">
               {field("purchase_date", "Data da compra (pode ficar em branco)", false)}
-            </div>
             {!options.suppliers.some((s) => s.active && s.carrier_ids.length) && (
               <Alert>
                 <AlertDescription>
@@ -380,6 +367,56 @@ export function ChipFormDialog({
                 </>
               )}
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="chip-notes">Observações</Label>
+              <Textarea
+                id="chip-notes"
+                value={f.notes}
+                maxLength={2000}
+                onChange={(e) => setF({ ...f, notes: e.target.value })}
+              />
+            </div>
+</div></details></div>
+<div data-section="1" hidden={!!inline && inline.tab!==1}>
+<div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                {field("imei", "IMEI do rastreador")}
+                {f.imei.trim().length>=10 && imeiToCheck!==f.imei.trim() && (
+                  <p className="text-xs text-muted-foreground">Conferindo IMEI…</p>
+                )}
+                {f.imei.trim().length>=10 && showingImeiCheck && !showingImeiCheck.unchanged
+                  && showingImeiCheck.total>0 && (
+                  <Alert>
+                    <AlertDescription>
+                      <strong>Atenção: IMEI já utilizado em {showingImeiCheck.total} {showingImeiCheck.total===1?"outro chip":"outros chips"}.</strong>
+                      <div className="mt-2 space-y-1">
+                        {showingImeiCheck.rows.slice(0,5).map(c=>(
+                          <p key={c.id} className="text-xs">
+                            ICCID {c.iccid} · {CHIP_LABELS[c.status as keyof typeof CHIP_LABELS]??c.status}
+                            {c.vinculado_cliente?" · vinculado a cliente":c.vinculado_revendedor?" · vinculado a revendedor":" · sem vínculo"}
+                          </p>
+                        ))}
+                        {showingImeiCheck.total>5&&<p className="text-xs">
+                          E mais {showingImeiCheck.total-5} registro(s).
+                        </p>}
+                      </div>
+                      <p className="mt-2 text-xs">
+                        Confira se é o rastreador correto. Você pode deixar o IMEI em branco
+                        para preencher depois, ou confirmar o uso repetido ao salvar.
+                      </p>
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {imeiCheck.isError && imeiToCheck===f.imei.trim() && f.imei.trim().length>=10 && (
+                  <p className="text-xs text-destructive">
+                    Não foi possível conferir o IMEI agora. Ao salvar, o servidor fará uma nova verificação.
+                  </p>
+                )}
+              </div>
+              {field("vehicle_model", "Veículo (marca / modelo)")}
+              {field("vehicle_plate", "Placa")}
+</div></div>
+<div data-section="2" hidden={!!inline && inline.tab!==2}>
             <section className="grid gap-3 border-t pt-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="chip-cost">Valor de compra (R$)</Label>
@@ -422,49 +459,7 @@ export function ChipFormDialog({
                 O painel usa esses valores para calcular o lucro. Para vincular ou transferir o chip, informe uma mensalidade maior que zero.
               </p>
             </section>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="chip-notes">Observações</Label>
-              <Textarea
-                id="chip-notes"
-                value={f.notes}
-                maxLength={2000}
-                onChange={(e) => setF({ ...f, notes: e.target.value })}
-              />
-            </div>
-            {!initial?.reseller_id && (!initial || ["ativo","aguardando_ativacao"].includes(initial.status)) && (
-            <section className="space-y-3 border-t pt-3">
-              <h2 className="font-semibold">Vincular cliente (opcional)</h2>
-              <p className="text-sm text-muted-foreground">
-                {current.data ? "Cliente atual: "+current.data.name : initial?.client_id ? "Carregando cliente vinculado…" : "Nenhum cliente vinculado. Você pode salvar o chip sem selecionar um cliente."}
-              </p>
-              {needsPrice && <PlanTotal data={results.data?.rows.find(row => row.id===customer)?.summary} linesOnly/>}
-              {customer!=="none" && (needsPrice || (initial?.status==="ativo" && f.sale_cents!==initial.sale_cents)) && <p className="text-xs font-medium text-amber-700">{priceReview(f.sale_cents)}</p>}
-              {current.error && <p className="text-sm text-destructive">{current.error.message}</p>}
-              <Label htmlFor="chip-customer-search">Buscar cliente</Label>
-              <Input id="chip-customer-search" placeholder="Nome, CPF/CNPJ ou e-mail" value={customerQ} maxLength={100} onChange={e=>{setCustomerQ(e.target.value);setCustomerPage(0);}}/>
-              <Select value={customer} onValueChange={v=>{setCustomer(v);if(v!=="none" && !f.sale_cents)setF({...f,sale_cents:3500});setSelectedLabel(results.data?.rows.find(c=>c.id===v)?.name??"");}}>
-                <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Selecione um cliente">{customer==="none"?"Sem vínculo":customer===initial?.client_id?current.data?.name??"Cliente vinculado":selectedLabel||undefined}</SelectValue></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sem vínculo</SelectItem>
-                  {initial?.client_id && current.data && <SelectItem value={initial.client_id}>{current.data.name} · {current.data.document}</SelectItem>}
-                  {customer!=="none" && customer!==initial?.client_id && selectedLabel && !results.data?.rows.some(c=>c.id===customer) && <SelectItem value={customer}>{selectedLabel}</SelectItem>}
-                  {results.data?.rows.filter(c=>c.id!==initial?.client_id).map(c=><SelectItem key={c.id} value={c.id}>{c.name} · {c.document}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              {results.isPending && <p className="text-sm text-muted-foreground">Carregando clientes…</p>}
-              {results.data?.rows.length===0 && <p className="text-sm text-muted-foreground">Nenhum cliente ativo encontrado.</p>}
-              {results.error && <p className="text-sm text-destructive">{results.error.message}</p>}
-              {<div className="flex items-center justify-between gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={!customerPage} onClick={()=>setCustomerPage(p=>p-1)}>Anterior</Button>
-                <span className="text-xs text-muted-foreground">{results.data?.total??0} clientes · Página {customerPage+1}</span>
-                <Button type="button" size="sm" variant="outline" disabled={!results.data||(customerPage+1)*results.data.pageSize>=results.data.total} onClick={()=>setCustomerPage(p=>p+1)}>Próxima</Button>
-              </div>}
-              {changed && <p className="text-sm text-muted-foreground">{customer === "none"
-                ? "Ao salvar, o chip ficará sem cliente."
-                : "Ao salvar, o chip será vinculado a " + selectedLabel + ". Confira a mensalidade e o veículo."}</p>}
-            </section>
-            )}
+</div>
             {missing.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3">
                 <span className="text-sm font-medium">Falta preencher</span>
@@ -476,6 +471,7 @@ export function ChipFormDialog({
                     variant="outline"
                     aria-label={`Preencher ${chipFields[key]}`}
                     onClick={(event) => {
+if(inline){inline.change(key==="imei"||key==="vehicle_plate"?1:2);requestAnimationFrame(()=>document.getElementById("chip-"+key)?.focus());return}
                       const input = event.currentTarget.form?.querySelector<HTMLInputElement>(`#chip-${key}`);
                       input?.focus();
                       input?.scrollIntoView?.({ block: "center" });
@@ -493,10 +489,10 @@ export function ChipFormDialog({
                 onClick={onClose}
                 disabled={mutation.isPending}
               >
-                Voltar
+                {inline?"Cancelar":"Voltar"}
               </Button>
               <Button type="submit" disabled={mutation.isPending}>
-                {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar chip
+                {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{inline?"Salvar alterações":"Salvar chip"}
               </Button>
               {nextChip && (
                 <Button type="button" disabled={mutation.isPending} onClick={async (event) => {
@@ -511,8 +507,30 @@ export function ChipFormDialog({
               )}
             </DialogFooter>
           </form>
+{initial && <div className="mt-4">
+            <ChipOperations chip={initial} disabled={dirty || mutation.isPending} onSaved={() => {onSaved(); onClose();}} />
+</div>}</>;
+return (<>{inline ? contents : (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open && !mutation.isPending) onClose();
+        }}
+      >
+        <DialogContent onOpenAutoFocus={(event) => {
+          const input = focusPrice && document.getElementById(`chip-${focusPrice}`);
+          if (input) { event.preventDefault(); input.focus(); input.scrollIntoView?.({block:"center"}); }
+        }} className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{initial ? "Editar chip" : "Novo chip M2M"}</DialogTitle>
+            <DialogDescription>
+              {initial ? `ICCID ${initial.iccid}` : "Cadastro de linha M2M"}
+            </DialogDescription>
+          </DialogHeader>
+{contents}
         </DialogContent>
       </Dialog>
+)}
       <AlertDialog open={duplicateIds !== null}>
         <AlertDialogContent>
           <AlertDialogHeader>

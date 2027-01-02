@@ -621,7 +621,7 @@ export type AssignmentChip = PlanRow & {
   iccid: string;
   vehicle_model: string | null;
   vehicle_plate: string | null;
-  tracker_model?: string | null;
+  tracker_model?: string | null | undefined;
   installation_date?: string | null;
   installation_technician?: string | null;
   imei?: string | null;

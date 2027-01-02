@@ -224,6 +224,7 @@ export const chipRowSchema = z.object({
   client_id: z.string().nullable().optional(),
   reseller_id: z.string().nullable().optional(),
   vehicle_model: z.string().nullable().optional(),
+  tracker_model: z.string().nullish(),
   cost_cents: z.number().int().nullable(),
   sale_cents: z.number().int().nullable(),
   plan_months: z.number().nullish(),
